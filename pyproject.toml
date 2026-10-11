@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "muzero-trading-research"
+version = "0.1.0"
+description = "A MuZero-style trading agent, a PPO baseline and a leakage-controlled evaluation framework for daily equity data."
+readme = "README.md"
+requires-python = ">=3.10"
+license = { text = "MIT" }
+
+# Exact versions that were tested together are listed in requirements.lock.txt.
+# Add any package that the fresh-environment check reports as missing.
+dependencies = [
+    "numpy",
+    "pandas",
+    "scipy",
+    "torch",
+    "gymnasium",
+    "yfinance",
+    "stockstats",
+    "matplotlib",
+    "hmmlearn",
+    "rich",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+]
+
+[tool.setuptools.packages.find]
+include = ["src*", "configs*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
