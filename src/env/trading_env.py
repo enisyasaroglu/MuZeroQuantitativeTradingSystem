@@ -242,9 +242,16 @@ class StockTradingEnv(gym.Env):
         # Short = -1, Neutral = 0, Long = +1
         position_multiplier = action - 1
 
-        gross_return = (
-            current_log_return * position_multiplier
+        # Exact daily-rebalanced position. The portfolio's simple return is
+        # the position times the asset's simple return, so in log terms a
+        # long earns the asset's log return, cash earns nothing, and a short
+        # earns log(2 - exp(r)), which is slightly worse than -r. The floor
+        # only guards against an impossible one-day move of more than 69%.
+        growth = max(
+            1.0 + position_multiplier * (np.exp(current_log_return) - 1.0),
+            0.01,
         )
+        gross_return = float(np.log(growth))
 
         # Charge transaction costs whenever the
         # position changes, including entering cash.
