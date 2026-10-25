@@ -10,8 +10,8 @@ readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
 
-# Exact versions that were tested together are listed in requirements.lock.txt.
-# Add any package that the fresh-environment check reports as missing.
+# The exact versions that were tested together are listed in
+# requirements.lock.txt. This list names only the packages the code imports.
 dependencies = [
     "numpy",
     "pandas",
@@ -21,14 +21,17 @@ dependencies = [
     "yfinance",
     "stockstats",
     "matplotlib",
-    "hmmlearn",
     "rich",
+    "hmmlearn",
 ]
 
 [project.optional-dependencies]
 dev = [
     "pytest",
 ]
+
+[project.urls]
+Repository = "https://github.com/enisyasaroglu/MuZeroQuantitativeTradingSystem"
 
 [tool.setuptools.packages.find]
 include = ["src*", "configs*"]
