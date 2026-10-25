@@ -22,8 +22,9 @@ class MinMaxStats:
 
 class Node:
     """
-    A node in the search tree. 
-    In Open Loop MCTS, this represents a SEQUENCE of actions, not a board state.
+    A node in the search tree.
+    Each node holds the latent state that the dynamics network predicts after
+    the sequence of actions leading to it, as in standard MuZero.
     """
     def __init__(self, prior):
         self.visit_count = 0
@@ -42,7 +43,8 @@ class Node:
 
 def run_mcts(config, root_state, network, min_max_stats, add_exploration_noise=True):
     """
-    The core Open Loop MCTS loop.
+    The core MuZero tree search loop: select, expand with the learned model,
+    evaluate with the prediction network, and back the value up the path.
     """
     root = Node(0)
     root.hidden_state = root_state
