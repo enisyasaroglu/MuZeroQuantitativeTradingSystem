@@ -21,15 +21,15 @@ class MLP(AbstractNetwork):
         super().__init__()
         layers = []
         in_dim = input_size
-        
+
         for h in hidden_sizes:
             layers.append(nn.Linear(in_dim, h))
             layers.append(activation())
             in_dim = h
-            
+
         if output_size is not None:
             layers.append(nn.Linear(in_dim, output_size))
-            
+
         self.net = nn.Sequential(*layers)
         self.output_dim = output_size if output_size else hidden_sizes[-1]
 
@@ -53,20 +53,20 @@ class TimeSeriesEncoder(AbstractNetwork):
     def __init__(self, input_features, hidden_size, num_layers=2, use_lstm=True):
         super().__init__()
         self.use_lstm = use_lstm
-        
+
         if self.use_lstm:
             self.rnn = nn.LSTM(
-                input_size=input_features, 
-                hidden_size=hidden_size, 
-                num_layers=num_layers, 
+                input_size=input_features,
+                hidden_size=hidden_size,
+                num_layers=num_layers,
                 batch_first=True,
                 dropout=0.1 if num_layers > 1 else 0
             )
         else:
             self.rnn = nn.GRU(
-                input_size=input_features, 
-                hidden_size=hidden_size, 
-                num_layers=num_layers, 
+                input_size=input_features,
+                hidden_size=hidden_size,
+                num_layers=num_layers,
                 batch_first=True
             )
 

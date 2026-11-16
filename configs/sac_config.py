@@ -7,7 +7,7 @@ class SACConfig:
     tau: float = 0.005             # Soft target update coefficient
     alpha: float = 0.2             # Initial temperature parameter for entropy
     auto_tune_alpha: bool = True   # Automatically adjust entropy target during training
-    
+
     buffer_size: int = 100000
     batch_size: int = 64
     warmup_steps: int = 1000       # Random steps before training starts
