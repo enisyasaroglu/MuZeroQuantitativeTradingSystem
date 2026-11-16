@@ -35,6 +35,7 @@ HISTORY_FIELDS = [
     "policy_loss",
     "value_loss",
     "policy_entropy",
+    "reward_loss",
 ]
 
 
@@ -130,6 +131,7 @@ class QuantRLLogger:
         policy_loss=0.0,
         value_loss=0.0,
         policy_entropy=0.0,
+        reward_loss=0.0,
     ):
         """Record one finished training episode and refresh the table.
 
@@ -142,6 +144,7 @@ class QuantRLLogger:
             policy_loss: Mean policy loss of this episode's updates.
             value_loss: Mean value loss of this episode's updates.
             policy_entropy: Mean policy entropy of this episode's updates.
+            reward_loss: Mean reward-head loss (MuZero only, else 0).
         """
         values = [float(v) for v in portfolio_values]
 
@@ -164,6 +167,7 @@ class QuantRLLogger:
                 "policy_loss": policy_loss,
                 "value_loss": value_loss,
                 "policy_entropy": policy_entropy,
+                "reward_loss": reward_loss,
             }
         )
 

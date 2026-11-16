@@ -35,3 +35,6 @@ logs/evaluation/*.json
 # Other
 knowledge/
 runs/
+# Training console logs and per-run evaluation outputs (summaries live in docs/results/)
+logs/training/
+logs/evaluation/*/
