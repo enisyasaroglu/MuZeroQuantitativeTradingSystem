@@ -1,34 +1,34 @@
 """
-Evaluation script: plays one or more agents over a held-out split in the
-trading environment and reports the standard financial metrics.
+Evaluate trading agents and baselines on a held-out split.
+
+Every strategy is played through the same environment (same timing, same
+costs), one full chronological pass, with deterministic actions.
 
 Examples
 --------
-    # Baselines only
-    python3 evaluate.py --agent all --split val
+    # Single asset (SPY), baselines only
+    python3 evaluate.py --split val
 
-    # A MuZero checkpoint plus the baselines
-    python3 evaluate.py --agent all --split val \
-        --muzero-ckpt runs/run_001/muzero_checkpoint_500.pth
+    # Trained agents plus baselines
+    python3 evaluate.py --split val \
+        --muzero-ckpt runs/final/muzero_seed1/muzero_checkpoint_500.pth \
+        --ppo-ckpt runs/final/ppo_seed1/ppo_final.pth
 
-    # PPO only
-    python3 evaluate.py --agent ppo --split val --ppo-ckpt runs/ppo_001/ppo_final.pth
+    # Multi-asset ETF portfolio, under realistic costs
+    python3 evaluate.py --dataset multi_asset --split val --cost-profile realistic
 
-Rules this script follows
--------------------------
-* Checkpoints are never guessed: pass --muzero-ckpt / --ppo-ckpt explicitly.
+Rules
+-----
+* Checkpoints are never guessed: pass --muzero-ckpt / --ppo-ckpt.
 * MuZero is evaluated with the config saved next to its checkpoint.
-* Evaluation uses raw net log-returns (no DSR), deterministic actions
-  (MuZero temperature 0, no noise; PPO argmax).
-* The default split is 'val'. Every run is appended to
-  logs/evaluation/evaluation_log.csv, so test-set use is always on record.
+* Deterministic play: MuZero temperature 0 and no noise, PPO argmax.
+* Every run is appended to logs/evaluation/evaluation_log.csv (or
+  --log-path), so any use of the test split is on record.
 """
 
 import argparse
-import hashlib
 import json
 import os
-import random
 from dataclasses import asdict, dataclass, fields
 from datetime import datetime
 
@@ -44,31 +44,295 @@ from configs.base_config import config
 from configs.muzero_config import MuZeroConfig
 from src.agents.muzero.muzero_agent import MuZeroAgent
 from src.agents.ppo.ppo_agent import PPOAgent
-from src.env.trading_env import StockTradingEnv
+from src.env.costs import COST_PROFILES
+from src.env.factory import is_multi_asset, make_env
+from src.pipeline.datasets import split_path
+from src.pipeline.processor import DataProcessor
 from src.risk.risk_manager import RiskManager
+from src.strategies import MeanReversionStrategy, MomentumStrategy, TrendFollowingStrategy
 from src.utils.dashboard_logger import QuantRLLogger
 from src.utils.metrics import compute_all_metrics
+from src.utils.run_utils import file_sha256, set_seed
 
-ACTION_NAMES = {0: "Short", 1: "Neutral", 2: "Long"}
-EXPOSURE_PCT = {0: -100.0, 1: 0.0, 2: 100.0}
+SINGLE_ACTION_NAMES = {0: "Short", 1: "Neutral", 2: "Long"}
 DEFAULT_OUT_DIR = os.path.join("logs", "evaluation")
 SMA_WINDOW = 50
-BASELINES = ["buy_and_hold", "cash", "sma"]
+
+# Rule-based strategies for the single-asset dataset, default parameters.
+SIGNAL_STRATEGIES = {
+    "momentum": MomentumStrategy,
+    "mean_reversion": MeanReversionStrategy,
+    "trend": TrendFollowingStrategy,
+}
+BASELINES = ["buy_and_hold", "cash", "sma", "momentum", "mean_reversion", "trend"]
 
 
-# Small helpers
-def set_seed(seed: int) -> None:
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
+def multi_asset_optimizers():
+    """Portfolio optimisers used as multi-asset baselines (src/portfolio)."""
+    from src.portfolio.methods.cvar import CVaROptimizer
+    from src.portfolio.methods.hierarchical_risk_parity import HierarchicalRiskParityOptimizer
+    from src.portfolio.methods.mean_variance import MeanVarianceOptimizer
+    from src.portfolio.methods.pso_optimizer import PSOOptimizerAdapter
+    from src.portfolio.methods.risk_parity import RiskParityOptimizer
+
+    return {
+        "risk_parity": ("Risk parity", RiskParityOptimizer),
+        "mean_variance": ("Mean-variance", MeanVarianceOptimizer),
+        "hrp": ("HRP", HierarchicalRiskParityOptimizer),
+        "min_cvar": ("Min CVaR", CVaROptimizer),
+        "pso": ("PSO", lambda: PSOOptimizerAdapter(random_state=config.SEED)),
+    }
 
 
-def file_sha256(path: str) -> str:
-    digest = hashlib.sha256()
-    with open(path, "rb") as handle:
-        for chunk in iter(lambda: handle.read(1 << 20), b""):
-            digest.update(chunk)
-    return digest.hexdigest()
+MULTI_BASELINES = ["equal_weight", "cash", "all_spy", "risk_parity", "mean_variance", "hrp", "min_cvar", "pso"]
+
+
+# Data
+def load_split(dataset: str, split: str):
+    path = split_path(dataset, split)
+    if not os.path.exists(path):
+        raise FileNotFoundError(
+            f"{path} not found. Run `python3 -m src.pipeline.processor --dataset {dataset}` first."
+        )
+    return pd.read_csv(path), path
+
+
+def risk_free_for(df):
+    """Lagged 3-month T-bill rate for each date of df (fraction per year)."""
+    from src.pipeline.macro import build_macro_inputs
+
+    dates = pd.DatetimeIndex(sorted(pd.to_datetime(df["date"]).unique()))
+    _, rf = build_macro_inputs(dates, config.START_DATE, config.END_DATE)
+    if rf.isna().any():
+        raise ValueError("Risk-free rate missing for some dates.")
+    return rf.to_numpy()
+
+
+# Playing a split
+@dataclass
+class EpisodeResult:
+    portfolio_history: list
+    positions: list
+    step_indices: list
+    risk_overrides: int
+
+
+def play_split(env, action_fn, risk_manager=None) -> EpisodeResult:
+    """One full chronological pass. action_fn(obs) -> an action index."""
+    obs, _ = env.reset()
+    if risk_manager is not None:
+        risk_manager.reset(initial_value=env.portfolio_value)
+
+    positions, step_indices = [], []
+    done = False
+    while not done:
+        step_indices.append(env.current_step)
+        action = int(action_fn(obs))
+        if risk_manager is not None:
+            action = int(risk_manager.filter_action(action, env.portfolio_value))
+        positions.append(action)
+        obs, _, terminated, truncated, _ = env.step(action)
+        done = terminated or truncated
+
+    overrides = risk_manager.triggered_count if risk_manager is not None else 0
+    return EpisodeResult(list(env.portfolio_history), positions, step_indices, overrides)
+
+
+# Learning agents
+def check_input_width(state_dict, key, env, label):
+    """Fail early, readably, if the checkpoint was trained on other features."""
+    expected = state_dict[key].shape[1]
+    actual = env.observation_space.shape[1]
+    if expected != actual:
+        raise ValueError(
+            f"{label} checkpoint expects {expected} input columns but the data gives {actual}. "
+            f"Features now: {env.feature_cols}. Use the matching --dataset or checkpoint."
+        )
+
+
+def load_muzero_config(ckpt: str) -> MuZeroConfig:
+    """The config saved next to the checkpoint (search settings, actions...)."""
+    cfg_path = ckpt.replace(".pth", "_config.json")
+    if not os.path.exists(cfg_path):
+        print(f"  WARNING: no saved config next to {ckpt}; using current defaults.")
+        return MuZeroConfig()
+    with open(cfg_path, "r", encoding="utf-8") as handle:
+        saved = json.load(handle)
+    known = {fld.name for fld in fields(MuZeroConfig)}
+    kwargs = {k: v for k, v in saved.items() if k in known}
+    missing = sorted(known - set(kwargs))
+    if missing:
+        print(f"  WARNING: saved config lacks {missing}; defaults used for these.")
+    return MuZeroConfig(**kwargs)
+
+
+def build_muzero(env, ckpt):
+    state_dict = torch.load(ckpt, map_location="cpu", weights_only=True)
+    check_input_width(state_dict, "representation.encoder.rnn.weight_ih_l0", env, "MuZero")
+    cfg = load_muzero_config(ckpt)
+    if cfg.action_space_dim != env.action_space.n:
+        raise ValueError(f"Checkpoint has {cfg.action_space_dim} actions; environment has {env.action_space.n}.")
+    agent = MuZeroAgent(cfg, env.observation_space.shape)
+    agent.network.load_state_dict(state_dict)
+    agent.network.eval()
+    print(f"  Loaded {ckpt} ({cfg.num_simulations} simulations per decision)")
+
+    def action_fn(obs):
+        action, _, _ = agent.select_action(obs, temperature=0.0, add_exploration_noise=False)
+        return action
+
+    meta = {"checkpoint": ckpt, "checkpoint_sha256": file_sha256(ckpt), "config": asdict(cfg)}
+    return "MuZero", action_fn, meta
+
+
+def build_ppo(env, ckpt):
+    state_dict = torch.load(ckpt, map_location="cpu", weights_only=True)
+    check_input_width(state_dict, "encoder.rnn.weight_ih_l0", env, "PPO")
+    agent = PPOAgent(obs_shape=env.observation_space.shape, action_dim=env.action_space.n)
+    agent.policy.load_state_dict(state_dict)
+    agent.policy.eval()
+    print(f"  Loaded {ckpt}")
+
+    def action_fn(obs):
+        action, _, _ = agent.select_action(obs, deterministic=True)
+        return action
+
+    return "PPO", action_fn, {"checkpoint": ckpt, "checkpoint_sha256": file_sha256(ckpt)}
+
+
+# Single-asset baselines
+def build_sma(env, df, window):
+    """Long when yesterday's close was above its moving average, else cash.
+
+    At row t the agent has seen closes up to row t-1 and earns the return
+    of row t, so the signal for row t is (price > SMA) at row t-1. A
+    relative price path is rebuilt from the log returns; its starting
+    level does not affect the signal.
+    """
+    if window <= 0:
+        raise ValueError("SMA window must be greater than zero.")
+    log_returns = pd.to_numeric(df["log_return"], errors="coerce")
+    if log_returns.isna().any():
+        raise ValueError("SMA baseline found NaN values in 'log_return'.")
+    price = np.exp(log_returns.cumsum())
+    above = (price > price.rolling(window).mean()).to_numpy()
+
+    def action_fn(obs):
+        # The decision that earns row t's return uses the signal at row t-1.
+        return 2 if above[env.current_step - 1] else 1
+
+    return f"SMA({window})", action_fn, {"window": window}
+
+
+def load_return_history(df):
+    """Daily log returns of the asset over its whole downloaded history.
+
+    Rule-based strategies need more history than a split holds (momentum
+    looks back 126 days; a split starts trading after 60). Days before the
+    split are past data, so using them adds no look-ahead. Returns a
+    Series indexed by date, or None if the raw download is not available.
+    """
+    path = os.path.join("data", "raw", f"raw_data_{config.TICKER}_{config.START_DATE}_{config.END_DATE}.csv")
+    if not os.path.exists(path):
+        return None
+    processor = DataProcessor()
+    raw = processor.add_log_returns(processor.clean_data(pd.read_csv(path)))
+    history = pd.Series(raw["log_return"].to_numpy(), index=pd.to_datetime(raw["date"]))
+
+    split_dates = pd.to_datetime(df["date"])
+    if not split_dates.isin(history.index).all():
+        raise ValueError(f"{path} does not cover every day of the split")
+    if not np.allclose(history.loc[split_dates].to_numpy(), df["log_return"].to_numpy(), atol=1e-10):
+        raise ValueError(f"{path} returns differ from the split's log_return column")
+    return history
+
+
+def build_signal_strategy(key, env, df):
+    """Play a SignalStrategy: the action for row t uses returns up to t-1.
+
+    Positions are computed on the full return history (see
+    load_return_history) and read off on the split's dates, so a long
+    lookback is warmed up before trading starts.
+    """
+    strategy = SIGNAL_STRATEGIES[key]()
+    history = load_return_history(df)
+    if history is None:
+        print("  WARNING: raw price history not found; the strategy warms up "
+              "inside the split and holds cash until it has enough data.")
+        targets = strategy.target_positions(df["log_return"]).to_numpy()
+        source = "split only"
+    else:
+        series = strategy.target_positions(history)
+        series.index = history.index
+        targets = series.loc[pd.to_datetime(df["date"])].to_numpy()
+        source = "full downloaded history"
+
+    def action_fn(obs):
+        # Position wanted after seeing row t-1, held over row t.
+        return int(targets[env.current_step - 1]) + 1
+
+    return strategy.name, action_fn, {"params": strategy.params(), "history": source}
+
+
+def build_single_baseline(key, env, df, args):
+    if key == "buy_and_hold":
+        return "Buy-and-Hold", (lambda obs: 2), {}
+    if key == "cash":
+        return "Cash", (lambda obs: 1), {}
+    if key == "sma":
+        return build_sma(env, df, args.sma_window)
+    if key in SIGNAL_STRATEGIES:
+        return build_signal_strategy(key, env, df)
+    raise ValueError(f"Unknown single-asset baseline: {key}")
+
+
+# Multi-asset baselines
+def build_multi_baseline(key, env_factory):
+    """Returns (name, env, action_fn, meta). Optimiser baselines need an
+    environment built around their own optimiser."""
+    if key in multi_asset_optimizers():
+        name, make_optimizer = multi_asset_optimizers()[key]
+        env = env_factory(optimizer=make_optimizer())
+        optimizer_action = env.n_actions - 1
+        return name, env, (lambda obs: optimizer_action), {"rebalance_every_days": 20, "lookback_days": 60}
+    env = env_factory()
+    if key == "equal_weight":
+        return "Equal weight", env, (lambda obs: 1), {"rebalanced": "daily"}
+    if key == "cash":
+        return "Cash", env, (lambda obs: 0), {}
+    if key == "all_spy":
+        spy_action = 2 + env.tickers.index("SPY")
+        return "All SPY", env, (lambda obs: spy_action), {}
+    raise ValueError(f"Unknown multi-asset baseline: {key}")
+
+
+# Reporting
+def action_labels(env):
+    return env.action_names if hasattr(env, "action_names") else [SINGLE_ACTION_NAMES[a] for a in range(3)]
+
+
+def report(name, result, labels, risk_free_rate=0.0):
+    metrics = compute_all_metrics(result.portfolio_history, risk_free_rate=risk_free_rate)
+    counts = np.bincount(result.positions, minlength=len(labels))
+    dist = {labels[a]: 100.0 * counts[a] / counts.sum() for a in range(len(labels))}
+    QuantRLLogger(agent_name=name, asset_symbol="").print_evaluation_report(
+        name, metrics, {k: v for k, v in dist.items() if v > 0}, result.portfolio_history[-1]
+    )
+    print(f"  Annualised Volatility : {metrics['annualized_volatility']:.2%}")
+    print(f"  Worst Single-Step Loss: {metrics['worst_single_period_loss']:.2%}")
+    if result.risk_overrides:
+        print(f"  Risk Overrides        : {result.risk_overrides} steps forced flat")
+    return metrics, dist
+
+
+def build_equity_frame(dates, result, labels):
+    n = len(result.positions)
+    return pd.DataFrame({
+        "date": [dates[i] for i in result.step_indices],
+        "portfolio_value": result.portfolio_history[1:1 + n],
+        "position_action": result.positions,
+        "position_label": [labels[a] for a in result.positions],
+    })
 
 
 def slug(name: str) -> str:
@@ -89,338 +353,162 @@ def json_safe(value):
     return value
 
 
-def load_split(split: str):
-    path = os.path.join("data", "processed", f"{split}_data.csv")
-    if not os.path.exists(path):
-        raise FileNotFoundError(
-            f"{path} not found. Run `python3 src/pipeline/processor.py` first."
-        )
-    return pd.read_csv(path), path
-
-
-# Playing a split
-@dataclass
-class EpisodeResult:
-    portfolio_history: list
-    positions: list
-    step_indices: list
-    risk_overrides: int
-
-
-def play_split(env, action_fn, risk_manager=None) -> EpisodeResult:
-    """Run one full chronological pass. action_fn(obs) -> action in {0,1,2}."""
-    obs, _ = env.reset()
-    if risk_manager is not None:
-        risk_manager.reset(initial_value=env.portfolio_value)
-
-    positions, step_indices = [], []
-    done = False
-    while not done:
-        step_indices.append(env.current_step)
-        action = int(action_fn(obs))
-        if risk_manager is not None:
-            action = int(risk_manager.filter_action(action, env.portfolio_value))
-        positions.append(action)
-        obs, _, terminated, truncated, _ = env.step(action)
-        done = terminated or truncated
-
-    overrides = risk_manager.triggered_count if risk_manager is not None else 0
-    return EpisodeResult(list(env.portfolio_history), positions, step_indices, overrides)
-
-
-# Agents: each builder returns (display_name, action_fn, metadata)
-def check_input_width(state_dict, key, env, label):
-    """Fail early, readably, if the checkpoint was trained on other features."""
-    expected = state_dict[key].shape[1]
-    actual = env.observation_space.shape[1]
-    if expected != actual:
-        raise ValueError(
-            f"{label} checkpoint expects {expected} input columns but the data "
-            f"gives {actual}. Features now: {env.feature_cols} (plus position). "
-            "Regenerate the data or use a matching checkpoint."
-        )
-
-
-def load_muzero_config(ckpt: str) -> MuZeroConfig:
-    """Use the config saved next to the checkpoint, so evaluation runs with
-    the settings (search simulations, discount, ...) the model trained with."""
-    cfg_path = ckpt.replace(".pth", "_config.json")
-    if not os.path.exists(cfg_path):
-        print(f"  WARNING: no saved config next to {ckpt}; using current defaults.")
-        return MuZeroConfig()
-    with open(cfg_path, "r", encoding="utf-8") as handle:
-        saved = json.load(handle)
-    known = {fld.name for fld in fields(MuZeroConfig)}
-    kwargs = {k: v for k, v in saved.items() if k in known}
-    missing = sorted(known - set(kwargs))
-    if missing:
-        print(f"  WARNING: saved config lacks {missing}; defaults used for these.")
-    return MuZeroConfig(**kwargs)
-
-
-def build_muzero(env, ckpt):
-    state_dict = torch.load(ckpt, map_location="cpu", weights_only=True)
-    check_input_width(state_dict, "representation.encoder.rnn.weight_ih_l0", env, "MuZero")
-    cfg = load_muzero_config(ckpt)
-
-    agent = MuZeroAgent(cfg, env.observation_space.shape)
-    agent.network.load_state_dict(state_dict)
-    agent.network.eval()
-    print(f"  Loaded {ckpt} ({cfg.num_simulations} simulations per decision)")
-
-    def action_fn(obs):
-        action, _, _ = agent.select_action(
-            obs, temperature=0.0, add_exploration_noise=False
-        )
-        return action
-
-    meta = {"checkpoint": ckpt, "checkpoint_sha256": file_sha256(ckpt), "config": asdict(cfg)}
-    return "MuZero", action_fn, meta
-
-
-def build_ppo(env, ckpt):
-    state_dict = torch.load(ckpt, map_location="cpu", weights_only=True)
-    check_input_width(state_dict, "encoder.rnn.weight_ih_l0", env, "PPO")
-
-    agent = PPOAgent(obs_shape=env.observation_space.shape, action_dim=env.action_space.n)
-    agent.policy.load_state_dict(state_dict)
-    agent.policy.eval()
-    print(f"  Loaded {ckpt}")
-
-    def action_fn(obs):
-        action, _, _ = agent.select_action(obs, deterministic=True)
-        return action
-
-    meta = {"checkpoint": ckpt, "checkpoint_sha256": file_sha256(ckpt)}
-    return "PPO", action_fn, meta
-
-
-def build_buy_and_hold():
-    return "Buy-and-Hold", (lambda obs: 2), {}
-
-
-def build_cash():
-    return "Cash", (lambda obs: 1), {}
-
-
-def build_sma(env, df, window):
-    """Long when yesterday's close was above its moving average, else cash.
-
-    Timing: at row t the agent has seen closes up to row t-1 and earns the
-    return of row t. So the signal for row t is (price > SMA) evaluated at
-    row t-1. A relative price path is rebuilt from the raw log returns; its
-    arbitrary starting level does not affect the signal.
-    """
-    if window <= 0:
-        raise ValueError("SMA window must be greater than zero.")
-    log_returns = pd.to_numeric(df["log_return"], errors="coerce")
-    if log_returns.isna().any():
-        raise ValueError("SMA baseline found NaN values in 'log_return'.")
-
-    price = np.exp(log_returns.cumsum())
-    above = (price > price.rolling(window).mean()).shift(1, fill_value=False)
-    long_signal = above.to_numpy()
-
-    def action_fn(obs):
-        return 2 if long_signal[env.current_step] else 1
-
-    return f"SMA({window})", action_fn, {"window": window}
-
-
-def build_agent(key, env, df, args):
-    if key == "muzero":
-        return build_muzero(env, args.muzero_ckpt)
-    if key == "ppo":
-        return build_ppo(env, args.ppo_ckpt)
-    if key == "buy_and_hold":
-        return build_buy_and_hold()
-    if key == "cash":
-        return build_cash()
-    if key == "sma":
-        return build_sma(env, df, args.sma_window)
-    raise ValueError(f"Unknown agent: {key}")
-
-
-# Reporting and exports
-def report(name, result):
-    metrics = compute_all_metrics(result.portfolio_history)
-    counts = np.bincount(result.positions, minlength=3)
-    dist = {ACTION_NAMES[a]: 100.0 * counts[a] / counts.sum() for a in ACTION_NAMES}
-
-    QuantRLLogger(agent_name=name, asset_symbol="").print_evaluation_report(
-        name, metrics, dist, result.portfolio_history[-1]
-    )
-    print(f"  Annualised Volatility : {metrics['annualized_volatility']:.2%}")
-    print(f"  Worst Single-Step Loss: {metrics['worst_single_period_loss']:.2%}")
-    if result.risk_overrides:
-        print(f"  Risk Overrides        : {result.risk_overrides} steps forced flat")
-    return metrics, dist
-
-
-def build_equity_frame(df, result):
-    n = len(result.positions)
-    return pd.DataFrame(
-        {
-            "date": df["date"].iloc[result.step_indices].reset_index(drop=True),
-            "portfolio_value": result.portfolio_history[1 : 1 + n],
-            "position_action": result.positions,
-            "position_label": [ACTION_NAMES[a] for a in result.positions],
-            "exposure_pct": [EXPOSURE_PCT[a] for a in result.positions],
-        }
-    )
-
-
-def plot_exposure(name, frame, split, out_dir):
-    plt.figure(figsize=(11, 2.5))
-    plt.step(pd.to_datetime(frame["date"]), frame["exposure_pct"], where="post", linewidth=1.2)
-    plt.title(f"{name} - Exposure Over Time ({split} split)")
-    plt.xlabel("Date")
-    plt.ylabel("Exposure (%)")
-    plt.ylim(-110, 110)
-    plt.grid(True, linestyle="--", alpha=0.4)
-    plt.tight_layout()
-    plt.savefig(os.path.join(out_dir, f"{split}_{slug(name)}_exposure.png"), dpi=150)
-    plt.close()
-
-
-def plot_comparison(frames, split, out_dir):
+def plot_comparison(frames, title, path):
     plt.figure(figsize=(11, 5))
     for name, frame in frames.items():
-        plt.plot(pd.to_datetime(frame["date"]), frame["portfolio_value"], label=name, linewidth=1.6)
-    plt.title(f"Equity Curve Comparison ({split} split)")
-    plt.xlabel("Date")
-    plt.ylabel("Portfolio Value")
-    plt.legend()
+        plt.plot(pd.to_datetime(frame["date"]), frame["portfolio_value"], label=name, linewidth=1.4)
+    plt.title(title)
+    plt.ylabel("Portfolio value")
+    plt.legend(fontsize=8)
     plt.grid(True, linestyle="--", alpha=0.4)
     plt.tight_layout()
-    plt.savefig(os.path.join(out_dir, f"{split}_equity_comparison.png"), dpi=150)
+    plt.savefig(path, dpi=130)
     plt.close()
 
 
-def write_run_record(path, record):
-    with open(path, "w", encoding="utf-8") as handle:
-        json.dump(json_safe(record), handle, indent=4)
+def append_log(path, row):
+    """Append one row to the evaluation log without changing earlier rows.
+
+    If the row brings columns the log does not have yet, they are added to
+    the header and every existing line gets empty fields for them; the
+    existing text is otherwise kept byte for byte.
+    """
+    folder = os.path.dirname(path)
+    if folder:
+        os.makedirs(folder, exist_ok=True)
+    if not os.path.exists(path):
+        pd.DataFrame([row]).to_csv(path, index=False)
+        return
+
+    with open(path, encoding="utf-8") as handle:
+        lines = handle.read().splitlines()
+    header = lines[0].split(",")
+    extra = [c for c in row if c not in header]
+    if extra:
+        lines[0] = ",".join(header + extra)
+        lines[1:] = [line + "," * len(extra) for line in lines[1:]]
+        header += extra
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("\n".join(lines) + "\n")
+    pd.DataFrame([row]).reindex(columns=header).to_csv(path, mode="a", header=False, index=False)
 
 
-def append_log(out_dir, row):
-    path = os.path.join(out_dir, "evaluation_log.csv")
-    pd.DataFrame([row]).to_csv(path, mode="a", header=not os.path.exists(path), index=False)
-
-
-# Command-line 
-def parse_args():
+# Command line
+def parse_args(argv=None):
     parser = argparse.ArgumentParser(description="Evaluate trading agents on a held-out split.")
-    parser.add_argument("--agent", default="all",
-                        choices=["muzero", "ppo", "sma", "buy_and_hold", "cash", "all"],
-                        help="'all' = baselines plus every agent whose checkpoint you pass.")
+    parser.add_argument("--dataset", default="base", choices=["base", "extended", "multi_asset"])
     parser.add_argument("--split", choices=["val", "test"], default="val")
+    parser.add_argument("--agent", default="all",
+                        help="'all' = baselines plus every agent whose checkpoint is given; "
+                             "or one of: muzero, ppo, or a baseline key.")
     parser.add_argument("--muzero-ckpt", default=None)
     parser.add_argument("--ppo-ckpt", default=None)
+    parser.add_argument("--no-baselines", action="store_true", help="Evaluate only the given agents.")
+    parser.add_argument("--cost-profile", default="baseline", choices=sorted(COST_PROFILES))
     parser.add_argument("--sma-window", type=int, default=SMA_WINDOW)
     parser.add_argument("--max-drawdown", type=float, default=None,
-                        help="Optional RiskManager kill-switch for MuZero/PPO, e.g. 0.15.")
+                        help="Optional RiskManager kill switch for MuZero/PPO (single asset), e.g. 0.15.")
     parser.add_argument("--cooldown-steps", type=int, default=5)
     parser.add_argument("--out-dir", default=DEFAULT_OUT_DIR)
+    parser.add_argument("--log-path", default=os.path.join(DEFAULT_OUT_DIR, "evaluation_log.csv"),
+                        help="Append-only record of every evaluation (default: the shared log).")
     parser.add_argument("--no-plots", action="store_true")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if args.agent == "muzero" and not args.muzero_ckpt:
         parser.error("--muzero-ckpt is required with --agent muzero")
     if args.agent == "ppo" and not args.ppo_ckpt:
         parser.error("--ppo-ckpt is required with --agent ppo")
+    if args.max_drawdown and is_multi_asset(args.dataset):
+        parser.error("--max-drawdown is only supported for single-asset datasets")
     return args
 
 
 def resolve_agents(args):
+    baselines = MULTI_BASELINES if is_multi_asset(args.dataset) else BASELINES
     if args.agent != "all":
+        if args.agent not in ("muzero", "ppo") and args.agent not in baselines:
+            raise SystemExit(f"Unknown agent '{args.agent}' for dataset {args.dataset}.")
         return [args.agent]
-    agents = []
-    if args.muzero_ckpt:
-        agents.append("muzero")
-    if args.ppo_ckpt:
-        agents.append("ppo")
-    return agents + BASELINES
+    agents = [k for k, ckpt in (("muzero", args.muzero_ckpt), ("ppo", args.ppo_ckpt)) if ckpt]
+    return agents if args.no_baselines else agents + baselines
 
 
-def make_risk_manager(key, args):
-    if args.max_drawdown and key in ("muzero", "ppo"):
-        return RiskManager(max_drawdown=args.max_drawdown, cooldown_steps=args.cooldown_steps)
-    return None
-
-
-def main():
-    args = parse_args()
+def main(argv=None):
+    args = parse_args(argv)
     set_seed(config.SEED)
     os.makedirs(args.out_dir, exist_ok=True)
 
-    df, data_path = load_split(args.split)
+    df, data_path = load_split(args.dataset, args.split)
     data_sha = file_sha256(data_path)
-    agents = resolve_agents(args)
+    cost_model = COST_PROFILES[args.cost_profile]
+    risk_free = risk_free_for(df) if cost_model.earn_cash_interest else None
+    multi = is_multi_asset(args.dataset)
 
-    probe = StockTradingEnv(df, use_dsr=False)
-    print(f"Evaluating on '{args.split}' split: {len(df)} rows, "
-          f"{df['date'].iloc[0]} to {df['date'].iloc[-1]}")
-    print(f"Traded days start at {df['date'].iloc[probe.lookback]} "
-          f"(the first {probe.lookback} rows are lookback only).")
-    print(f"Features ({len(probe.feature_cols)}): {probe.feature_cols}")
-    print(f"Agents: {agents}")
+    def env_factory(**kwargs):
+        return make_env(args.dataset, df, cost_model=cost_model, risk_free_annual=risk_free, **kwargs)
+
+    probe = env_factory()
+    dates = probe.dates if multi else list(df["date"])
+    print(f"Evaluating '{args.dataset}' on the '{args.split}' split: {data_path}")
+    print(f"Traded days start at {dates[probe.lookback]} (the first {probe.lookback} are lookback only).")
+    print(f"Cost profile: {args.cost_profile} {asdict(cost_model)}")
     if args.split == "test":
-        print("NOTE: test-set run. It will be recorded in evaluation_log.csv.")
+        print("NOTE: test-set run. It will be recorded in the evaluation log.")
 
     table, frames = {}, {}
-    for key in agents:
-        env = StockTradingEnv(df, use_dsr=False)
+    for key in resolve_agents(args):
         print(f"\n=== {key} ===")
-        name, action_fn, meta = build_agent(key, env, df, args)
-        result = play_split(env, action_fn, make_risk_manager(key, args))
-        metrics, dist = report(name, result)
+        risk_manager = None
+        if key in ("muzero", "ppo"):
+            env = env_factory()
+            name, action_fn, meta = (build_muzero(env, args.muzero_ckpt) if key == "muzero"
+                                     else build_ppo(env, args.ppo_ckpt))
+            if args.max_drawdown:
+                risk_manager = RiskManager(max_drawdown=args.max_drawdown, cooldown_steps=args.cooldown_steps)
+        elif multi:
+            name, env, action_fn, meta = build_multi_baseline(key, env_factory)
+        else:
+            env = env_factory()
+            name, action_fn, meta = build_single_baseline(key, env, df, args)
 
-        frame = build_equity_frame(df, result)
+        result = play_split(env, action_fn, risk_manager)
+        labels = action_labels(env)
+        # When cash earns interest, Sharpe and Sortino are measured against
+        # the same daily T-bill rate, so cash itself scores about zero.
+        rf_traded = risk_free[result.step_indices] if risk_free is not None else 0.0
+        metrics, dist = report(name, result, labels, rf_traded)
+        frame = build_equity_frame(dates, result, labels)
         frames[name] = frame
         table[name] = {k: v for k, v in metrics.items() if k != "rolling_drawdown_series"}
 
         stem = f"{args.split}_{slug(name)}"
         frame.to_csv(os.path.join(args.out_dir, f"{stem}_equity.csv"), index=False)
-        if not args.no_plots:
-            plot_exposure(name, frame, args.split, args.out_dir)
-
-        write_run_record(
-            os.path.join(args.out_dir, f"{stem}_run.json"),
-            {
-                "timestamp": datetime.now().isoformat(timespec="seconds"),
-                "agent": name,
-                "split": args.split,
-                "data_file": data_path,
-                "data_sha256": data_sha,
-                "rows": len(df),
-                "feature_cols": probe.feature_cols,
-                "obs_shape": list(probe.observation_space.shape),
-                "traded_start": str(frame["date"].iloc[0]),
-                "traded_end": str(frame["date"].iloc[-1]),
-                "traded_steps": len(frame),
-                "risk_overlay_max_drawdown": args.max_drawdown,
-                "action_distribution_pct": dist,
-                "metrics": table[name],
-                "agent_meta": meta,
-            },
-        )
-        append_log(args.out_dir, {
+        record = {
             "timestamp": datetime.now().isoformat(timespec="seconds"),
-            "split": args.split,
-            "agent": name,
-            "checkpoint": meta.get("checkpoint", ""),
-            "data_sha256_12": data_sha[:12],
-            "traded_start": str(frame["date"].iloc[0]),
-            "traded_end": str(frame["date"].iloc[-1]),
-            "total_return": table[name]["total_return"],
-            "sharpe_ratio": table[name]["sharpe_ratio"],
+            "agent": name, "agent_key": key, "dataset": args.dataset, "split": args.split,
+            "data_file": data_path, "data_sha256": data_sha,
+            "cost_profile": args.cost_profile, "cost_model": asdict(cost_model),
+            "feature_cols": probe.feature_cols, "obs_shape": list(probe.observation_space.shape),
+            "traded_start": str(frame["date"].iloc[0]), "traded_end": str(frame["date"].iloc[-1]),
+            "traded_steps": len(frame), "risk_overlay_max_drawdown": args.max_drawdown,
+            "action_distribution_pct": dist, "metrics": table[name], "agent_meta": meta,
+        }
+        with open(os.path.join(args.out_dir, f"{stem}_run.json"), "w", encoding="utf-8") as handle:
+            json.dump(json_safe(record), handle, indent=4)
+        append_log(args.log_path, {
+            "timestamp": record["timestamp"], "dataset": args.dataset, "split": args.split,
+            "cost_profile": args.cost_profile, "agent": name,
+            "checkpoint": meta.get("checkpoint", ""), "data_sha256_12": data_sha[:12],
+            "traded_start": record["traded_start"], "traded_end": record["traded_end"],
+            "total_return": table[name]["total_return"], "sharpe_ratio": table[name]["sharpe_ratio"],
             "max_drawdown": table[name]["max_drawdown"],
         })
 
     if len(frames) > 1 and not args.no_plots:
-        plot_comparison(frames, args.split, args.out_dir)
-
-    out_path = os.path.join(args.out_dir, f"{args.split}_results_{args.agent}.csv")
+        plot_comparison(frames, f"Equity curves: {args.dataset}, {args.split} split",
+                        os.path.join(args.out_dir, f"{args.split}_equity_comparison.png"))
+    out_path = os.path.join(args.out_dir, f"{args.split}_results.csv")
     pd.DataFrame(table).T.to_csv(out_path)
     print(f"\nSaved results to {out_path}")
 
