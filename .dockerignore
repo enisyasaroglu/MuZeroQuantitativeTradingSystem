@@ -1,0 +1,14 @@
+.git
+.venv
+data
+runs
+checkpoints
+logs/training
+logs/evaluation/*/
+logs/paper
+knowledge
+notebooks
+**/__pycache__
+*.egg-info
+.pytest_cache
+.DS_Store
