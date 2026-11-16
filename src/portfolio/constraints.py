@@ -1,10 +1,6 @@
 """
-Shared portfolio constraints: the feasible set every optimisation method
-(PSO today; Mean-Variance, HRP, Risk Parity, CVaR, Robust, etc. later)
-reads from, rather than each method hardcoding its own bounds -- this is
-what closes the gap flagged in the PSO/portfolio architecture review:
-PSOPortfolioOptimizer previously had no constraints parameter at all,
-just a fixed no-short/full-investment projection baked into the method.
+Shared portfolio constraints: the one feasible set every optimisation
+method reads from, instead of each method hardcoding its own bounds.
 
 Scoped to what's actually needed today: long-only-by-default bounds, an
 optional cardinality limit, and full-investment. NOT included:
