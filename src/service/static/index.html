@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading Desk</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --panel: #ffffff; --text: #16191d; --muted: #66707a; --line: #e3e6ea;
+    --accent: #2563eb; --good: #15803d; --bad: #b91c1c; --warn: #b45309;
+    --s1: #2563eb; --s2: #db2777; --s3: #0d9488; --s4: #9333ea; --s5: #ea580c; --s6: #4b5563;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1216; --panel: #171b21; --text: #e6e9ed; --muted: #8b949e; --line: #262c34;
+      --accent: #60a5fa; --good: #4ade80; --bad: #f87171; --warn: #fbbf24;
+      --s1: #60a5fa; --s2: #f472b6; --s3: #2dd4bf; --s4: #c084fc; --s5: #fb923c; --s6: #9ca3af;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text);
+         font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { display: flex; align-items: center; gap: 16px; padding: 14px 24px;
+           border-bottom: 1px solid var(--line); background: var(--panel); flex-wrap: wrap; }
+  header h1 { font-size: 17px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  header .meta { color: var(--muted); font-size: 13px; }
+  .pill { padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; border: 1px solid; }
+  .pill.ok { color: var(--good); border-color: var(--good); }
+  .pill.bad { color: var(--bad); border-color: var(--bad); }
+  .pill.warn { color: var(--warn); border-color: var(--warn); }
+  main { max-width: 1280px; margin: 0 auto; padding: 20px 24px 48px; display: grid; gap: 20px; }
+  .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px;
+          cursor: pointer; transition: border-color .15s; }
+  .card.selected { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+  .card .name { display: flex; justify-content: space-between; align-items: center; font-weight: 600; }
+  .swatch { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 8px; }
+  .card .equity { font-size: 22px; font-weight: 650; margin: 8px 0 6px; font-variant-numeric: tabular-nums; }
+  .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 12px; font-size: 12.5px; color: var(--muted); }
+  .stats b { color: var(--text); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 16px; min-width: 0; }
+  .panel h2 { font-size: 14px; margin: 0 0 12px; font-weight: 650; }
+  .panel h2 small { color: var(--muted); font-weight: 400; margin-left: 6px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  @media (max-width: 860px) { .grid2 { grid-template-columns: 1fr; } main { padding: 16px; } }
+  .chart { position: relative; }
+  .chart svg { width: 100%; height: 320px; display: block; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12.5px; color: var(--muted); margin-top: 8px; }
+  .tip { position: absolute; pointer-events: none; background: var(--panel); border: 1px solid var(--line);
+         border-radius: 6px; padding: 6px 9px; font-size: 12px; display: none; white-space: nowrap;
+         box-shadow: 0 4px 14px rgba(0,0,0,.12); font-variant-numeric: tabular-nums; }
+  .scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th { color: var(--muted); font-weight: 600; font-size: 12px; }
+  td.num, th.num { text-align: right; }
+  .good { color: var(--good); } .bad { color: var(--bad); } .muted { color: var(--muted); }
+  .empty { color: var(--muted); padding: 10px 0; }
+  .bar { height: 6px; background: var(--accent); border-radius: 3px; display: inline-block; vertical-align: middle; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Trading Desk</h1>
+  <span id="health" class="pill warn">checking…</span>
+  <span class="meta" id="meta"></span>
+  <span class="meta" style="margin-left:auto">Paper trading · simulated broker · end-of-day</span>
+</header>
+<main>
+  <section class="cards" id="cards"></section>
+
+  <section class="panel">
+    <h2>Equity, indexed to 100 <small id="chartNote"></small></h2>
+    <div class="chart" id="chart"><svg id="svg"></svg><div class="tip" id="tip"></div></div>
+    <div class="legend" id="legend"></div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel"><h2>Positions <small id="posTitle"></small></h2><div class="scroll" id="positions"></div></div>
+    <div class="panel"><h2>Target weights <small>strategy vs approved by risk</small></h2>
+      <div class="scroll" id="targets"></div></div>
+  </section>
+
+  <section class="grid2">
+    <div class="panel"><h2>Recent orders</h2><div class="scroll" id="orders"></div></div>
+    <div class="panel"><h2>Risk events</h2><div class="scroll" id="risk"></div></div>
+  </section>
+
+  <section class="panel"><h2>Job runs <small>completed and failed attempts</small></h2>
+    <div class="scroll" id="runs"></div></section>
+</main>
+<script>
+const COLORS = ["--s1", "--s2", "--s3", "--s4", "--s5", "--s6"].map(
+  v => getComputedStyle(document.documentElement).getPropertyValue(v).trim());
+const state = { portfolios: [], curves: {}, selected: null };
+
+const money = x => x == null ? "–" : x.toLocaleString(undefined, { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const pct = (x, d = 1) => x == null ? "–" : (x * 100).toFixed(d) + "%";
+const num = (x, d = 2) => x == null ? "–" : Number(x).toFixed(d);
+const signed = x => x == null ? "" : (x >= 0 ? "good" : "bad");
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const get = url => fetch(url).then(r => { if (!r.ok) throw new Error(url + " " + r.status); return r.json(); });
+
+function table(rows, columns) {
+  if (!rows.length) return '<div class="empty">Nothing yet.</div>';
+  const head = columns.map(c => `<th class="${c.num ? "num" : ""}">${c.label}</th>`).join("");
+  const body = rows.map(r => "<tr>" + columns.map(c => {
+    const v = c.fmt ? c.fmt(r[c.key], r) : esc(r[c.key]);
+    return `<td class="${c.num ? "num" : ""} ${c.cls ? c.cls(r[c.key], r) : ""}">${v}</td>`;
+  }).join("") + "</tr>").join("");
+  return `<table><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table>`;
+}
+
+function renderCards() {
+  document.getElementById("cards").innerHTML = state.portfolios.map((p, i) => `
+    <div class="card ${p.portfolio_id === state.selected ? "selected" : ""}" data-id="${esc(p.portfolio_id)}">
+      <div class="name"><span><span class="swatch" style="background:${COLORS[i % COLORS.length]}"></span>${esc(p.portfolio_id)}</span>
+        ${p.kill_switch ? '<span class="pill bad" title="' + esc(p.kill_reason) + '">KILL SWITCH</span>' : '<span class="pill ok">active</span>'}</div>
+      <div class="equity">${money(p.equity)}</div>
+      <div class="stats">
+        <span>Return <b class="${signed(p.total_return)}">${pct(p.total_return)}</b></span>
+        <span>CAGR <b class="${signed(p.cagr)}">${pct(p.cagr)}</b></span>
+        <span>Sharpe <b>${num(p.sharpe)}</b></span>
+        <span>Volatility <b>${pct(p.volatility)}</b></span>
+        <span>Max drawdown <b>${pct(p.max_drawdown)}</b></span>
+        <span>Drawdown now <b>${pct(-p.drawdown)}</b></span>
+        <span>Days <b>${p.days}</b></span>
+        <span>Live since <b>${p.live_since ?? "–"}</b></span>
+      </div>
+    </div>`).join("") || '<div class="empty">No portfolios yet. Run <code>python -m src.service run-daily</code>.</div>';
+  document.querySelectorAll(".card").forEach(el => el.onclick = () => { state.selected = el.dataset.id; renderCards(); loadDetails(); });
+}
+
+function renderChart() {
+  const svg = document.getElementById("svg"), tip = document.getElementById("tip");
+  const series = state.portfolios.map((p, i) => ({
+    id: p.portfolio_id, color: COLORS[i % COLORS.length],
+    points: (state.curves[p.portfolio_id] || []).map(r => ({ d: r.date, v: 100 * r.equity / p.initial_cash, src: r.source }))
+  })).filter(s => s.points.length);
+  const W = svg.clientWidth || 900, H = 320, L = 48, R = 12, T = 10, B = 26;
+  if (!series.length) { svg.innerHTML = ""; return; }
+  const dates = [...new Set(series.flatMap(s => s.points.map(p => p.d)))].sort();
+  const xi = new Map(dates.map((d, i) => [d, i]));
+  const vals = series.flatMap(s => s.points.map(p => p.v));
+  let lo = Math.min(...vals, 100), hi = Math.max(...vals, 100); const pad = (hi - lo) * 0.08 || 1; lo -= pad; hi += pad;
+  const x = i => L + (W - L - R) * (dates.length > 1 ? i / (dates.length - 1) : 0.5);
+  const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const muted = getComputedStyle(document.documentElement).getPropertyValue("--muted").trim();
+  const line = getComputedStyle(document.documentElement).getPropertyValue("--line").trim();
+  let out = "";
+  for (let k = 0; k <= 4; k++) {
+    const v = lo + (hi - lo) * k / 4;
+    out += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="${line}"/>` +
+           `<text x="${L - 6}" y="${y(v) + 4}" fill="${muted}" font-size="11" text-anchor="end">${v.toFixed(0)}</text>`;
+  }
+  [0, Math.floor(dates.length / 2), dates.length - 1].forEach(i =>
+    out += `<text x="${x(i)}" y="${H - 6}" fill="${muted}" font-size="11" text-anchor="${i === 0 ? "start" : i === dates.length - 1 ? "end" : "middle"}">${dates[i]}</text>`);
+  const firstLive = series.map(s => s.points.find(p => p.src === "live")).filter(Boolean).map(p => p.d).sort()[0];
+  if (firstLive && firstLive !== dates[0]) {
+    const lx = x(xi.get(firstLive));
+    out += `<line x1="${lx}" x2="${lx}" y1="${T}" y2="${H - B}" stroke="${muted}" stroke-dasharray="4 4"/>` +
+           `<text x="${lx + 4}" y="${T + 12}" fill="${muted}" font-size="11">live from here</text>`;
+  }
+  series.forEach(s => {
+    const path = s.points.map((p, j) => `${j ? "L" : "M"}${x(xi.get(p.d)).toFixed(1)},${y(p.v).toFixed(1)}`).join("");
+    const width = s.id === state.selected ? 2.4 : 1.5;
+    out += `<path d="${path}" fill="none" stroke="${s.color}" stroke-width="${width}" stroke-linejoin="round"/>`;
+  });
+  out += `<line id="cross" y1="${T}" y2="${H - B}" stroke="${muted}" visibility="hidden"/>`;
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  svg.innerHTML = out;
+  document.getElementById("chartNote").textContent = firstLive && firstLive !== dates[0]
+    ? "days left of the dashed line are a backfilled simulation" : "";
+  document.getElementById("legend").innerHTML = series.map(s =>
+    `<span><span class="swatch" style="background:${s.color}"></span>${esc(s.id)}</span>`).join("");
+  const lookup = series.map(s => new Map(s.points.map(p => [p.d, p.v])));
+  svg.onmousemove = e => {
+    const rect = svg.getBoundingClientRect();
+    const px = (e.clientX - rect.left) * W / rect.width;
+    const i = Math.max(0, Math.min(dates.length - 1, Math.round((px - L) / (W - L - R) * (dates.length - 1))));
+    const cross = document.getElementById("cross");
+    cross.setAttribute("x1", x(i)); cross.setAttribute("x2", x(i)); cross.setAttribute("visibility", "visible");
+    tip.innerHTML = `<b>${dates[i]}</b><br>` + series.map((s, k) => {
+      const v = lookup[k].get(dates[i]);
+      return `<span class="swatch" style="background:${s.color}"></span>${esc(s.id)} ${v == null ? "–" : v.toFixed(2)}`;
+    }).join("<br>");
+    tip.style.display = "block";
+    const left = (x(i) / W) * rect.width;
+    tip.style.left = (left > rect.width / 2 ? left - tip.offsetWidth - 12 : left + 12) + "px";
+    tip.style.top = "12px";
+  };
+  svg.onmouseleave = () => { tip.style.display = "none"; document.getElementById("cross")?.setAttribute("visibility", "hidden"); };
+}
+
+async function loadDetails() {
+  const id = state.selected; if (!id) return;
+  const enc = encodeURIComponent(id);
+  const [positions, targets, orders, risk] = await Promise.all([
+    get(`/api/portfolios/${enc}/positions`), get(`/api/portfolios/${enc}/targets`),
+    get(`/api/portfolios/${enc}/orders?limit=30`), get(`/api/portfolios/${enc}/risk-events?limit=30`)]);
+  const p = state.portfolios.find(q => q.portfolio_id === id);
+  const equity = p ? p.equity : 1;
+  document.getElementById("posTitle").textContent = `${id} · cash ${money(p?.cash)}`;
+  document.getElementById("positions").innerHTML = table(positions, [
+    { key: "symbol", label: "Symbol" },
+    { key: "quantity", label: "Shares", num: true, fmt: v => num(v, 3) },
+    { key: "price", label: "Close", num: true, fmt: v => num(v) },
+    { key: "value", label: "Value", num: true, fmt: v => money(v) },
+    { key: "value", label: "Weight", num: true, fmt: v => pct(v / equity) }]);
+  document.getElementById("targets").innerHTML = table(targets, [
+    { key: "symbol", label: "Symbol" },
+    { key: "strategy_weight", label: "Strategy", num: true, fmt: v => pct(v) },
+    { key: "approved_weight", label: "Approved", num: true, fmt: v => v == null ? '<span class="muted">frozen</span>' : pct(v) },
+    { key: "approved_weight", label: "", fmt: v => `<span class="bar" style="width:${Math.round((v || 0) * 120)}px"></span>` }]);
+  document.getElementById("orders").innerHTML = table(orders, [
+    { key: "date", label: "Date" }, { key: "symbol", label: "Symbol" },
+    { key: "side", label: "Side", cls: v => v === "buy" ? "good" : "bad" },
+    { key: "quantity", label: "Shares", num: true, fmt: v => num(v, 3) },
+    { key: "price", label: "Fill", num: true, fmt: v => num(v) },
+    { key: "commission", label: "Fee", num: true, fmt: v => num(v) }]);
+  document.getElementById("risk").innerHTML = table(risk, [
+    { key: "date", label: "Date" }, { key: "rule", label: "Rule" },
+    { key: "detail", label: "Detail", fmt: v => `<span style="white-space:normal">${esc(v)}</span>` }]);
+}
+
+async function refresh() {
+  try {
+    const [health, portfolios, runs] = await Promise.all([get("/health"), get("/api/portfolios"), get("/api/runs?limit=25")]);
+    const h = document.getElementById("health");
+    h.className = "pill " + (health.status === "ok" ? "ok" : health.database ? "warn" : "bad");
+    h.textContent = health.status === "ok" ? "healthy" : health.stale ? "data stale" : "degraded";
+    document.getElementById("meta").textContent =
+      `last trading day ${health.last_trading_day ?? "–"} · expected ${health.expected_trading_day}`;
+    state.portfolios = portfolios;
+    if (!state.selected && portfolios.length) state.selected = portfolios[0].portfolio_id;
+    const curves = await Promise.all(portfolios.map(p => get(`/api/portfolios/${encodeURIComponent(p.portfolio_id)}/equity`)));
+    portfolios.forEach((p, i) => state.curves[p.portfolio_id] = curves[i]);
+    renderCards(); renderChart(); await loadDetails();
+    document.getElementById("runs").innerHTML = table(runs, [
+      { key: "logged_at", label: "Logged (UTC)" }, { key: "portfolio_id", label: "Portfolio" },
+      { key: "date", label: "Trading day" },
+      { key: "status", label: "Status", cls: v => v === "failed" ? "bad" : v === "completed" ? "good" : "muted" },
+      { key: "message", label: "Message", fmt: v => `<span style="white-space:normal">${esc(v)}</span>` }]);
+  } catch (err) {
+    const h = document.getElementById("health"); h.className = "pill bad"; h.textContent = "API unreachable";
+    console.error(err);
+  }
+}
+window.addEventListener("resize", renderChart);
+refresh(); setInterval(refresh, 60000);
+</script>
+</body>
+</html>

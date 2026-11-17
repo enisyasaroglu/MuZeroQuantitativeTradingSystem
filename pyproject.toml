@@ -29,6 +29,14 @@ dependencies = [
 dev = [
     "pytest",
     "ruff",
+    "httpx",
+]
+# The daily trading service: REST API, dashboard and database drivers.
+service = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlalchemy>=2",
+    "psycopg[binary]",
 ]
 
 [project.urls]

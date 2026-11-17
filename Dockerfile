@@ -20,7 +20,7 @@ WORKDIR /app
 # PyTorch wheel avoids several GB of unused CUDA libraries.
 COPY pyproject.toml README.md ./
 RUN mkdir -p src configs \
-    && pip install --extra-index-url https://download.pytorch.org/whl/cpu ".[dev]" \
+    && pip install --extra-index-url https://download.pytorch.org/whl/cpu ".[dev,service]" \
     && pip uninstall -y muzero-trading-research
 
 COPY . .

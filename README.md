@@ -4,6 +4,17 @@ A research project that asks a simple question: can an agent that plans ahead tr
 
 I built it as my final-year project at the University of Greenwich. It adapts DeepMind's MuZero to daily SPY trading and compares it with a PPO baseline and three simple benchmarks. It is being finished as an MVP, and this page is clear about what works and what is not yet established. The full write-up is in [docs/findings.md](docs/findings.md).
 
+## Paper-trading service
+
+Alongside the research, the repository runs a daily paper-trading service on real market data: every session it fetches prices for six ETFs, runs three strategies (equal weight, risk parity, momentum), applies pre-trade risk checks (weight caps, drawdown kill switch, daily-loss freeze), fills orders with a simulated broker and records everything in PostgreSQL or SQLite. A REST API and a dashboard show equity, positions, orders and risk events.
+
+```bash
+pip install -e ".[service]"
+python -m src.service backfill --start 2025-01-02 && python -m src.service serve
+```
+
+How it works, its guarantees and its limitations: [docs/service.md](docs/service.md).
+
 ## Key findings
 
 - On synthetic sine-wave prices with a known pattern, both agents learned to trade profitably, so the learning code works.
