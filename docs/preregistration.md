@@ -53,3 +53,11 @@ Two further experiments, with the same agent settings, seeds (1, 2, 3), episode 
 Note: the risk-parity optimiser had a scaling bug (it always returned equal weights at daily-return scale). It was found and fixed while building the multi-asset baselines, before any multi-asset model was trained.
 
 The validation results of the multi-asset baselines (not of any agent) were seen while checking the optimiser fix.
+
+## Record of interrupted runs (2026-11-16)
+
+All nine MuZero runs (base, extended and multi-asset, seeds 1-3) stopped before episode 500 when the session that launched them ended: base at episodes 470-495, extended at 325-370, multi-asset at 205-220. The PPO runs had finished. As stated above, the stopped runs are rerun from scratch with the same seeds and settings; none of their checkpoints is evaluated. They are kept in `runs/final/interrupted_2026-11-16/` (the base runs also predate the dataset field in the run config).
+
+The reruns use the committed code plus one addition that does not change training: `main_muzero.py --resume` saves the optimiser, replay buffer and random number generator states with each checkpoint, so a stopped run continues exactly where it left off (tested: a run stopped and resumed gives the same weights and history as one that never stopped). Each process runs with one CPU thread (`OMP_NUM_THREADS=1`) because nine run side by side.
+
+On 2026-11-17 the disk filled up (the first version of the state file stored the replay buffer uncompressed, up to 1.2 GB per run) and seven runs stopped; an eighth was stopped by mistake while cleaning up. The state format was changed to compress observations losslessly (14-49 MB per run), the existing states were converted after a round-trip check, and every run was resumed from its last saved state. Because resuming is exact, the final models are the same as uninterrupted runs would have produced.

@@ -156,6 +156,42 @@ def test_muzero_training_is_reproducible_with_a_seed(tmp_path):
     assert (tmp_path / "a" / "training_history.csv").exists()
 
 
+def test_muzero_resume_matches_an_uninterrupted_run(tmp_path, monkeypatch):
+    import main_muzero
+
+    data_path = tmp_path / "train_data.csv"
+    processed_frame().to_csv(data_path, index=False)
+    overrides = {"episode_length": 20, "min_buffer_size": 1,
+                 "updates_per_episode": 2, "batch_size": 4, "checkpoint_every": 2}
+    kwargs = dict(num_episodes=4, num_simulations=3, seed=7, data_path=str(data_path),
+                  config_overrides=overrides)
+
+    main_muzero.run_muzero(run_dir=str(tmp_path / "full"), **kwargs)
+
+    # Simulate a crash straight after the state at episode 2 is saved.
+    real_save = main_muzero.save_training_state
+
+    def save_then_crash(run_dir, episode, *args):
+        real_save(run_dir, episode, *args)
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(main_muzero, "save_training_state", save_then_crash)
+    with pytest.raises(KeyboardInterrupt):
+        main_muzero.run_muzero(run_dir=str(tmp_path / "split"), **kwargs)
+    monkeypatch.setattr(main_muzero, "save_training_state", real_save)
+    assert not (tmp_path / "split" / "muzero_checkpoint_4.pth").exists()
+
+    main_muzero.run_muzero(run_dir=str(tmp_path / "split"), resume=True, **kwargs)
+
+    full = torch.load(tmp_path / "full" / "muzero_checkpoint_4.pth", weights_only=True)
+    split = torch.load(tmp_path / "split" / "muzero_checkpoint_4.pth", weights_only=True)
+    assert _state_dicts_equal(full, split)
+    full_history = pd.read_csv(tmp_path / "full" / "training_history.csv")
+    split_history = pd.read_csv(tmp_path / "split" / "training_history.csv")
+    assert list(split_history["cycle"]) == [1, 2, 3, 4]
+    pd.testing.assert_frame_equal(full_history, split_history)
+
+
 def test_ppo_saves_final_checkpoint_and_is_reproducible(tmp_path, monkeypatch):
     import main_ppo
 

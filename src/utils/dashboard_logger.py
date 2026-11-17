@@ -50,7 +50,7 @@ class QuantRLLogger:
             asset_symbol: Asset or universe shown in the banner.
             total_episodes: Planned number of episodes (0 if unknown).
             log_path: Optional CSV file. If given, the full episode
-                history is saved there when the dashboard stops.
+                history is rewritten there after every episode.
         """
         self.agent_name = agent_name.upper()
         self.asset_symbol = asset_symbol.upper()
@@ -170,6 +170,10 @@ class QuantRLLogger:
                 "reward_loss": reward_loss,
             }
         )
+
+        # Written every episode, so a run that dies still leaves its history.
+        if self.log_path:
+            self.save_history(self.log_path)
 
         if self.live:
             self.live.update(self.generate_table())
