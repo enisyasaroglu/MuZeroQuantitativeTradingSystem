@@ -405,3 +405,110 @@ export interface Headline {
   source: string;
   tone: { score: number; label: "positive" | "negative" | "neutral" };
 }
+
+// ---------- evaluations: strategies compared under identical conditions ----------
+
+export interface EvaluationStrategy {
+  strategy: string;
+  params: StrategyParams;
+  label: string;
+}
+
+export interface EvaluationRequest {
+  name: string;
+  strategies: EvaluationStrategy[];
+  start: string;
+  end: string;
+  tickers: string[];
+  initial_cash: number;
+  fee_rate: number;
+  slippage: number;
+  execution: Execution;
+  risk: RiskLimits | null;  // null: the strategies alone, without portfolio safety rules
+  window_months: number;
+  train_months: number;
+  cost_multipliers: number[];
+  sensitivity: boolean;
+}
+
+/** Return, Sharpe and drawdown over one stretch of days. */
+export interface WindowStats {
+  total_return: number;
+  sharpe: number;
+  max_drawdown: number;
+  days: number;
+}
+
+export interface AnnualStats {
+  annual_return?: number;
+  volatility?: number;
+  sharpe?: number;
+  days: number;
+}
+
+export interface EvaluationSummaryRow extends Partial<Performance> {
+  label: string;
+  strategy: string;
+  params: StrategyParams;
+  final_equity: number;
+  var_95?: number;
+  cvar_95?: number;
+  costs_paid?: number;
+  cost_drag_per_year?: number;
+  turnover_per_year?: number;
+  average_exposure?: number;
+  beta?: number;
+  alpha?: number;
+  tracking_error?: number;
+  information_ratio?: number;
+  kill_switch_on?: string | null;
+  sharpe_ci: [number, number];
+  sharpe_vs_benchmark_ci?: [number, number];
+  sharpe_vs_reference_ci?: [number, number];
+}
+
+export interface EvaluationReport {
+  spec: EvaluationRequest & { strategies: EvaluationStrategy[]; risk: RiskLimits };
+  provenance: {
+    created_at: string; code_version: string; data_sha256: string; first_day: string; last_day: string;
+    trading_days: number; benchmark: string; reference: string; runs: number;
+  };
+  warnings: string[];
+  summary: EvaluationSummaryRow[];
+  curves: Record<string, number | string>[];
+  rolling: {
+    window_months: number;
+    windows: ({ start: string; end: string } & Record<string, WindowStats | string>)[];
+    consistency: Record<string, {
+      windows: number; positive: number; beat_benchmark: number; beat_reference: number | null;
+      worst: number; best: number; sharpe_spread: number;
+    }>;
+  };
+  walk_forward: {
+    label: string; candidates: number; first_test_day: string;
+    walk_forward: WindowStats; fixed_settings: WindowStats; SPY: WindowStats;
+    windows: { start: string; end: string; chosen: StrategyParams; training_sharpe: number; test: WindowStats }[];
+  }[];
+  regimes: { definitions: Record<string, string> } & Record<string, Record<string, Record<string, AnnualStats>>>;
+  stress: {
+    events: ({ name: string; start: string; end: string; description: string; days: number }
+      & Record<string, WindowStats | string | number>)[];
+    worst_20_days: Record<string, { return: number; ending: string }>;
+  };
+  costs: { label: string; multiplier: number; total_return: number; sharpe: number; cagr: number; costs_paid: number }[];
+  sensitivity: {
+    label: string; setting: string; sharpe_range: [number, number];
+    points: { value: number; chosen: boolean; total_return: number; sharpe: number; max_drawdown: number }[];
+  }[];
+}
+
+export interface EvaluationItem {
+  id: number;
+  created_at: string;
+  name: string;
+  spec: EvaluationRequest;
+  status: "running" | "completed" | "failed";
+  progress: number;
+  message: string;
+  report?: EvaluationReport | null;
+}

@@ -8,9 +8,9 @@ configuration produce the same ledger. Prices come from the service's
 price cache, downloading (and caching) whatever is missing.
 """
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
-from typing import Optional
+from typing import List, Optional
 
 import numpy as np
 import pandas as pd
@@ -57,6 +57,44 @@ def load_history(store: Store, market_data: Optional[MarketData], tickers, start
     return clean_history(cached, tickers, end)
 
 
+@dataclass
+class Simulation:
+    """What one configuration did, day by day, in a throwaway ledger."""
+
+    curve: List[dict]      # per day: date, cash, equity, peak_equity, drawdown
+    orders: List[dict]
+    events: List[dict]     # risk rules that fired
+    positions: List[dict]  # holdings after the last day
+
+
+def simulate(config: PortfolioConfig, history: PriceHistory, days, store: Optional[Store] = None,
+             strategy=None) -> Simulation:
+    """Trade `config` on each of `days` with `trade_portfolio_day`, the live code.
+
+    `history` must hold the warm-up before the first day; each day only sees
+    prices up to itself. The config is assumed validated. Evaluations call
+    this many times on one loaded history, so every run sees the same data.
+    """
+    strategy = strategy or get_strategy(config.strategy, store, config.strategy_params)
+    history = history.select(config.tickers)  # once, not on every day
+    if isinstance(strategy, CodeStrategy):
+        # One sandbox run for every day; each day still sees prices up to itself only.
+        strategy = PrecomputedStrategy(strategy, strategy.targets_for(history.adjusted, days))
+
+    sim = Store("sqlite://")
+    # The throwaway store holds no code strategies, so it gets a placeholder
+    # name; the strategy actually traded is passed in explicitly below.
+    sim.create_portfolio("backtest", replace(config, strategy="equal_weight", strategy_params={}), reason="backtest")
+    for stamp in days:
+        result = trade_portfolio_day(sim, "backtest", history.up_to(stamp.date()), source="backtest",
+                                     strategy=strategy)
+        if result.status == "failed":
+            raise BacktestError(result.message)
+    return Simulation(curve=sim.equity_curve("backtest"), orders=sim.recent_orders("backtest", limit=1_000_000),
+                      events=sim.recent_risk_events("backtest", limit=1_000_000),
+                      positions=sim.latest_positions("backtest"))
+
+
 def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
                  market_data: Optional[MarketData] = None) -> dict:
     """Trade `config` from `start` to `end`; return curve, metrics, trades and risk activity."""
@@ -79,24 +117,9 @@ def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
     if len(days) < 2:
         raise BacktestError("fewer than two trading days in the period")
 
-    if isinstance(strategy, CodeStrategy):
-        # One sandbox run for every day; each day still sees prices up to itself only.
-        strategy = PrecomputedStrategy(strategy, strategy.targets_for(history.adjusted[tickers], days))
-
-    sim = Store("sqlite://")
-    # The throwaway store holds no code strategies, so it gets a placeholder
-    # name; the strategy actually traded is passed in explicitly below.
-    sim.create_portfolio("backtest", replace(config, strategy="equal_weight", strategy_params={}), reason="backtest")
-    for stamp in days:
-        result = trade_portfolio_day(sim, "backtest", history.up_to(stamp.date()), source="backtest",
-                                     strategy=strategy)
-        if result.status == "failed":
-            raise BacktestError(result.message)
-
-    curve = sim.equity_curve("backtest")
+    sim = simulate(config, history, days, store, strategy)
+    curve, orders, events = sim.curve, sim.orders, sim.events
     values = [config.initial_cash] + [row["equity"] for row in curve]
-    orders = sim.recent_orders("backtest", limit=100_000)
-    events = sim.recent_risk_events("backtest", limit=100_000)
     bench = history.adjusted[BENCHMARK].loc[days]
     bench_values = config.initial_cash * bench / bench.iloc[0]
     equal_returns = history.adjusted[tickers].loc[days].pct_change().fillna(0.0).mean(axis=1)
@@ -123,5 +146,5 @@ def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
                   for row, b, e in zip(curve, bench_values, equal)],
         "orders": orders[:500],
         "risk_events": events[:500],
-        "final_positions": sim.latest_positions("backtest"),
+        "final_positions": sim.positions,
     }

@@ -19,6 +19,7 @@ run_log            every job attempt (completed, skipped, failed)
 prices             cached daily prices (adjusted and raw close) per symbol
 bars               cached raw open, high, low and volume per symbol and day
 strategy_presets   saved settings for built-in strategies, by name
+evaluations        strategy comparisons: request, status, progress and report
 backtests          saved backtest requests and results
 code_strategies    strategies written in the Strategy Builder
 strategy_versions  every saved version of their code (portfolios pin a version)
@@ -39,11 +40,12 @@ import sqlalchemy as sa
 from src.execution.orders import Order, Side
 from src.service.config import PORTFOLIO_ID, PortfolioConfig, RiskLimits
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 # Migrations from an older version. Each is additive (new tables only),
 # which metadata.create_all handles; a change to an existing column would
 # need a real migration tool (Alembic).
-ADDITIVE_MIGRATIONS = {2: "add code_strategies and strategy_versions", 3: "add bars", 4: "add strategy_presets"}
+ADDITIVE_MIGRATIONS = {2: "add code_strategies and strategy_versions", 3: "add bars",
+                       4: "add strategy_presets", 5: "add evaluations"}
 metadata = sa.MetaData()
 
 schema_info = sa.Table("schema_info", metadata, sa.Column("version", sa.Integer, primary_key=True))
@@ -169,6 +171,17 @@ backtests = sa.Table(
     sa.Column("end", sa.String(10), nullable=False),
     sa.Column("summary", sa.Text, nullable=False),
     sa.Column("result", sa.Text, nullable=False),
+)
+evaluations = sa.Table(
+    "evaluations", metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("created_at", sa.String(32), nullable=False),
+    sa.Column("name", sa.String(128), nullable=False),
+    sa.Column("spec", sa.Text, nullable=False),               # JSON request
+    sa.Column("status", sa.String(16), nullable=False),       # running / completed / failed
+    sa.Column("progress", sa.Float, nullable=False),
+    sa.Column("message", sa.Text, nullable=False),
+    sa.Column("report", sa.Text),                             # JSON, when completed
 )
 code_strategies = sa.Table(
     "code_strategies", metadata,
@@ -401,33 +414,28 @@ class Store:
             conn.execute(equity.insert().values(
                 portfolio_id=rec.portfolio_id, date=rec.date, cash=rec.cash, equity=rec.equity,
                 peak_equity=rec.peak_equity, drawdown=drawdown, source=rec.source))
-            for symbol, qty in rec.positions.items():
-                if qty != 0:
-                    price = rec.prices[symbol]
-                    conn.execute(positions.insert().values(
-                        portfolio_id=rec.portfolio_id, date=rec.date, symbol=symbol,
-                        quantity=qty, price=price, value=qty * price))
-            for symbol, weight in rec.strategy_weights.items():
-                approved = None if rec.approved_weights is None else rec.approved_weights.get(symbol, 0.0)
-                conn.execute(targets.insert().values(
-                    portfolio_id=rec.portfolio_id, date=rec.date, symbol=symbol,
-                    strategy_weight=weight, approved_weight=approved))
-            for event in rec.risk_events:
-                conn.execute(risk_events.insert().values(
-                    portfolio_id=rec.portfolio_id, date=rec.date, rule=event.rule,
-                    symbol=event.symbol, detail=event.detail))
-            for order in rec.orders:
-                conn.execute(orders.insert().values(
-                    order_id=order.order_id, portfolio_id=rec.portfolio_id, date=order.date,
-                    symbol=order.symbol, side=order.side.value, quantity=order.quantity,
-                    order_type=order.order_type, status=rec.order_status))
+            # One multi-row statement per table (executemany): a backtest writes thousands of days.
+            def insert(table, rows):
+                if rows:
+                    conn.execute(table.insert(), rows)
+
+            pid, day = rec.portfolio_id, rec.date
+            insert(positions, [dict(portfolio_id=pid, date=day, symbol=s, quantity=q, price=rec.prices[s],
+                                    value=q * rec.prices[s]) for s, q in rec.positions.items() if q != 0])
+            insert(targets, [dict(portfolio_id=pid, date=day, symbol=s, strategy_weight=w,
+                                  approved_weight=None if rec.approved_weights is None
+                                  else rec.approved_weights.get(s, 0.0))
+                             for s, w in rec.strategy_weights.items()])
+            insert(risk_events, [dict(portfolio_id=pid, date=day, rule=e.rule, symbol=e.symbol, detail=e.detail)
+                                 for e in rec.risk_events])
+            insert(orders, [dict(order_id=o.order_id, portfolio_id=pid, date=o.date, symbol=o.symbol,
+                                 side=o.side.value, quantity=o.quantity, order_type=o.order_type,
+                                 status=rec.order_status) for o in rec.orders])
             for order_id, status in rec.settled.items():
                 conn.execute(orders.update().where(orders.c.order_id == order_id).values(status=status))
-            for fill in rec.fills:
-                conn.execute(fills.insert().values(
-                    order_id=fill.order_id, date=fill.date, symbol=fill.symbol,
-                    quantity=fill.signed_quantity, price=fill.price, commission=fill.commission,
-                    slippage_cost=fill.slippage_cost))
+            insert(fills, [dict(order_id=f.order_id, date=f.date, symbol=f.symbol, quantity=f.signed_quantity,
+                                price=f.price, commission=f.commission, slippage_cost=f.slippage_cost)
+                           for f in rec.fills])
             if rec.engage_kill_switch:
                 self.set_kill_switch(rec.portfolio_id, True, rec.engage_kill_switch, conn=conn)
             conn.execute(run_log.insert().values(
@@ -596,6 +604,42 @@ class Store:
         row = rows[0]
         for key in ("config", "summary", "result"):
             row[key] = json.loads(row[key])
+        return row
+
+    # ---------- evaluations ----------
+
+    def create_evaluation(self, name: str, spec: dict) -> int:
+        with self.engine.begin() as conn:
+            return conn.execute(evaluations.insert().values(
+                created_at=_now(), name=name, spec=json.dumps(spec), status="running", progress=0.0,
+                message="queued")).inserted_primary_key[0]
+
+    def update_evaluation(self, evaluation_id: int, **values):
+        if "report" in values and values["report"] is not None:
+            values["report"] = json.dumps(values["report"])
+        with self.engine.begin() as conn:
+            conn.execute(evaluations.update().where(evaluations.c.id == evaluation_id).values(**values))
+
+    def fail_interrupted_evaluations(self) -> int:
+        """Mark evaluations left running by a stopped server as failed."""
+        with self.engine.begin() as conn:
+            return conn.execute(evaluations.update().where(evaluations.c.status == "running").values(
+                status="failed", message="interrupted: the server stopped while it was running")).rowcount
+
+    def list_evaluations(self, limit: int = 50) -> List[dict]:
+        rows = self._rows(sa.select(*[c for c in evaluations.c if c.name != "report"])
+                          .order_by(evaluations.c.id.desc()).limit(limit))
+        for row in rows:
+            row["spec"] = json.loads(row["spec"])
+        return rows
+
+    def get_evaluation(self, evaluation_id: int) -> Optional[dict]:
+        rows = self._rows(sa.select(evaluations).where(evaluations.c.id == evaluation_id))
+        if not rows:
+            return None
+        row = rows[0]
+        row["spec"] = json.loads(row["spec"])
+        row["report"] = json.loads(row["report"]) if row["report"] else None
         return row
 
     # ---------- queries for the API ----------

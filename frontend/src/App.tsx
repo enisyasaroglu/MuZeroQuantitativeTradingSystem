@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity, BookOpen, Database, FlaskConical, Layers, LayoutGrid, type LucideIcon, Microscope, Settings as SettingsIcon, Wallet,
+  Activity, BookOpen, Database, Scale, FlaskConical, Layers, LayoutGrid, type LucideIcon, Microscope, Settings as SettingsIcon, Wallet,
 } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
@@ -10,6 +10,7 @@ import { Badge, Loading } from "./components/ui";
 import Backtests from "./pages/Backtests";
 import Dashboard from "./pages/Dashboard";
 import DataIntegration from "./pages/DataIntegration";
+import Evaluations from "./pages/Evaluations";
 import NewPortfolio from "./pages/NewPortfolio";
 import Operations from "./pages/Operations";
 import Overview from "./pages/Overview";
@@ -27,6 +28,7 @@ const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/library", label: "Strategy Library", icon: BookOpen },
   { to: "/strategies", label: "Strategy Builder", icon: Layers },
   { to: "/backtests", label: "Backtesting", icon: FlaskConical },
+  { to: "/evaluations", label: "Evaluation", icon: Scale },
   { to: "/research", label: "Research", icon: Microscope },
   { to: "/data", label: "Data Integration", icon: Database },
   { to: "/operations", label: "Operations", icon: Activity },
@@ -66,6 +68,8 @@ export default function App() {
           <Route path="/library" element={<StrategyLibrary />} />
           <Route path="/backtests" element={<Backtests />} />
           <Route path="/backtests/:id" element={<Backtests />} />
+          <Route path="/evaluations" element={<Evaluations />} />
+          <Route path="/evaluations/:id" element={<Evaluations />} />
           <Route path="/research" element={<Research />} />
           <Route path="/data" element={<DataIntegration />} />
           <Route path="/operations" element={<Operations />} />

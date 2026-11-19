@@ -80,6 +80,9 @@ class MuZeroStrategy:
         self.params = {"model": os.path.basename(model_dir), "seed": saved.get("seed"),
                        "episodes": saved.get("episode"), "simulations": saved["num_simulations"],
                        "trained_until": train_end, "assets": list(self.required_tickers)}
+        # Training ended at train_end and the seed was chosen on the validation
+        # split, which ended on 2023-10-30 (docs/results); later data is unseen.
+        self.out_of_sample_from = "2023-10-31"
         self._agent = None
 
     # ---------- model ----------

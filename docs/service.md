@@ -17,6 +17,8 @@ export TRADING_API_TOKEN=$(python -c "import secrets; print(secrets.token_urlsaf
 python -m src.service backfill --start 2025-01-02   # replay past sessions as a simulation
 python -m src.service serve                         # http://127.0.0.1:8000 (app), /docs (API)
 python -m src.service run-daily                     # trade the latest finished session
+python -m src.service evaluate docs/evaluations/etf_strategies_2023_2026.json --out docs/evaluations
+                                                    # compare strategies; JSON and Markdown report
 ```
 
 Paste the token into the app's Settings page to create portfolios, change risk limits, use the kill switch and run backtests. Without a token the app is read-only.
@@ -41,6 +43,7 @@ docker compose run --rm scheduler python -m src.service backfill --start 2025-01
 | Strategy Library | Every strategy with its description; adjust a built-in strategy's settings, save them as a named configuration, and backtest them or start a portfolio |
 | Strategy Builder | Write strategies in Python with a function library and templates; check them on the latest prices; save versions; backtest; trade in a portfolio |
 | Backtests | Run any strategy with any risk rules over past dates; results against buy-and-hold and equal weight; saved history |
+| Evaluation | Compare up to eight strategies under identical conditions: summary with bootstrap intervals, rolling and walk-forward windows, regimes, crises, costs and settings sensitivity; runs in the background; Markdown and JSON reports |
 | Research | Pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals; training progress of every run |
 | Data Integration | Data and broker providers: Yahoo and FRED active; Alpaca, Interactive Brokers, Binance, Finnhub, Polygon, Alpha Vantage, Tiingo and Nasdaq Data Link listed with the keys they need |
 | Operations | Health, data freshness and every job run |
@@ -162,6 +165,28 @@ With `next_close`, an order is stored as `pending` and settled at the next sessi
 
 `src/service/backtest.py` trades a throwaway portfolio in an in-memory database with `trade_portfolio_day`, the same function the live service uses, with the backtest's `execution` setting. Prices come from the database cache, downloading what is missing. Results are saved and compared with buy-and-hold of SPY and a daily-rebalanced equal-weight portfolio; orders still pending on the last day are listed but not filled.
 
+## Evaluation
+
+`src/service/evaluation.py` compares strategies fairly: every one is traded by the live trading code (`simulate` in `backtest.py`) on one loaded price history, over the same days, assets, money, costs, risk rules and fill timing. Only the strategy differs.
+
+| Analysis | What it shows |
+|---|---|
+| Summary | Return, CAGR, volatility, Sharpe, Sortino, Calmar, max drawdown, VaR and CVaR, beta, alpha, tracking error and information ratio against SPY, costs paid, turnover, average exposure; 95% circular block-bootstrap intervals (20-day blocks) for Sharpe and for the Sharpe difference against SPY and against the first strategy, from the same resampled days (paired) |
+| Rolling windows | Consecutive windows (12 months by default), each on its own: share positive, share beating SPY and the first strategy, worst and best |
+| Walk-forward | For strategies with settings: in each window, the settings with the best Sharpe over the preceding training period (24 months), joined over all windows, against keeping the chosen settings. Candidates come from continuous runs, so switching settings is not charged a rebalancing cost |
+| Regimes | Up- and downtrend (SPY above or below its 200-day average) and calm or volatile (SPY's 20-day volatility against its one-year median), each known at the previous close |
+| Stress | Named crises inside the period (2008, 2011, 2015, 2018, 2020, 2022, 2025) and each strategy's worst 20 trading days |
+| Costs | The same runs with fees and slippage multiplied (0x is before costs) |
+| Sensitivity | Each setting changed on its own (x0.5, 0.75, 1.25, 1.5, within its range) |
+
+Choices that keep it honest:
+
+- **Strategy-only risk by default.** With the portfolio defaults, a 15% drawdown engages the kill switch and the strategy holds cash for the rest of the period, so the comparison mostly shows which strategy hit -15% first. Evaluations therefore default to no kill switch, daily-loss freeze or per-asset cap; any rules can be applied, to every strategy alike, and a kill switch that fires is reported.
+- **Warnings in every report:** in-sample settings, the zero risk-free rate, MuZero before the end of its validation data (2023-10-30), survivorship bias with stocks, short periods.
+- **Reproducible.** The report stores the full request with every setting written out, the git commit (marked `+local-changes` if the code was edited), a SHA-256 of the prices used, and the bootstrap seed; the same request on the same data gives the same report (tested).
+
+Evaluations run in a background thread, one at a time, with progress in the `evaluations` table; one left running by a stopped server is marked failed at the next start. From the command line, `python -m src.service evaluate <request.json> --out <folder>` writes `<name>.report.json` and `.report.md`; `docs/evaluations/` holds an example.
+
 ## API
 
 Interactive documentation at `/docs`. Reads are open; changes need `Authorization: Bearer <TRADING_API_TOKEN>`.
@@ -176,12 +201,13 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 | `GET /api/presets`; `PUT`, `DELETE /api/presets/{name}` | Saved strategy configurations: list, create or replace, delete |
 | `GET /api/code-strategies[/{name}]`, `/api/code-strategies/library`; `POST /api/code-strategies`, `/check` | Strategy Builder: list, read, function library; save a version, dry run |
 | `POST /api/backtests`, `GET /api/backtests[/{id}]` | Run and list backtests |
+| `POST /api/evaluations`, `GET /api/evaluations[/{id}]`, `/api/evaluations/{id}/report.md` | Start an evaluation (202; one at a time), list them and read progress, download the Markdown report |
 | `GET /api/research`, `/api/research/{dataset}/{cost}/{split}`, `/api/research/training` | Research results and training progress |
 | `GET /health`, `/api/runs` | Operations |
 
 ## Data model
 
-`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `strategy_presets`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `prices` and `bars` (cache: adjusted and raw close; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
+`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `strategy_presets`, `evaluations`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `prices` and `bars` (cache: adjusted and raw close; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
 
 ## Known limitations
 

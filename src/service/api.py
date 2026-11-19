@@ -45,20 +45,23 @@ import asyncio
 import glob
 import hmac
 import json
+import logging
 import os
 import re
+import threading
 from datetime import date, datetime, timezone
 from typing import Callable, Dict, List, Literal, Optional
 
 import numpy as np
 import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, StreamingResponse
+from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
 from src.service.analytics import expected_risk, performance, realised_risk
 from src.service.alternative import macro_snapshot
 from src.service.backtest import BacktestError, load_history, run_backtest
+from src.service.evaluation import EvaluationSpec, StrategySpec, evaluate, prepare, report_markdown
 from src.service.market import (INDICES, NAMES, RANGES, SECTORS, STOCKS, SYMBOL, VOLATILITY, LiveSource, QuoteHub,
                                 TTLCache, breadth, headline_tone, with_indicators)
 from src.service.code_strategy import NAME as STRATEGY_NAME
@@ -71,6 +74,7 @@ from src.service.market_data import MAX_STALENESS_DAYS, MarketData, last_finishe
 from src.service.store import Store
 from src.service.strategies import BUILT_IN, all_strategies, canonical_name, describe, get_strategy
 
+log = logging.getLogger("trading.api")
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UI_DIR = os.environ.get("TRADING_UI_DIR", os.path.join(PROJECT_ROOT, "frontend", "dist"))
 NAME = re.compile(r"^[a-z_]+$")
@@ -142,6 +146,38 @@ class SaveCodeBody(CodeBody):
 
 class CheckCodeBody(CodeBody):
     days: int = Field(5, ge=1, le=20)
+
+
+class EvaluationStrategyBody(BaseModel):
+    strategy: str
+    params: Dict[str, float] = {}
+    label: str = Field("", max_length=64)
+
+
+class EvaluationBody(BaseModel):
+    name: str = Field("evaluation", min_length=1, max_length=128)
+    strategies: List[EvaluationStrategyBody] = Field(min_length=1, max_length=8)
+    start: date
+    end: date
+    tickers: Optional[List[str]] = None
+    initial_cash: float = Field(100_000, gt=0)
+    fee_rate: float = Field(0.001, ge=0, lt=0.05)
+    slippage: float = Field(0.0002, ge=0, lt=0.05)
+    execution: Literal["next_close", "same_close"] = "next_close"
+    risk: Optional[RiskBody] = None  # None: the strategies alone, without portfolio safety rules
+    window_months: int = 12
+    train_months: int = 24
+    cost_multipliers: List[float] = [0.0, 1.0, 2.0, 4.0]
+    sensitivity: bool = True
+
+    def spec(self, settings: Settings) -> EvaluationSpec:
+        extra = {"risk": self.risk.limits()} if self.risk is not None else {}
+        return EvaluationSpec(
+            strategies=tuple(StrategySpec(s.strategy, dict(s.params), s.label) for s in self.strategies),
+            start=self.start, end=self.end, tickers=tuple(self.tickers or settings.tickers),
+            initial_cash=self.initial_cash, fee_rate=self.fee_rate, slippage=self.slippage,
+            execution=self.execution, window_months=self.window_months, train_months=self.train_months,
+            cost_multipliers=tuple(self.cost_multipliers), sensitivity=self.sensitivity, **extra)
 
 
 class BacktestBody(BaseModel):
@@ -506,6 +542,55 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         if found is None:
             raise HTTPException(404, f"No backtest {backtest_id}")
         return found
+
+    # ----- evaluations (run in the background; the app polls their progress) -----
+
+    store.fail_interrupted_evaluations()
+
+    def run_evaluation(evaluation_id: int, spec: EvaluationSpec):
+        def progress(fraction: float, message: str):
+            store.update_evaluation(evaluation_id, progress=round(fraction, 3), message=message)
+        try:
+            report = evaluate(spec, store, market_data, progress)
+            store.update_evaluation(evaluation_id, status="completed", progress=1.0, message="done", report=report)
+        except Exception as exc:  # reported in the evaluation, not lost in a thread
+            log.exception("evaluation %s failed", evaluation_id)
+            store.update_evaluation(evaluation_id, status="failed", message=f"{type(exc).__name__}: {exc}")
+
+    @app.post("/api/evaluations", status_code=202, dependencies=[Depends(require_token)])
+    def create_evaluation(body: EvaluationBody):
+        if any(e["status"] == "running" for e in store.list_evaluations(limit=20)):
+            raise HTTPException(409, "An evaluation is already running; wait for it to finish")
+        try:
+            spec = prepare(body.spec(settings), store)
+        except ValueError as exc:
+            invalid(exc)
+        evaluation_id = store.create_evaluation(body.name, spec.to_dict())
+        threading.Thread(target=run_evaluation, args=(evaluation_id, spec), daemon=True,
+                         name=f"evaluation-{evaluation_id}").start()
+        return store.get_evaluation(evaluation_id)
+
+    @app.get("/api/evaluations")
+    def list_evaluations():
+        return store.list_evaluations()
+
+    def evaluation_or_404(evaluation_id: int) -> dict:
+        found = store.get_evaluation(evaluation_id)
+        if found is None:
+            raise HTTPException(404, f"No evaluation {evaluation_id}")
+        return found
+
+    @app.get("/api/evaluations/{evaluation_id}")
+    def get_evaluation(evaluation_id: int):
+        return evaluation_or_404(evaluation_id)
+
+    @app.get("/api/evaluations/{evaluation_id}/report.md", response_class=PlainTextResponse)
+    def evaluation_markdown(evaluation_id: int):
+        found = evaluation_or_404(evaluation_id)
+        if found["report"] is None:
+            raise HTTPException(409, f"Evaluation {evaluation_id} is {found['status']}")
+        return PlainTextResponse(report_markdown(found["report"], found["name"]), headers={
+            "Content-Disposition": f'attachment; filename="evaluation-{evaluation_id}.md"'})
 
     # ----- market and alternative data -----
 

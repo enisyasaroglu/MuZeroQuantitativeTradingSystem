@@ -52,6 +52,8 @@ class PriceHistory:
     def select(self, tickers: Sequence[str]) -> "PriceHistory":
         """The same history for `tickers` only."""
         tickers = list(tickers)
+        if list(self.close.columns) == tickers:
+            return self
         bars = None if self.bars is None else {k: v[tickers] for k, v in self.bars.items()}
         return PriceHistory(self.adjusted[tickers], self.close[tickers], bars)
 

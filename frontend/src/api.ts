@@ -2,7 +2,7 @@
 // changes) is kept in this browser's localStorage, never in the code.
 
 import type {
-  Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, Execution, Preset, StrategyParams,
+  Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, EvaluationRequest, Execution, Preset, StrategyParams,
   Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TrainingRun,
 } from "./types";
 
@@ -106,6 +106,9 @@ export const api = {
     name: string; start: string; end: string; strategy: string; initial_cash: number; fee_rate: number;
     slippage: number; tickers: string[]; risk: RiskLimits; execution: Execution; strategy_params?: StrategyParams;
   }) => post<Backtest>("/api/backtests", body),
+  evaluations: () => request<EvaluationItem[]>("/api/evaluations"),
+  evaluation: (id: number) => request<EvaluationItem>(`/api/evaluations/${id}`),
+  runEvaluation: (body: EvaluationRequest) => post<EvaluationItem>("/api/evaluations", body),
   marketSnapshot: () => request<MarketSnapshot>("/api/market/snapshot"),
   intraday: () => request<Record<string, { time: string; value: number }[]>>("/api/market/intraday"),
   history: (symbol: string, range: string) =>
