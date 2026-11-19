@@ -61,3 +61,14 @@ All nine MuZero runs (base, extended and multi-asset, seeds 1-3) stopped before 
 The reruns use the committed code plus one addition that does not change training: `main_muzero.py --resume` saves the optimiser, replay buffer and random number generator states with each checkpoint, so a stopped run continues exactly where it left off (tested: a run stopped and resumed gives the same weights and history as one that never stopped). Each process runs with one CPU thread (`OMP_NUM_THREADS=1`) because nine run side by side.
 
 On 2026-11-17 the disk filled up (the first version of the state file stored the replay buffer uncompressed, up to 1.2 GB per run) and seven runs stopped; an eighth was stopped by mistake while cleaning up. The state format was changed to compress observations losslessly (14-49 MB per run), the existing states were converted after a round-trip check, and every run was resumed from its last saved state. Because resuming is exact, the final models are the same as uninterrupted runs would have produced.
+
+## Amendment 3 (2026-11-17, before training or evaluating any SAC model)
+
+**SAC with continuous weights.** Soft Actor-Critic (Haarnoja et al., 2018) is added as a further baseline on the `multi_asset` dataset only. Unlike MuZero and PPO, which pick one of nine portfolios, SAC chooses any long-only weighting of the six ETFs and cash: its 7 outputs in [-1, 1] become weights by softmax(5 x action) (`MultiAssetWeightsEnv`; same data, timing and cost accounting as the menu environment, tested to give identical values for identical weights).
+
+- Seeds 1, 2, 3; 500 episodes of 252 days; `SACConfig` defaults (rewards x100 as for MuZero, automatic entropy tuning, 5,000 random warm-up steps); the final model `sac_final.pth` is evaluated, with no checkpoint selection.
+- Evaluated with the deterministic (mean) action on the validation split and once on the test split, under the same cost profiles as the other multi-asset runs.
+- Primary comparison: Sharpe difference against daily-rebalanced equal weight, seed-averaged daily returns, 95% circular block bootstrap (20-day blocks, 5,000 resamples), as for MuZero and PPO. SAC is compared with MuZero and PPO descriptively only.
+- Question: does choosing weights freely, rather than from a menu, give an agent an edge over equal weight after costs?
+
+No multi-asset agent results (MuZero, PPO or SAC) on the validation or test split have been seen at the time of writing.

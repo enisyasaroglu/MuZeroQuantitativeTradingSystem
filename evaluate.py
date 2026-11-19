@@ -17,11 +17,16 @@ Examples
     # Multi-asset ETF portfolio, under realistic costs
     python3 evaluate.py --dataset multi_asset --split val --cost-profile realistic
 
+    # SAC (continuous weights, multi_asset only)
+    python3 evaluate.py --dataset multi_asset --split val \
+        --sac-ckpt runs/final/multi_asset_sac_seed1/sac_final.pth
+
 Rules
 -----
-* Checkpoints are never guessed: pass --muzero-ckpt / --ppo-ckpt.
+* Checkpoints are never guessed: pass --muzero-ckpt / --ppo-ckpt / --sac-ckpt.
 * MuZero is evaluated with the config saved next to its checkpoint.
-* Deterministic play: MuZero temperature 0 and no noise, PPO argmax.
+* Deterministic play: MuZero temperature 0 and no noise, PPO argmax,
+  SAC the mean action (no sampling).
 * Every run is appended to logs/evaluation/evaluation_log.csv (or
   --log-path), so any use of the test split is on record.
 """
@@ -42,8 +47,12 @@ import torch
 
 from configs.base_config import config
 from configs.muzero_config import MuZeroConfig
+from configs.sac_config import SACConfig
 from src.agents.muzero.muzero_agent import MuZeroAgent
 from src.agents.ppo.ppo_agent import PPOAgent
+from src.agents.sac.sac_agent import SACAgent
+from gymnasium import spaces
+
 from src.env.costs import COST_PROFILES
 from src.env.factory import is_multi_asset, make_env
 from src.pipeline.datasets import split_path
@@ -117,8 +126,14 @@ class EpisodeResult:
     risk_overrides: int
 
 
+def is_continuous(env) -> bool:
+    return isinstance(env.action_space, spaces.Box)
+
+
 def play_split(env, action_fn, risk_manager=None) -> EpisodeResult:
-    """One full chronological pass. action_fn(obs) -> an action index."""
+    """One full chronological pass. action_fn(obs) -> an action index, or for
+    a continuous environment an action vector; then `positions` holds the
+    weights it produced (assets, then cash)."""
     obs, _ = env.reset()
     if risk_manager is not None:
         risk_manager.reset(initial_value=env.portfolio_value)
@@ -127,10 +142,15 @@ def play_split(env, action_fn, risk_manager=None) -> EpisodeResult:
     done = False
     while not done:
         step_indices.append(env.current_step)
-        action = int(action_fn(obs))
-        if risk_manager is not None:
-            action = int(risk_manager.filter_action(action, env.portfolio_value))
-        positions.append(action)
+        if is_continuous(env):
+            action = np.asarray(action_fn(obs), dtype=np.float32)
+            weights = env.weights_from_action(action)
+            positions.append(np.append(weights, 1.0 - weights.sum()))
+        else:
+            action = int(action_fn(obs))
+            if risk_manager is not None:
+                action = int(risk_manager.filter_action(action, env.portfolio_value))
+            positions.append(action)
         obs, _, terminated, truncated, _ = env.step(action)
         done = terminated or truncated
 
@@ -198,6 +218,25 @@ def build_ppo(env, ckpt):
         return action
 
     return "PPO", action_fn, {"checkpoint": ckpt, "checkpoint_sha256": file_sha256(ckpt)}
+
+
+def build_sac(env, ckpt):
+    state_dict = torch.load(ckpt, map_location="cpu", weights_only=True)
+    expected = state_dict["encoder.1.weight"].shape[1]
+    actual = int(np.prod(env.observation_space.shape))
+    if expected != actual:
+        raise ValueError(f"SAC checkpoint expects {expected} inputs but the data gives {actual}.")
+    # The network width is read from the checkpoint, not assumed.
+    hidden = state_dict["encoder.1.weight"].shape[0]
+    agent = SACAgent(env.observation_space.shape, env.action_space.shape[0], SACConfig(hidden_dim=hidden))
+    agent.actor.load_state_dict(state_dict)
+    agent.actor.eval()
+    print(f"  Loaded {ckpt}")
+
+    def action_fn(obs):
+        return agent.select_action(obs, deterministic=True)
+
+    return "SAC", action_fn, {"checkpoint": ckpt, "checkpoint_sha256": file_sha256(ckpt)}
 
 
 # Single-asset baselines
@@ -313,8 +352,13 @@ def action_labels(env):
 
 def report(name, result, labels, risk_free_rate=0.0):
     metrics = compute_all_metrics(result.portfolio_history, risk_free_rate=risk_free_rate)
-    counts = np.bincount(result.positions, minlength=len(labels))
-    dist = {labels[a]: 100.0 * counts[a] / counts.sum() for a in range(len(labels))}
+    if result.positions and np.ndim(result.positions[0]) == 1:
+        # Continuous weights: the average share of each asset (and cash).
+        mean = np.mean(result.positions, axis=0)
+        dist = {labels[i]: 100.0 * mean[i] for i in range(len(labels))}
+    else:
+        counts = np.bincount(result.positions, minlength=len(labels))
+        dist = {labels[a]: 100.0 * counts[a] / counts.sum() for a in range(len(labels))}
     QuantRLLogger(agent_name=name, asset_symbol="").print_evaluation_report(
         name, metrics, {k: v for k, v in dist.items() if v > 0}, result.portfolio_history[-1]
     )
@@ -327,6 +371,13 @@ def report(name, result, labels, risk_free_rate=0.0):
 
 def build_equity_frame(dates, result, labels):
     n = len(result.positions)
+    if n and np.ndim(result.positions[0]) == 1:
+        frame = pd.DataFrame({"date": [dates[i] for i in result.step_indices],
+                              "portfolio_value": result.portfolio_history[1:1 + n]})
+        weights = np.asarray(result.positions)
+        for i, label in enumerate(labels):
+            frame[f"weight_{label}"] = weights[:, i]
+        return frame
     return pd.DataFrame({
         "date": [dates[i] for i in result.step_indices],
         "portfolio_value": result.portfolio_history[1:1 + n],
@@ -400,9 +451,10 @@ def parse_args(argv=None):
     parser.add_argument("--split", choices=["val", "test"], default="val")
     parser.add_argument("--agent", default="all",
                         help="'all' = baselines plus every agent whose checkpoint is given; "
-                             "or one of: muzero, ppo, or a baseline key.")
+                             "or one of: muzero, ppo, sac, or a baseline key.")
     parser.add_argument("--muzero-ckpt", default=None)
     parser.add_argument("--ppo-ckpt", default=None)
+    parser.add_argument("--sac-ckpt", default=None, help="SAC actor (multi_asset only).")
     parser.add_argument("--no-baselines", action="store_true", help="Evaluate only the given agents.")
     parser.add_argument("--cost-profile", default="baseline", choices=sorted(COST_PROFILES))
     parser.add_argument("--sma-window", type=int, default=SMA_WINDOW)
@@ -419,6 +471,10 @@ def parse_args(argv=None):
         parser.error("--muzero-ckpt is required with --agent muzero")
     if args.agent == "ppo" and not args.ppo_ckpt:
         parser.error("--ppo-ckpt is required with --agent ppo")
+    if args.agent == "sac" and not args.sac_ckpt:
+        parser.error("--sac-ckpt is required with --agent sac")
+    if args.sac_ckpt and not is_multi_asset(args.dataset):
+        parser.error("SAC chooses portfolio weights: use --dataset multi_asset")
     if args.max_drawdown and is_multi_asset(args.dataset):
         parser.error("--max-drawdown is only supported for single-asset datasets")
     return args
@@ -427,10 +483,11 @@ def parse_args(argv=None):
 def resolve_agents(args):
     baselines = MULTI_BASELINES if is_multi_asset(args.dataset) else BASELINES
     if args.agent != "all":
-        if args.agent not in ("muzero", "ppo") and args.agent not in baselines:
+        if args.agent not in ("muzero", "ppo", "sac") and args.agent not in baselines:
             raise SystemExit(f"Unknown agent '{args.agent}' for dataset {args.dataset}.")
         return [args.agent]
-    agents = [k for k, ckpt in (("muzero", args.muzero_ckpt), ("ppo", args.ppo_ckpt)) if ckpt]
+    agents = [k for k, ckpt in (("muzero", args.muzero_ckpt), ("ppo", args.ppo_ckpt),
+                                ("sac", args.sac_ckpt)) if ckpt]
     return agents if args.no_baselines else agents + baselines
 
 
@@ -460,7 +517,10 @@ def main(argv=None):
     for key in resolve_agents(args):
         print(f"\n=== {key} ===")
         risk_manager = None
-        if key in ("muzero", "ppo"):
+        if key == "sac":
+            env = env_factory(continuous=True)
+            name, action_fn, meta = build_sac(env, args.sac_ckpt)
+        elif key in ("muzero", "ppo"):
             env = env_factory()
             name, action_fn, meta = (build_muzero(env, args.muzero_ckpt) if key == "muzero"
                                      else build_ppo(env, args.ppo_ckpt))

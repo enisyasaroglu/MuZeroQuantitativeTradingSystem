@@ -142,6 +142,12 @@ class MultiAssetTradingEnv(gym.Env):
         # The optimiser sees returns strictly before day t.
         return np.asarray(self.portfolio.propose_weights(t, self.raw_returns), dtype=np.float64)
 
+    def _target_from_action(self, action, t):
+        action = int(action)
+        if not self.action_space.contains(action):
+            raise ValueError(f"Invalid action: {action}")
+        return self._get_action_weights(action, t)
+
     # Episode control
     def _reset_state(self):
         self.current_step = self._window_start
@@ -167,12 +173,8 @@ class MultiAssetTradingEnv(gym.Env):
     def step(self, action):
         if self.current_step >= self._window_end:
             raise RuntimeError("Episode has ended. Call reset() before taking another step.")
-        action = int(action)
-        if not self.action_space.contains(action):
-            raise ValueError(f"Invalid action: {action}")
-
         t = self.current_step
-        target = self._get_action_weights(action, t)
+        target = self._target_from_action(action, t)
         net_return, parts = self.cost_model.step_log_return(
             weights=target, asset_simple_returns=self._simple_returns[t],
             previous_weights=self.current_weights, rf_annual=self._risk_free[t],
@@ -198,12 +200,53 @@ class MultiAssetTradingEnv(gym.Env):
         }
         return self._get_observation(), float(reward), False, truncated, info
 
-    def _get_observation(self):
-        window = self.panel[self.current_step - self.lookback:self.current_step]
+    def observation_at(self, step, weights):
+        """Observation for a decision at `step` while holding `weights`.
+
+        Rows [step - lookback, step) of every asset's features, then the
+        weights repeated on every row. Lets a replay buffer store (step,
+        weights) instead of whole windows.
+        """
+        window = self.panel[step - self.lookback:step]
         features = window.reshape(self.lookback, self.n_assets * self.n_features)
-        weights = np.tile(self.current_weights.astype(np.float32), (self.lookback, 1))
-        return np.concatenate([features, weights], axis=1)
+        held = np.tile(np.asarray(weights, dtype=np.float32), (self.lookback, 1))
+        return np.concatenate([features, held], axis=1)
+
+    def _get_observation(self):
+        return self.observation_at(self.current_step, self.current_weights)
 
     def render(self):
         print(f"Step: {self.current_step}, Weights: {np.round(self.current_weights, 3)}, "
               f"Portfolio Value: {self.portfolio_value:.2f}")
+
+
+class MultiAssetWeightsEnv(MultiAssetTradingEnv):
+    """The same market and accounting, but the agent chooses the weights.
+
+    Action: n_assets + 1 numbers in [-1, 1] (one per asset, then cash).
+    They are scores, turned into long-only weights that sum to 1 by
+    softmax(ACTION_SHARPNESS * action); the cash share is not invested.
+    With sharpness 5, an action of +1 against -1 elsewhere puts about
+    99.98% in one place, so every portfolio on the menu is reachable,
+    and everything in between.
+    """
+
+    ACTION_SHARPNESS = 5.0
+
+    def __init__(self, df, **kwargs):
+        super().__init__(df, **kwargs)
+        self.action_space = spaces.Box(low=-1.0, high=1.0, shape=(self.n_assets + 1,), dtype=np.float32)
+
+    @property
+    def action_names(self):
+        return list(self.tickers) + ["Cash"]
+
+    def weights_from_action(self, action):
+        scores = self.ACTION_SHARPNESS * np.clip(np.asarray(action, dtype=np.float64), -1.0, 1.0)
+        if scores.shape != (self.n_assets + 1,):
+            raise ValueError(f"Expected {self.n_assets + 1} action values, got shape {scores.shape}")
+        exp = np.exp(scores - scores.max())
+        return (exp / exp.sum())[:-1]
+
+    def _target_from_action(self, action, t):
+        return self.weights_from_action(action)

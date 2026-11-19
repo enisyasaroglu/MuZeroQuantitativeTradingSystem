@@ -33,7 +33,7 @@ from configs.base_config import config
 from src.env.costs import COST_PROFILES
 from src.utils.metrics import max_drawdown, sharpe_ratio, total_return
 
-AGENTS = ("MuZero", "PPO")
+AGENTS = ("MuZero", "PPO", "SAC")
 TRADING_DAYS = 252
 BENCHMARK = {"base": "Buy-and-Hold", "extended": "Buy-and-Hold", "multi_asset": "Equal weight"}
 PRIMARY_BASELINES = {
@@ -75,12 +75,20 @@ def risk_free_series(dates, cost_profile):
 
 # Statistics
 def run_metrics(frame, values, rf):
-    shares = frame["position_label"].value_counts(normalize=True)
+    weight_cols = [c for c in frame.columns if c.startswith("weight_")]
+    if weight_cols:
+        # Continuous weights (SAC): average share of each asset, and the
+        # days on which more than 1% of the portfolio was traded.
+        shares = frame[weight_cols].mean().rename(lambda c: c[len("weight_"):])
+        changes = int((frame[weight_cols].diff().abs().sum(axis=1) > 0.01).sum())
+    else:
+        shares = frame["position_label"].value_counts(normalize=True)
+        changes = int((frame["position_action"].diff().fillna(0) != 0).sum())
     return {
         "total_return": total_return(values),
         "sharpe": sharpe_ratio(values, risk_free_rate=rf),
         "max_drawdown": max_drawdown(values),
-        "position_changes": int((frame["position_action"].diff().fillna(0) != 0).sum()),
+        "position_changes": changes,
         "actions": {k: float(v) for k, v in shares.items()},
     }
 
@@ -246,7 +254,7 @@ def write_outputs(summary, out_dir):
 
     dates = pd.to_datetime(summary["dates"])
     plt.figure(figsize=(11, 5))
-    for name, color in zip(summary["agents"], ("tab:blue", "tab:orange")):
+    for name, color in zip(summary["agents"], ("tab:blue", "tab:orange", "tab:green")):
         curve = config.INITIAL_CAPITAL * np.cumprod(1 + np.array(summary["agents"][name]["daily_returns"]))
         plt.plot(dates, curve, color=color, linewidth=1.6, label=f"{name} (seed average)")
     styles = ["k-", "k:", "g--", "m-.", "c--", "y-", "r:", "b:"]
