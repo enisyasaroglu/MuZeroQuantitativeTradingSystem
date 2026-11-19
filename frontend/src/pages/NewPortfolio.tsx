@@ -1,0 +1,96 @@
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type FormEvent, useState } from "react";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
+
+import { api } from "../api";
+import { AssetPicker } from "../components/AssetPicker";
+import { DEFAULT_LIMITS, RiskLimitsForm } from "../components/RiskLimitsForm";
+import { ErrorBox, Panel } from "../components/ui";
+import type { RiskLimits } from "../types";
+
+/** Built-in strategies, and saved code strategies pinned to their latest version. */
+export function StrategySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const strategies = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
+  const coded = useQuery({ queryKey: ["code-strategies"], queryFn: api.codeStrategies });
+  const known = new Set([...(strategies.data ?? []).map((s) => s.name), ...(coded.data ?? []).map((c) => c.reference)]);
+  return (
+    <select value={value} onChange={(e) => onChange(e.target.value)}>
+      {!known.has(value) && <option value={value}>{value}</option>}
+      <optgroup label="Built-in">
+        {(strategies.data ?? []).filter((s) => s.kind === "built-in")
+          .map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+      </optgroup>
+      {!!coded.data?.length && (
+        <optgroup label="Your strategies (latest version)">
+          {coded.data.map((c) => <option key={c.reference} value={c.reference}>{c.name} v{c.latest_version}</option>)}
+        </optgroup>
+      )}
+    </select>
+  );
+}
+
+export default function NewPortfolio() {
+  const navigate = useNavigate();
+  const client = useQueryClient();
+  const [params] = useSearchParams();  // the Strategy Builder can pre-fill strategy and assets
+  const [id, setId] = useState("");
+  const [strategy, setStrategy] = useState(params.get("strategy") ?? "equal_weight");
+  const [cash, setCash] = useState(100000);
+  const [fee, setFee] = useState(0.1);
+  const [slippage, setSlippage] = useState(0.02);
+  const [tickers, setTickers] = useState<string[]>(params.get("tickers")?.split(",").filter(Boolean) ?? []);
+  const [limits, setLimits] = useState<RiskLimits>(DEFAULT_LIMITS);
+
+  const create = useMutation({
+    mutationFn: () => api.createPortfolio({
+      portfolio_id: id, strategy, initial_cash: cash, fee_rate: fee / 100, slippage: slippage / 100, tickers, risk: limits,
+    }),
+    onSuccess: (p) => {
+      client.invalidateQueries();
+      navigate(`/portfolios/${p.portfolio_id}`);
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    create.mutate();
+  };
+
+  return (
+    <form className="stack" onSubmit={submit}>
+      <div className="page-head">
+        <div>
+          <div className="small"><Link to="/portfolios">Portfolios</Link> /</div>
+          <h1>New portfolio</h1>
+          <div className="sub">It starts trading at the next finished session. Strategy, money and costs cannot be
+            changed later; risk limits can.</div>
+        </div>
+      </div>
+      <Panel title="Portfolio">
+        <div className="fields">
+          <label className="field">Portfolio id
+            <input required value={id} onChange={(e) => setId(e.target.value.toLowerCase())} placeholder="e.g. careful_momentum"
+              pattern="[a-z0-9][a-z0-9_\-]{1,62}" />
+            <span className="hint">lower case, digits, _ or -</span>
+          </label>
+          <label className="field">Strategy<StrategySelect value={strategy} onChange={setStrategy} />
+            <span className="hint"><Link to="/strategies">what each one does</Link></span></label>
+          <label className="field">Starting cash ($)
+            <input type="number" min="1000" step="1000" value={cash} onChange={(e) => setCash(Number(e.target.value))} /></label>
+          <label className="field">Fee (% of traded value)
+            <input type="number" min="0" step="0.01" value={fee} onChange={(e) => setFee(Number(e.target.value))} /></label>
+          <label className="field">Slippage (%)
+            <input type="number" min="0" step="0.01" value={slippage} onChange={(e) => setSlippage(Number(e.target.value))} /></label>
+        </div>
+        <h3 style={{ marginTop: 16 }}>Assets</h3>
+        <AssetPicker value={tickers} onChange={setTickers} />
+      </Panel>
+      <Panel title="Risk management"><RiskLimitsForm value={limits} onChange={setLimits} /></Panel>
+      {create.isError && <ErrorBox error={create.error} />}
+      <div className="row">
+        <button className="primary" type="submit" disabled={create.isPending || !tickers.length}>
+          {create.isPending ? "Creating…" : "Create portfolio"}</button>
+        <Link to="/portfolios"><button type="button" className="ghost">Cancel</button></Link>
+      </div>
+    </form>
+  );
+}

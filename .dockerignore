@@ -12,3 +12,5 @@ notebooks
 *.egg-info
 .pytest_cache
 .DS_Store
+frontend/node_modules
+frontend/dist

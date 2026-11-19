@@ -4,13 +4,18 @@ A research project that asks a simple question: can an agent that plans ahead tr
 
 I built it as my final-year project at the University of Greenwich. It adapts DeepMind's MuZero to daily SPY trading and compares it with a PPO baseline and three simple benchmarks. It is being finished as an MVP, and this page is clear about what works and what is not yet established. The full write-up is in [docs/findings.md](docs/findings.md).
 
-## Paper-trading service
+## Trading service and web app
 
-Alongside the research, the repository runs a daily paper-trading service on real market data: every session it fetches prices for six ETFs, runs three strategies (equal weight, risk parity, momentum), applies pre-trade risk checks (weight caps, drawdown kill switch, daily-loss freeze), fills orders with a simulated broker and records everything in PostgreSQL or SQLite. A REST API and a dashboard show equity, positions, orders and risk events.
+Alongside the research, the repository runs a daily paper-trading service on real market data, with a React + TypeScript web app:
+
+- **Portfolios** of six ETFs, each with its own strategy (equal weight, risk parity, momentum) and risk rules, created and managed in the browser, with every change audited.
+- **Risk management** before every trade: drawdown kill switch, daily-loss freeze, trailing stops, per-asset and asset-class caps, volatility targeting and a rebalancing band; plus VaR, CVaR, beta, risk contributions and correlations for each portfolio.
+- **Backtests** that run the live trading code over any past period, against buy-and-hold and equal weight.
+- **Research** results for MuZero, PPO and SAC (continuous portfolio weights) against the baselines, and live training progress.
 
 ```bash
-pip install -e ".[service]"
-python -m src.service backfill --start 2025-01-02 && python -m src.service serve
+pip install -e ".[service]" && (cd frontend && npm ci && npm run build)
+python -m src.service backfill --start 2025-01-02 && python -m src.service serve   # http://127.0.0.1:8000
 ```
 
 How it works, its guarantees and its limitations: [docs/service.md](docs/service.md).

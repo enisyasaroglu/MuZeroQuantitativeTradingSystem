@@ -1,0 +1,377 @@
+// Shapes returned by the FastAPI backend (src/service/api.py).
+
+export interface RiskLimits {
+  max_weight: number;
+  max_gross_exposure: number;
+  max_drawdown: number;
+  max_daily_loss: number;
+  min_trade_value: number;
+  class_limits: Record<string, number>;
+  target_volatility: number | null;
+  stop_loss: number | null;
+  stop_cooldown_days: number;
+  rebalance_band: number;
+}
+
+export interface PortfolioConfig {
+  strategy: string;
+  initial_cash: number;
+  fee_rate: number;
+  slippage: number;
+  tickers: string[];
+  risk: RiskLimits;
+}
+
+export interface Performance {
+  total_return?: number;
+  cagr?: number;
+  volatility?: number;
+  sharpe?: number;
+  sortino?: number;
+  max_drawdown?: number;
+  calmar?: number;
+  win_rate?: number;
+}
+
+export interface PortfolioSummary extends Performance {
+  portfolio_id: string;
+  strategy: string;
+  active: boolean;
+  kill_switch: boolean;
+  kill_reason: string | null;
+  initial_cash: number;
+  config: PortfolioConfig;
+  days: number;
+  live_days: number;
+  live_since: string | null;
+  last_date: string | null;
+  equity: number;
+  cash: number;
+  drawdown: number;
+}
+
+export interface EquityRow {
+  date: string;
+  cash: number;
+  equity: number;
+  peak_equity: number;
+  drawdown: number;
+  source: "live" | "backfill" | "backtest";
+}
+
+export interface Position {
+  symbol: string;
+  quantity: number;
+  price: number;
+  value: number;
+}
+
+export interface Target {
+  symbol: string;
+  strategy_weight: number;
+  approved_weight: number | null;
+}
+
+export interface Order {
+  order_id: string;
+  date: string;
+  symbol: string;
+  side: "buy" | "sell";
+  quantity: number;
+  price: number | null;
+  commission: number | null;
+  slippage_cost: number | null;
+}
+
+export interface RiskEvent {
+  id: number;
+  date: string;
+  rule: string;
+  symbol: string | null;
+  detail: string;
+}
+
+export interface Change {
+  id: number;
+  changed_at: string;
+  field: string;
+  old_value: string | null;
+  new_value: string | null;
+  reason: string;
+}
+
+export interface RiskReport {
+  realised: {
+    days: number;
+    var_95?: number;
+    cvar_95?: number;
+    worst_day?: number;
+    best_day?: number;
+    beta?: number;
+    correlation_to_benchmark?: number;
+    drawdown_series?: { date: string; drawdown: number }[];
+    rolling_volatility?: { date: string; volatility: number }[];
+  };
+  expected: {
+    weights: Record<string, number>;
+    cash_weight: number;
+    exposure_by_class: Record<string, number>;
+    expected_volatility?: number;
+    parametric_var_95?: number;
+    parametric_var_95_cash?: number;
+    risk_contribution?: Record<string, number>;
+    correlation?: { symbols: string[]; matrix: number[][] };
+  };
+  limits: RiskLimits;
+}
+
+export interface Strategy {
+  name: string;
+  kind: "built-in" | "code";
+  summary: string;
+  details: string;
+  params: Record<string, number>;
+  lookback_days: number | null;
+  portfolios: string[];
+}
+
+export interface BacktestSummary extends Performance {
+  final_equity: number;
+  orders: number;
+  commission: number;
+  turnover_per_year: number;
+  risk_events: Record<string, number>;
+  benchmark: string;
+  benchmark_return: number;
+  days: number;
+}
+
+export interface BacktestListItem {
+  id: number;
+  created_at: string;
+  name: string;
+  config: PortfolioConfig;
+  start: string;
+  end: string;
+  summary: BacktestSummary;
+}
+
+export interface Backtest extends BacktestListItem {
+  result: {
+    summary: BacktestSummary;
+    curve: { date: string; equity: number; drawdown: number; benchmark: number; equal_weight: number }[];
+    orders: Order[];
+    risk_events: RiskEvent[];
+    final_positions: Position[];
+  };
+}
+
+export interface ResearchSet {
+  dataset: string;
+  cost_profile: string;
+  split: string;
+}
+
+export interface ResearchAgentBlock {
+  mean: Record<string, number>;
+  min: Record<string, number>;
+  max: Record<string, number>;
+  per_seed: Record<string, Record<string, number | Record<string, number>>>;
+  seed_averaged: { sharpe: number; sharpe_ci95: number[]; [key: string]: unknown };
+}
+
+export interface ResearchDetail {
+  summary: {
+    dataset: string;
+    split: string;
+    cost_profile: string;
+    benchmark: string;
+    traded_start: string;
+    traded_end: string;
+    traded_days: number;
+    agents: Record<string, ResearchAgentBlock>;
+    baselines: Record<string, Record<string, unknown>>;
+  };
+  curves: Record<string, { date: string; value: number }[]>;
+}
+
+export interface TrainingRun {
+  run: string;
+  dataset: string;
+  agent: string;
+  seed: number;
+  episodes: number;
+  planned: number;
+  curve: { episode: number; pnl_pct: number }[];
+  last_policy_loss: number;
+  last_value_loss: number;
+}
+
+export interface Health {
+  status: "ok" | "degraded";
+  database: boolean;
+  last_trading_day: string | null;
+  expected_trading_day: string;
+  stale: boolean;
+  writes_enabled: boolean;
+}
+
+export interface RunLog {
+  id: number;
+  portfolio_id: string;
+  date: string | null;
+  status: "completed" | "skipped" | "failed";
+  message: string;
+  logged_at: string;
+}
+
+export interface Instrument {
+  ticker: string;
+  name: string;
+  asset_class: string;
+  kind: "etf" | "stock";
+  sector: string;
+}
+
+export interface CodeStrategySummary {
+  name: string;
+  description: string;
+  created_at: string;
+  latest_version: number;
+  reference: string;
+  portfolios: string[];
+}
+
+export interface CodeStrategyDetail {
+  name: string;
+  description: string;
+  version: number;
+  code: string;
+  lookback: number;
+  saved_at: string;
+  note: string;
+  reference: string;
+  versions: { version: number; saved_at: string; note: string; lookback: number }[];
+}
+
+export interface LibraryFunction {
+  name: string;
+  signature: string;
+  doc: string;
+}
+
+export interface CodeLibrary {
+  functions: LibraryFunction[];
+  templates: Record<string, string>;
+}
+
+export interface CheckResult {
+  lookback: number;
+  assets: string[];
+  logs: string;
+  targets: Record<string, Record<string, number>>;
+}
+
+export interface Provider {
+  id: string;
+  name: string;
+  category: string;
+  provides: string;
+  realtime: string;
+  env_vars: string[];
+  missing_env_vars: string[];
+  wired: boolean;
+  status: "active" | "configured" | "not connected";
+  docs: string;
+  note: string;
+}
+
+export interface Quote {
+  symbol: string;
+  name: string;
+  price: number;
+  previous_close: number | null;
+  change: number | null;
+  change_pct: number | null;
+  high: number | null;
+  low: number | null;
+  volume: number | null;
+  as_of: string;
+}
+
+export interface MarketSnapshot {
+  updated_at: string;
+  market: { open: boolean; label: string; local_time: string };
+  quotes: Record<string, Quote>;
+  source: string;
+  groups: { indices: string[]; sectors: string[]; volatility: string[] };
+  error: string | null;
+}
+
+export interface Bar {
+  time: string | number;
+  open: number;
+  high: number;
+  low: number;
+  close: number;
+  volume: number | null;
+  sma20: number | null;
+  sma50: number | null;
+  sma200: number | null;
+  bb_upper: number | null;
+  bb_lower: number | null;
+  rsi: number | null;
+  macd: number | null;
+  macd_signal: number | null;
+  macd_hist: number | null;
+}
+
+export interface History {
+  symbol: string;
+  name: string;
+  range: string;
+  interval: string;
+  bars: Bar[];
+}
+
+export interface Mover {
+  symbol: string;
+  name: string;
+  price: number;
+  change_pct: number;
+}
+
+export interface Breadth {
+  count: number;
+  advancers: number;
+  decliners: number;
+  unchanged: number;
+  pct_above_50d: number;
+  pct_above_200d: number;
+  new_highs: number;
+  new_lows: number;
+  top_gainers: Mover[];
+  top_losers: Mover[];
+}
+
+export interface MacroSeries {
+  id: string;
+  name: string;
+  group: string;
+  unit: string;
+  why: string;
+  value?: number;
+  date?: string;
+  previous?: number | null;
+  change?: number | null;
+  history?: { date: string; value: number }[];
+  error?: string;
+}
+
+export interface Headline {
+  title: string;
+  link: string;
+  published: string | null;
+  source: string;
+  tone: { score: number; label: "positive" | "negative" | "neutral" };
+}

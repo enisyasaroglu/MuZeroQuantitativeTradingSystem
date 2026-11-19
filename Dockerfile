@@ -7,6 +7,16 @@
 #
 # Data, runs and logs are mounted rather than baked in: they are large,
 # change often and are not part of the code.
+
+# Stage 1: build the web front end (React + TypeScript) into static files.
+FROM node:22-slim AS frontend
+WORKDIR /frontend
+COPY frontend/package.json frontend/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY frontend/ ./
+RUN npm run build
+
+# Stage 2: the Python application, serving the API and the built front end.
 FROM python:3.11-slim
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -24,6 +34,7 @@ RUN mkdir -p src configs \
     && pip uninstall -y muzero-trading-research
 
 COPY . .
+COPY --from=frontend /frontend/dist /app/frontend/dist
 RUN pip install --no-deps -e . \
     && useradd --create-home app && chown -R app /app
 USER app
