@@ -48,7 +48,7 @@ import json
 import os
 import re
 from datetime import date, datetime, timezone
-from typing import Callable, Dict, List, Optional
+from typing import Callable, Dict, List, Literal, Optional
 
 import numpy as np
 import pandas as pd
@@ -102,11 +102,12 @@ class PortfolioBody(BaseModel):
     slippage: float = Field(0.0002, ge=0, lt=0.05)
     tickers: Optional[List[str]] = None
     risk: RiskBody = RiskBody()
+    execution: Literal["next_close", "same_close"] = "next_close"
 
     def config(self, settings: Settings) -> PortfolioConfig:
         return PortfolioConfig(strategy=self.strategy, initial_cash=self.initial_cash, fee_rate=self.fee_rate,
                                slippage=self.slippage, tickers=tuple(self.tickers or settings.tickers),
-                               risk=self.risk.limits())
+                               risk=self.risk.limits(), execution=self.execution)
 
 
 class RiskUpdate(BaseModel):
@@ -151,6 +152,7 @@ class BacktestBody(BaseModel):
     slippage: float = Field(0.0002, ge=0, lt=0.05)
     tickers: Optional[List[str]] = None
     risk: RiskBody = RiskBody()
+    execution: Literal["next_close", "same_close"] = "next_close"
 
 
 # ---------- helpers ----------
@@ -453,7 +455,8 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         try:
             config = PortfolioConfig(strategy=body.strategy, initial_cash=body.initial_cash,
                                      fee_rate=body.fee_rate, slippage=body.slippage,
-                                     tickers=tuple(body.tickers or settings.tickers), risk=body.risk.limits())
+                                     tickers=tuple(body.tickers or settings.tickers), risk=body.risk.limits(),
+                                     execution=body.execution)
             result = run_backtest(config, body.start, body.end, store, market_data)
         except (ValueError, BacktestError) as exc:
             invalid(exc)

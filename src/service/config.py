@@ -30,6 +30,10 @@ from typing import Dict, Optional, Tuple
 from src.pipeline.asset_registry import get_tickers
 
 PORTFOLIO_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{1,62}$")
+# When an order decided at day d's close is filled:
+#   next_close  at the next session's close (realistic: an order needs time to reach the market)
+#   same_close  at d's own close (optimistic; what portfolios created before this option did)
+EXECUTION_MODES = ("next_close", "same_close")
 
 
 @dataclass(frozen=True)
@@ -77,8 +81,9 @@ class PortfolioConfig:
     slippage: float = 0.0002
     tickers: Tuple[str, ...] = tuple(get_tickers())
     risk: RiskLimits = RiskLimits()
+    execution: str = "next_close"
 
-    FIXED = ("strategy", "initial_cash", "fee_rate", "slippage", "tickers")
+    FIXED = ("strategy", "initial_cash", "fee_rate", "slippage", "tickers", "execution")
 
     def to_dict(self) -> dict:
         record = asdict(self)
@@ -91,7 +96,9 @@ class PortfolioConfig:
         risk = RiskLimits(**{k: v for k, v in record.get("risk", {}).items() if k in known})
         return cls(strategy=record["strategy"], initial_cash=float(record["initial_cash"]),
                    fee_rate=float(record["fee_rate"]), slippage=float(record["slippage"]),
-                   tickers=tuple(record["tickers"]), risk=risk)
+                   tickers=tuple(record["tickers"]), risk=risk,
+                   # Records written before the option existed were filled at the same close.
+                   execution=record.get("execution", "same_close"))
 
     def validate(self, store=None) -> "PortfolioConfig":
         from src.service.strategies import get_strategy
@@ -111,6 +118,8 @@ class PortfolioConfig:
             raise ValueError("fee_rate and slippage must be between 0 and 5%")
         if not self.tickers:
             raise ValueError("a portfolio needs at least one ticker")
+        if self.execution not in EXECUTION_MODES:
+            raise ValueError(f"execution must be one of {EXECUTION_MODES}, got {self.execution!r}")
         self.risk.validate()
         return self
 

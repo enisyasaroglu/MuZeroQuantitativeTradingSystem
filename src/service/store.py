@@ -28,13 +28,14 @@ A trading day is written in one transaction: all of it or none of it.
 
 import json
 import os
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
 from typing import Dict, List, Optional, Sequence
 
 import pandas as pd
 import sqlalchemy as sa
 
+from src.execution.orders import Order, Side
 from src.service.config import PORTFOLIO_ID, PortfolioConfig, RiskLimits
 
 SCHEMA_VERSION = 4
@@ -207,6 +208,8 @@ class DayRecord:
     orders: list
     fills: list
     engage_kill_switch: Optional[str] = None  # reason, if risk engaged it today
+    order_status: str = "filled"  # of today's new orders: "filled" (same close) or "pending" (next close)
+    settled: Dict[str, str] = field(default_factory=dict)  # earlier pending orders -> filled/partial/cancelled
 
 
 class SchemaMismatch(RuntimeError):
@@ -408,7 +411,9 @@ class Store:
                 conn.execute(orders.insert().values(
                     order_id=order.order_id, portfolio_id=rec.portfolio_id, date=order.date,
                     symbol=order.symbol, side=order.side.value, quantity=order.quantity,
-                    order_type=order.order_type, status="filled"))
+                    order_type=order.order_type, status=rec.order_status))
+            for order_id, status in rec.settled.items():
+                conn.execute(orders.update().where(orders.c.order_id == order_id).values(status=status))
             for fill in rec.fills:
                 conn.execute(fills.insert().values(
                     order_id=fill.order_id, date=fill.date, symbol=fill.symbol,
@@ -574,6 +579,14 @@ class Store:
         last = sa.select(sa.func.max(targets.c.date)).where(targets.c.portfolio_id == portfolio_id).scalar_subquery()
         return self._rows(sa.select(targets).where(
             (targets.c.portfolio_id == portfolio_id) & (targets.c.date == last)).order_by(targets.c.symbol))
+
+    def pending_orders(self, portfolio_id: str) -> List[Order]:
+        """Orders decided on an earlier day and not yet filled, sells first."""
+        rows = self._rows(sa.select(orders).where((orders.c.portfolio_id == portfolio_id)
+                                                  & (orders.c.status == "pending")).order_by(orders.c.order_id))
+        found = [Order(r["order_id"], r["date"], r["symbol"], Side(r["side"]), r["quantity"], r["order_type"])
+                 for r in rows]
+        return sorted(found, key=lambda o: o.side != Side.SELL)
 
     def recent_orders(self, portfolio_id: str, limit: int = 50) -> List[dict]:
         joined = orders.join(fills, orders.c.order_id == fills.c.order_id, isouter=True)

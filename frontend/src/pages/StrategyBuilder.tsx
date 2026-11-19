@@ -107,7 +107,7 @@ export default function StrategyBuilder() {
     mutationFn: async () => {
       const version = dirty ? (await save.mutateAsync()).version : latest!;
       return api.runBacktest({ name: `${name} v${version}`, start, end, strategy: `user:${name}@${version}`,
-        initial_cash: cash, fee_rate: 0.001, slippage: 0.0002, tickers, risk: limits });
+        initial_cash: cash, fee_rate: 0.001, slippage: 0.0002, tickers, risk: limits, execution: "next_close" });
     },
     onSuccess: (result) => {
       setOutput({ kind: "backtest", result });

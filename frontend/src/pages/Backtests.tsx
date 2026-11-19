@@ -7,9 +7,9 @@ import { DrawdownArea, Legend, MultiLine } from "../components/charts";
 import { DEFAULT_LIMITS, describeLimits, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { Badge, ErrorBox, Loading, Panel, Stat, Table } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
-import type { Backtest, RiskLimits } from "../types";
+import type { Backtest, Execution, RiskLimits } from "../types";
 import { AssetPicker } from "../components/AssetPicker";
-import { StrategySelect } from "./NewPortfolio";
+import { ExecutionSelect, StrategySelect } from "./NewPortfolio";
 
 const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
@@ -27,11 +27,12 @@ export default function Backtests() {
   const [cash, setCash] = useState(100000);
   const [tickers, setTickers] = useState<string[]>([]);
   const [limits, setLimits] = useState<RiskLimits>(DEFAULT_LIMITS);
+  const [execution, setExecution] = useState<Execution>("next_close");
 
   const run = useMutation({
     mutationFn: () => api.runBacktest({
       name: name || `${strategy} ${start}…${end}`, start, end, strategy, initial_cash: cash,
-      fee_rate: 0.001, slippage: 0.0002, tickers, risk: limits,
+      fee_rate: 0.001, slippage: 0.0002, tickers, risk: limits, execution,
     }),
     onSuccess: (b) => {
       client.invalidateQueries({ queryKey: ["backtests"] });
@@ -55,6 +56,7 @@ export default function Backtests() {
           <div className="fields">
             <label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" /></label>
             <label className="field">Strategy<StrategySelect value={strategy} onChange={setStrategy} onRequiredTickers={setTickers} /></label>
+            <ExecutionSelect value={execution} onChange={setExecution} />
             <label className="field">Start<input type="date" required value={start} onChange={(e) => setStart(e.target.value)} /></label>
             <label className="field">End<input type="date" required value={end} onChange={(e) => setEnd(e.target.value)} /></label>
             <label className="field">Starting cash ($)
@@ -108,6 +110,7 @@ export function Result({ b }: { b: Backtest }) {
           <Stat k="Final equity" v={money(s.final_equity)} />
           <Stat k="Return" v={signedPct(s.total_return)} cls={tone(s.total_return)} />
           <Stat k={`${s.benchmark} return`} v={signedPct(s.benchmark_return)} />
+          <Stat k="Fills" v={(s.execution ?? "same_close") === "next_close" ? "next close" : "same close"} />
           <Stat k="CAGR" v={signedPct(s.cagr)} />
           <Stat k="Sharpe" v={num(s.sharpe)} />
           <Stat k="Sortino" v={num(s.sortino)} />

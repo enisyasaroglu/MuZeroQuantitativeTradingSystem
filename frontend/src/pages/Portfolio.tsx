@@ -174,7 +174,8 @@ function TradesTab({ id }: { id: string }) {
   return (
     <Panel title="Orders and fills" extra="market-on-close, simulated broker">
       <Table rows={orders.data} empty="No trades yet." columns={[
-        { key: "date", label: "Date" },
+        { key: "date", label: "Decided" },
+        { key: "status", label: "Status", render: (r) => <span className={r.status === "cancelled" ? "muted" : ""}>{r.status}</span> },
         { key: "symbol", label: "Symbol" },
         { key: "side", label: "Side", render: (r) => <span className={r.side === "buy" ? "good" : "bad"}>{r.side}</span> },
         { key: "quantity", label: "Shares", right: true, render: (r) => num(r.quantity, 3) },
@@ -266,6 +267,7 @@ function SettingsTab({ p }: { p: PortfolioSummary }) {
           <span>Starting cash <b>{money(p.config.initial_cash)}</b></span>
           <span>Fee <b>{pct(p.config.fee_rate, 2)}</b></span>
           <span>Slippage <b>{pct(p.config.slippage, 3)}</b></span>
+          <span>Fills <b>{p.config.execution === "next_close" ? "next session's close" : "same close"}</b></span>
           <span>Assets <b>{p.config.tickers.join(", ")}</b></span>
         </div>
       </Panel>

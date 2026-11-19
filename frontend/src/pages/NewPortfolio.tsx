@@ -6,7 +6,20 @@ import { api } from "../api";
 import { AssetPicker } from "../components/AssetPicker";
 import { DEFAULT_LIMITS, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { ErrorBox, Panel } from "../components/ui";
-import type { RiskLimits } from "../types";
+import type { Execution, RiskLimits } from "../types";
+
+/** When orders are filled. Next close is realistic: an order decided after the close can only trade the next day. */
+export function ExecutionSelect({ value, onChange }: { value: Execution; onChange: (v: Execution) => void }) {
+  return (
+    <label className="field">Fills
+      <select value={value} onChange={(e) => onChange(e.target.value as Execution)}>
+        <option value="next_close">Next session's close (realistic)</option>
+        <option value="same_close">Same close (optimistic)</option>
+      </select>
+      <span className="hint">decided after day d's close, filled at d+1's close or at d's</span>
+    </label>
+  );
+}
 
 /** The learned agent, built-in strategies, and saved code strategies pinned to their latest version.
  * Picking a strategy that only trades fixed assets (MuZero) passes those assets to `onRequiredTickers`. */
@@ -54,10 +67,12 @@ export default function NewPortfolio() {
   const [slippage, setSlippage] = useState(0.02);
   const [tickers, setTickers] = useState<string[]>(params.get("tickers")?.split(",").filter(Boolean) ?? []);
   const [limits, setLimits] = useState<RiskLimits>(DEFAULT_LIMITS);
+  const [execution, setExecution] = useState<Execution>("next_close");
 
   const create = useMutation({
     mutationFn: () => api.createPortfolio({
       portfolio_id: id, strategy, initial_cash: cash, fee_rate: fee / 100, slippage: slippage / 100, tickers, risk: limits,
+      execution,
     }),
     onSuccess: (p) => {
       client.invalidateQueries();
@@ -75,7 +90,7 @@ export default function NewPortfolio() {
         <div>
           <div className="small"><Link to="/portfolios">Portfolios</Link> /</div>
           <h1>New portfolio</h1>
-          <div className="sub">It starts trading at the next finished session. Strategy, money and costs cannot be
+          <div className="sub">It starts trading at the next finished session. Strategy, money, costs and fills cannot be
             changed later; risk limits can.</div>
         </div>
       </div>
@@ -94,6 +109,7 @@ export default function NewPortfolio() {
             <input type="number" min="0" step="0.01" value={fee} onChange={(e) => setFee(Number(e.target.value))} /></label>
           <label className="field">Slippage (%)
             <input type="number" min="0" step="0.01" value={slippage} onChange={(e) => setSlippage(Number(e.target.value))} /></label>
+          <ExecutionSelect value={execution} onChange={setExecution} />
         </div>
         <h3 style={{ marginTop: 16 }}>Assets</h3>
         <AssetPicker value={tickers} onChange={setTickers} />

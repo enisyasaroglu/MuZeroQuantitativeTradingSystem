@@ -20,7 +20,11 @@ export interface PortfolioConfig {
   slippage: number;
   tickers: string[];
   risk: RiskLimits;
+  execution: Execution;
 }
+
+/** When an order decided after a day's close is filled: the next session's close, or that same close. */
+export type Execution = "next_close" | "same_close";
 
 export interface Performance {
   total_return?: number;
@@ -78,6 +82,7 @@ export interface Order {
   symbol: string;
   side: "buy" | "sell";
   quantity: number;
+  status: "pending" | "filled" | "partial" | "cancelled";
   price: number | null;
   commission: number | null;
   slippage_cost: number | null;
@@ -145,6 +150,7 @@ export interface BacktestSummary extends Performance {
   benchmark: string;
   benchmark_return: number;
   days: number;
+  execution?: Execution;  // missing in backtests saved before the option existed (same close)
 }
 
 export interface BacktestListItem {

@@ -3,9 +3,11 @@ The daily trading run: one decision per portfolio per finished session.
 
 For each active portfolio, after the close of day d:
 
+    orders decided on the previous session -> filled at d's close (next_close)
     prices up to d -> strategy -> target weights
                    -> risk engine -> approved weights (or no trade)
-                   -> rebalancing band -> orders -> broker fills at d's close
+                   -> rebalancing band -> orders -> pending until d+1's close (next_close)
+                                                    or filled at d's close (same_close)
                    -> ledger (one transaction)
 
 Guarantees:
@@ -19,19 +21,23 @@ Guarantees:
 The same function trades live days, backfilled days and backtests, so all
 three are computed identically.
 
-The fill model is market-on-close: decided at the close and filled at that
-close, the same simplification as the research code. See docs/service.md.
+Fills are market-on-close. With `execution="next_close"` (the default for
+new portfolios) an order decided after day d's close is filled at the next
+session's close, as a real order would be; `same_close` fills it at d's own
+close, the optimistic simplification of the research code and of
+portfolios created before the option existed. See docs/service.md.
 """
 
 import logging
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
-from typing import List, Optional
+from typing import List, Optional, Tuple
 
 import pandas as pd
 
 from src.env.costs import CostModel
 from src.execution.broker import SimulatedBroker
+from src.execution.orders import Fill, Order, Side
 from src.service.config import PortfolioConfig, Settings
 from src.service.market_data import MarketData, PriceHistory, clean_history, last_finished_session
 from src.service.rebalance import plan_orders
@@ -73,6 +79,29 @@ def risk_context(store: Store, portfolio_id: str, config: PortfolioConfig, histo
                        stop_triggers=triggers, cooling_down=cooling, current_weights=current)
 
 
+def settle_pending(order: Order, broker: SimulatedBroker, price: float, day: str,
+                   previous_session: Optional[str], kill_switch: bool) -> Tuple[str, Optional[Fill]]:
+    """Fill an order decided on the previous session at today's close.
+
+    Cancelled if it was decided on an older day (the portfolio was paused,
+    so the decision is stale) or if it is a buy and the kill switch is on.
+    Sells never exceed the holding; buys are cut to the cash available
+    (prices may have risen since the order was sized), giving "partial".
+    """
+    if order.date != previous_session or (kill_switch and order.side == Side.BUY):
+        return "cancelled", None
+    if order.side == Side.SELL:
+        quantity = min(order.quantity, broker.positions.get(order.symbol, 0.0))
+    else:
+        unit_cost = price * (1 + broker.cost_model.slippage + broker.cost_model.fee_rate)
+        quantity = min(order.quantity, max(broker.cash, 0.0) / unit_cost)
+    if quantity <= 1e-9:
+        return "cancelled", None
+    fill = broker.submit(replace(order, quantity=quantity), price)
+    status = "filled" if quantity >= order.quantity * (1 - 1e-9) else "partial"
+    return status, replace(fill, date=day)
+
+
 def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
                         source: str = "live", strategy=None) -> DayResult:
     """Run one portfolio for the last day in `history`.
@@ -95,6 +124,17 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
     prices = history.close.iloc[-1]
     broker = SimulatedBroker(state.cash, CostModel(fee_rate=config.fee_rate, slippage=config.slippage),
                              state.positions)
+
+    # Orders decided on the previous session are filled first, at today's close.
+    previous_session = history.close.index[-2].date().isoformat() if len(history.close) > 1 else None
+    settled, fills = {}, []
+    for order in store.pending_orders(portfolio_id):
+        status, fill = settle_pending(order, broker, float(prices[order.symbol]), day, previous_session,
+                                      bool(portfolio["kill_switch"]))
+        settled[order.order_id] = status
+        if fill is not None:
+            fills.append(fill)
+
     equity_before = broker.equity(prices)
     risk_state = RiskState(equity=equity_before, peak_equity=max(state.peak_equity, equity_before),
                            previous_equity=state.equity, kill_switch=bool(portfolio["kill_switch"]))
@@ -124,7 +164,9 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         planned = plan_orders(portfolio_id, day, decision.weights, broker.positions, prices, equity_before,
                               cost_rate=config.fee_rate + config.slippage,
                               min_trade_value=config.risk.min_trade_value)
-    fills = [broker.submit(order, float(prices[order.symbol])) for order in planned]
+    next_close = config.execution == "next_close"
+    if not next_close:
+        fills += [broker.submit(order, float(prices[order.symbol])) for order in planned]
     equity_after = broker.equity(prices)
 
     store.record_day(DayRecord(
@@ -135,8 +177,11 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         approved_weights=None if decision.weights is None else {s: float(w) for s, w in decision.weights.items()},
         risk_events=decision.events, orders=planned, fills=fills,
         engage_kill_switch=decision.events[0].detail if decision.engage_kill_switch else None,
+        order_status="pending" if next_close else "filled", settled=settled,
     ))
-    return DayResult(portfolio_id, day, "completed", f"{len(planned)} orders, equity {equity_after:,.2f}")
+    placed = f"{len(planned)} orders for the next close" if next_close else f"{len(planned)} orders"
+    return DayResult(portfolio_id, day, "completed",
+                     f"{len(fills)} fills, {placed}, equity {equity_after:,.2f}")
 
 
 def _safe_trade(store, portfolio_id, history, source) -> DayResult:

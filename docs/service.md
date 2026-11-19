@@ -51,6 +51,8 @@ after 16:15 New York time, for the newest complete session d, for each active po
 
   prices up to d (Yahoo, cached in the database) ── checks: all assets, no gaps, positive, fresh
         │
+  pending orders from session d-1 ── filled at d's close (next_close portfolios)
+        │
   strategy ── target weights (sees prices up to d only)
         │
   risk engine ── kill switch, drawdown, daily loss, stops, caps, class limits, volatility target
@@ -59,7 +61,8 @@ after 16:15 New York time, for the newest complete session d, for each active po
         │
   orders ── sells first, small trades skipped, costs held back
         │
-  simulated broker ── fills at d's close, the portfolio's fee and slippage
+  simulated broker ── next_close: orders stay pending until d+1's close
+                      same_close: filled at d's close; either way the portfolio's fee and slippage
         │
   database ── one transaction: equity, positions, targets, risk events, orders, fills
 ```
@@ -134,9 +137,20 @@ Every rule that fires is stored in `risk_events`, so the record shows why the po
 - Realised, from the portfolio's own daily equity: 95% one-day VaR and CVaR (historical), worst and best day, beta and correlation to SPY, rolling volatility, drawdown history.
 - Expected, from today's holdings and the last 60 days of asset returns: volatility, parametric VaR (in % and dollars), each asset's share of total risk, exposure by asset class, correlation matrix. Available from the first day.
 
+## When orders are filled
+
+Each portfolio and backtest has an `execution` setting, fixed at creation:
+
+| Setting | Decided | Filled | Use |
+|---|---|---|---|
+| `next_close` (default) | after day d's close, on prices up to d | at day d+1's close | Realistic: an order decided after the close can only reach the market the next session |
+| `same_close` | after day d's close | at day d's own close | Optimistic: it trades at a price that is already gone by the time the decision is made. Portfolios and saved backtests created before the option existed use it, so their ledgers stay as they were |
+
+With `next_close`, an order is stored as `pending` and settled at the next session before the new decision: sells first, buys cut to the cash available if prices rose (`partial`). It is `cancelled` if the next recorded day is not the next session (the portfolio was paused, so the decision is stale) and, for buys, if the kill switch is engaged. Protective sales (drawdown, stops) therefore also happen a day later, as they would in reality. The Trades tab shows the decision day and each order's status.
+
 ## Backtests
 
-`src/service/backtest.py` trades a throwaway portfolio in an in-memory database with `trade_portfolio_day`, the same function the live service uses. Prices come from the database cache, downloading what is missing. Results are saved and compared with buy-and-hold of SPY and a daily-rebalanced equal-weight portfolio.
+`src/service/backtest.py` trades a throwaway portfolio in an in-memory database with `trade_portfolio_day`, the same function the live service uses, with the backtest's `execution` setting. Prices come from the database cache, downloading what is missing. Results are saved and compared with buy-and-hold of SPY and a daily-rebalanced equal-weight portfolio; orders still pending on the last day are listed but not filled.
 
 ## API
 
@@ -156,11 +170,11 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 
 ## Data model
 
-`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders`, `fills`, `run_log`, `prices` and `bars` (cache: adjusted and raw close; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
+`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `prices` and `bars` (cache: adjusted and raw close; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
 
 ## Known limitations
 
-- **Market-on-close fills.** The decision uses the close and fills at the same close. A real order must be sent before the close; the honest version is to decide on the previous close and fill at the next open or close.
+- **Fills are at a close.** `next_close` fills at the next session's closing price with a fixed slippage; there is no partial liquidity, market impact or opening-price option. `same_close` remains for older portfolios and is optimistic.
 - **Yahoo Finance** is free and unofficial; fine for paper trading, not for real money. The `MarketData` protocol is where a paid feed plugs in.
 - **Backfilled days are a simulation**, with strategies chosen in hindsight. The app marks where live trading starts.
 - **No exchange calendar.** Holidays are handled by the data (no bar, nothing to trade).
