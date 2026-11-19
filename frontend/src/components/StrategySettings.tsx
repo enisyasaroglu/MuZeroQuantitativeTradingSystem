@@ -1,0 +1,66 @@
+import { useQuery } from "@tanstack/react-query";
+
+import { api } from "../api";
+import type { ParamSpec, Preset, StrategyParams } from "../types";
+
+/** The settings a built-in strategy declares (empty for the learned agent and code strategies). */
+export function useParamSpec(strategy: string): ParamSpec[] {
+  const strategies = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
+  return strategies.data?.find((s) => s.name === strategy)?.param_spec ?? [];
+}
+
+/** One number field per setting, limited to the range the server accepts. Empty means the default. */
+export function ParamFields({ spec, value, onChange }: {
+  spec: ParamSpec[]; value: StrategyParams; onChange: (v: StrategyParams) => void;
+}) {
+  return (
+    <>
+      {spec.map((p) => (
+        <label key={p.name} className="field">{p.label}
+          <input type="number" min={p.min} max={p.max} step={p.integer ? 1 : 0.01} placeholder={String(p.default)}
+            value={value[p.name] ?? ""}
+            onChange={(e) => {
+              const next = { ...value };
+              if (e.target.value === "") delete next[p.name];
+              else next[p.name] = Number(e.target.value);
+              onChange(next);
+            }} />
+          <span className="hint">{p.min}–{p.max}, default {p.default}</span>
+        </label>
+      ))}
+    </>
+  );
+}
+
+/** Pick a saved configuration; `onLoad` receives its strategy and settings. */
+export function PresetSelect({ onLoad }: { onLoad: (preset: Preset) => void }) {
+  const presets = useQuery({ queryKey: ["presets"], queryFn: api.presets });
+  if (!presets.data?.length) return null;
+  return (
+    <label className="field">Saved configuration
+      <select value="" onChange={(e) => {
+        const preset = presets.data?.find((p) => p.name === e.target.value);
+        if (preset) onLoad(preset);
+      }}>
+        <option value="">load one…</option>
+        {presets.data.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.strategy})</option>)}
+      </select>
+    </label>
+  );
+}
+
+/** "k 3 · window 126", for tables and summaries. */
+export function formatParams(params: StrategyParams | undefined): string {
+  const entries = Object.entries(params ?? {});
+  return entries.length ? entries.map(([k, v]) => `${k} ${v}`).join(" · ") : "defaults";
+}
+
+/** Settings carried in a URL (?params={"k":2}), from the Strategy Library. */
+export function paramsFromUrl(raw: string | null): StrategyParams {
+  try {
+    const parsed = raw ? JSON.parse(raw) : {};
+    return typeof parsed === "object" && parsed !== null ? parsed : {};
+  } catch {
+    return {};
+  }
+}

@@ -1,38 +1,43 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { api } from "../api";
 import { DrawdownArea, Legend, MultiLine } from "../components/charts";
 import { DEFAULT_LIMITS, describeLimits, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { Badge, ErrorBox, Loading, Panel, Stat, Table } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
-import type { Backtest, Execution, RiskLimits } from "../types";
+import type { Backtest, Execution, RiskLimits, StrategyParams } from "../types";
 import { AssetPicker } from "../components/AssetPicker";
+import { formatParams, ParamFields, paramsFromUrl, PresetSelect, useParamSpec } from "../components/StrategySettings";
 import { ExecutionSelect, StrategySelect } from "./NewPortfolio";
 
 const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
 export default function Backtests() {
   const { id } = useParams();
+  const [search] = useSearchParams();  // the Strategy Library can pre-fill strategy, settings and assets
   const navigate = useNavigate();
   const client = useQueryClient();
   const history = useQuery({ queryKey: ["backtests"], queryFn: api.backtests });
   const selected = useQuery({ queryKey: ["backtest", id], queryFn: () => api.backtest(Number(id)), enabled: !!id });
 
   const [name, setName] = useState("");
-  const [strategy, setStrategy] = useState("momentum_top3");
+  const [strategy, setStrategy] = useState(search.get("strategy") ?? "momentum");
+  const [params, setParams] = useState<StrategyParams>(paramsFromUrl(search.get("params")));
+  const spec = useParamSpec(strategy);
   const [start, setStart] = useState(isoDaysAgo(365 * 3));
   const [end, setEnd] = useState(isoDaysAgo(1));
   const [cash, setCash] = useState(100000);
-  const [tickers, setTickers] = useState<string[]>([]);
+  const [tickers, setTickers] = useState<string[]>(search.get("tickers")?.split(",").filter(Boolean) ?? []);
   const [limits, setLimits] = useState<RiskLimits>(DEFAULT_LIMITS);
   const [execution, setExecution] = useState<Execution>("next_close");
+  const pickStrategy = (name: string) => { setStrategy(name); setParams({}); };
 
   const run = useMutation({
     mutationFn: () => api.runBacktest({
       name: name || `${strategy} ${start}…${end}`, start, end, strategy, initial_cash: cash,
-      fee_rate: 0.001, slippage: 0.0002, tickers, risk: limits, execution,
+      fee_rate: 0.001, slippage: 0.0002, tickers, risk: limits, execution, strategy_params: params,
     }),
     onSuccess: (b) => {
       client.invalidateQueries({ queryKey: ["backtests"] });
@@ -55,7 +60,9 @@ export default function Backtests() {
         <Panel title="New backtest">
           <div className="fields">
             <label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" /></label>
-            <label className="field">Strategy<StrategySelect value={strategy} onChange={setStrategy} onRequiredTickers={setTickers} /></label>
+            <label className="field">Strategy<StrategySelect value={strategy} onChange={pickStrategy} onRequiredTickers={setTickers} /></label>
+            <PresetSelect onLoad={(p) => { setStrategy(p.strategy); setParams(p.params); }} />
+            <ParamFields spec={spec} value={params} onChange={setParams} />
             <ExecutionSelect value={execution} onChange={setExecution} />
             <label className="field">Start<input type="date" required value={start} onChange={(e) => setStart(e.target.value)} /></label>
             <label className="field">End<input type="date" required value={end} onChange={(e) => setEnd(e.target.value)} /></label>
@@ -81,7 +88,8 @@ export default function Backtests() {
       <Panel title="Saved backtests">
         <Table rows={history.data} empty="No backtests yet." columns={[
           { key: "name", label: "Name", render: (b) => <Link to={`/backtests/${b.id}`}>{b.name}</Link> },
-          { key: "strategy", label: "Strategy", render: (b) => b.config.strategy },
+          { key: "strategy", label: "Strategy",
+            render: (b) => <>{b.config.strategy} <span className="muted small">{formatParams(b.config.strategy_params)}</span></> },
           { key: "period", label: "Period", render: (b) => `${b.start} → ${b.end}` },
           { key: "ret", label: "Return", right: true,
             render: (b) => <span className={tone(b.summary.total_return)}>{signedPct(b.summary.total_return)}</span> },

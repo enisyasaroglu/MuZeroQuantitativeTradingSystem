@@ -1,0 +1,149 @@
+"""The built-in strategy library: declared settings, their validation, the
+new strategies' rules, saved configurations and how portfolios pin them."""
+
+import numpy as np
+import pandas as pd
+import pytest
+
+from src.service.config import PortfolioConfig, Settings
+from src.service.store import Store
+from src.service.strategies import (BUILT_IN, InsufficientHistory, InverseVolatility, Momentum,
+                                    MovingAverageCrossover, TrendFilter, describe, get_strategy)
+from tests.test_service import TICKERS, FakeMarket, synthetic_prices
+
+
+def trending(up=("SPY", "GLD"), days=320):
+    """Prices where `up` rise steadily and the rest fall steadily."""
+    index = pd.bdate_range("2024-01-01", periods=days)
+    drift = np.array([0.001 if t in up else -0.001 for t in TICKERS])
+    return pd.DataFrame(100 * np.exp(np.outer(np.arange(days), drift)), index=index, columns=TICKERS)
+
+
+@pytest.mark.parametrize("name", sorted(BUILT_IN))
+def test_every_built_in_gives_long_only_weights_with_defaults(name):
+    strategy = get_strategy(name)
+    prices = synthetic_prices(320).adjusted
+    weights = strategy.target_weights(prices)
+    assert list(weights.index) == list(prices.columns)
+    assert (weights >= 0).all() and weights.sum() <= 1 + 1e-9
+    with pytest.raises(InsufficientHistory):
+        strategy.target_weights(prices.iloc[:strategy.lookback - 1])
+    info = describe(strategy)
+    assert {p["name"] for p in info["param_spec"]} == set(strategy.params)
+
+
+@pytest.mark.parametrize("params, message", [
+    ({"nope": 3}, "no setting"),
+    ({"k": 0}, "between"),
+    ({"k": 2.5}, "whole number"),
+    ({"k": True}, "number"),
+    ({"window": float("nan")}, "number"),
+])
+def test_settings_are_checked(params, message):
+    with pytest.raises(ValueError, match=message):
+        get_strategy("momentum", params=params)
+
+
+def test_rules_between_settings_and_strategies_without_settings():
+    with pytest.raises(ValueError, match="shorter"):
+        MovingAverageCrossover(fast=100, slow=100)
+    with pytest.raises(ValueError, match="no setting"):
+        get_strategy("equal_weight", params={"window": 10})
+    with pytest.raises(ValueError, match="takes no settings"):
+        get_strategy("muzero", params={"k": 1})
+
+
+def test_the_old_momentum_name_still_means_top_three_over_six_months():
+    prices = synthetic_prices(320).adjusted
+    old = get_strategy("momentum_top3")
+    assert old.params == {"k": 3, "window": 126}
+    pd.testing.assert_series_equal(old.target_weights(prices), Momentum(k=3, window=126).target_weights(prices))
+    assert get_strategy("momentum_top3", params={"k": 2}).k == 2
+
+
+def test_momentum_with_more_slots_than_assets_stays_fully_invested():
+    weights = Momentum(k=10).target_weights(trending(up=TICKERS))
+    assert weights.sum() == pytest.approx(1.0)
+
+
+def test_trend_rules_hold_rising_assets_and_skip_falling_ones():
+    prices = trending(up=("SPY", "GLD"))
+    for strategy in (TrendFilter(), MovingAverageCrossover(fast=20, slow=100)):
+        weights = strategy.target_weights(prices)
+        assert set(weights[weights > 0].index) == {"SPY", "GLD"}
+        assert weights["SPY"] == pytest.approx(1 / len(TICKERS))  # the rest stays in cash
+
+
+def test_inverse_volatility_gives_calmer_assets_more():
+    rng = np.random.default_rng(1)
+    scale = np.array([0.02, 0.01, 0.03, 0.004, 0.008, 0.012])
+    returns = rng.normal(0, 1, size=(200, len(TICKERS))) * scale
+    prices = pd.DataFrame(100 * np.exp(np.cumsum(returns, axis=0)), columns=TICKERS,
+                          index=pd.bdate_range("2024-01-01", periods=200))
+    weights = InverseVolatility(window=120).target_weights(prices)
+    assert weights.sum() == pytest.approx(1.0)
+    assert weights.idxmax() == "IEF" and weights.idxmin() == "EEM"
+
+
+def test_portfolios_store_every_setting_and_old_records_have_none(tmp_path):
+    store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
+    store.create_portfolio("fast_trend", PortfolioConfig(strategy="ma_crossover", tickers=TICKERS,
+                                                         strategy_params={"fast": 20}))
+    assert store.portfolio_config("fast_trend").strategy_params == {"fast": 20, "slow": 200}
+    with pytest.raises(ValueError, match="between"):
+        store.create_portfolio("bad", PortfolioConfig(strategy="trend_filter", tickers=TICKERS,
+                                                      strategy_params={"window": 5}))
+    record = PortfolioConfig(strategy="momentum_top3", tickers=TICKERS).to_dict()
+    del record["strategy_params"]
+    assert PortfolioConfig.from_dict(record).strategy_params == {}
+
+
+@pytest.fixture
+def client(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from src.service.api import create_app
+
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'trading.db'}", tickers=TICKERS,
+                        strategies=("equal_weight",), api_token="secret")
+    store = Store(settings.database_url)
+    return TestClient(create_app(store, settings, FakeMarket(synthetic_prices()), research_root=str(tmp_path),
+                                 ui_dir=str(tmp_path)))
+
+
+AUTH = {"Authorization": "Bearer secret"}
+
+
+def test_saved_configurations_can_be_created_changed_and_deleted(client):
+    body = {"strategy": "momentum", "params": {"k": 2}, "description": "two best"}
+    assert client.put("/api/presets/top_two", json=body).status_code == 401
+    saved = client.put("/api/presets/top_two", json=body, headers=AUTH).json()
+    assert saved["params"] == {"k": 2, "window": 126} and saved["strategy"] == "momentum"
+
+    body["params"] = {"k": 2, "window": 63}
+    client.put("/api/presets/top_two", json=body, headers=AUTH)
+    assert [p["params"]["window"] for p in client.get("/api/presets").json()] == [63]
+
+    for bad in ({"strategy": "momentum", "params": {"k": 99}}, {"strategy": "muzero"}, {"strategy": "user:x@1"}):
+        assert client.put("/api/presets/broken", json=bad, headers=AUTH).status_code == 422
+    assert client.put("/api/presets/Bad Name", json=body, headers=AUTH).status_code == 422
+
+    assert client.delete("/api/presets/top_two", headers=AUTH).status_code == 204
+    assert client.delete("/api/presets/top_two", headers=AUTH).status_code == 404
+    assert client.get("/api/presets").json() == []
+
+
+def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
+    body = {"portfolio_id": "slow_trend", "strategy": "trend_filter", "tickers": list(TICKERS),
+            "strategy_params": {"window": 150}}
+    created = client.post("/api/portfolios", json=body, headers=AUTH)
+    assert created.status_code == 201
+    assert created.json()["config"]["strategy_params"] == {"window": 150}
+    body.update(portfolio_id="bad_trend", strategy_params={"window": 1})
+    assert client.post("/api/portfolios", json=body, headers=AUTH).status_code == 422
+
+    listed = {s["name"]: s for s in client.get("/api/strategies").json()}
+    assert set(BUILT_IN) <= set(listed)
+    assert listed["trend_filter"]["portfolios"] == ["slow_trend"]
+    assert listed["ma_crossover"]["param_spec"][0] == {"name": "fast", "label": "Fast average (days)",
+                                                        "default": 50, "min": 5, "max": 100, "integer": True}

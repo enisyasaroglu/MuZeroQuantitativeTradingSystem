@@ -82,8 +82,9 @@ class PortfolioConfig:
     tickers: Tuple[str, ...] = tuple(get_tickers())
     risk: RiskLimits = RiskLimits()
     execution: str = "next_close"
+    strategy_params: Dict[str, float] = field(default_factory=dict)  # a built-in strategy's settings
 
-    FIXED = ("strategy", "initial_cash", "fee_rate", "slippage", "tickers", "execution")
+    FIXED = ("strategy", "strategy_params", "initial_cash", "fee_rate", "slippage", "tickers", "execution")
 
     def to_dict(self) -> dict:
         record = asdict(self)
@@ -98,13 +99,24 @@ class PortfolioConfig:
                    fee_rate=float(record["fee_rate"]), slippage=float(record["slippage"]),
                    tickers=tuple(record["tickers"]), risk=risk,
                    # Records written before the option existed were filled at the same close.
-                   execution=record.get("execution", "same_close"))
+                   execution=record.get("execution", "same_close"),
+                   strategy_params=dict(record.get("strategy_params") or {}))
+
+    def pinned(self, store=None) -> "PortfolioConfig":
+        """The same config with every built-in setting written out, defaults
+        included, so a later change to a default never changes what an
+        existing portfolio or saved backtest trades."""
+        from src.service.strategies import BUILT_IN, canonical_name, get_strategy
+
+        if canonical_name(self.strategy) not in BUILT_IN:
+            return self
+        return replace(self, strategy_params=get_strategy(self.strategy, store, self.strategy_params).params)
 
     def validate(self, store=None) -> "PortfolioConfig":
         from src.service.strategies import get_strategy
         from src.service.universe import is_known
 
-        strategy = get_strategy(self.strategy, store)
+        strategy = get_strategy(self.strategy, store, self.strategy_params)
         required = getattr(strategy, "required_tickers", None)
         if required and set(self.tickers) != set(required):
             raise ValueError(f"{self.strategy} was trained on exactly {list(required)}; "

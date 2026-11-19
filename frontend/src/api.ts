@@ -2,7 +2,7 @@
 // changes) is kept in this browser's localStorage, never in the code.
 
 import type {
-  Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, Execution,
+  Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, Execution, Preset, StrategyParams,
   Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TrainingRun,
 } from "./types";
 
@@ -57,6 +57,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
     }
     throw new ApiError(response.status, message, line, logs);
   }
+  if (response.status === 204) return undefined as T;
   return response.json() as Promise<T>;
 }
 
@@ -78,13 +79,17 @@ export const api = {
   risk: (id: string) => request<RiskReport>(`${p(id)}/risk`),
   createPortfolio: (body: {
     portfolio_id: string; strategy: string; initial_cash: number; fee_rate: number; slippage: number;
-    tickers: string[]; risk: RiskLimits; execution: Execution;
+    tickers: string[]; risk: RiskLimits; execution: Execution; strategy_params: StrategyParams;
   }) => post<PortfolioSummary>("/api/portfolios", body),
   updateRisk: (id: string, risk: RiskLimits, reason: string) => put<PortfolioSummary>(`${p(id)}/risk`, { risk, reason }),
   setActive: (id: string, active: boolean, reason: string) => post<PortfolioSummary>(`${p(id)}/active`, { active, reason }),
   killSwitch: (id: string, engaged: boolean, reason: string) =>
     post<PortfolioSummary>(`${p(id)}/kill-switch`, { engaged, reason }),
   strategies: () => request<Strategy[]>("/api/strategies"),
+  presets: () => request<Preset[]>("/api/presets"),
+  savePreset: (name: string, body: { strategy: string; params: StrategyParams; description: string }) =>
+    put<Preset>(`/api/presets/${encodeURIComponent(name)}`, body),
+  deletePreset: (name: string) => request<void>(`/api/presets/${encodeURIComponent(name)}`, { method: "DELETE" }),
   universe: () => request<Instrument[]>("/api/universe"),
   providers: () => request<Provider[]>("/api/providers"),
   codeStrategies: () => request<CodeStrategySummary[]>("/api/code-strategies"),
@@ -99,7 +104,7 @@ export const api = {
   backtest: (id: number) => request<Backtest>(`/api/backtests/${id}`),
   runBacktest: (body: {
     name: string; start: string; end: string; strategy: string; initial_cash: number; fee_rate: number;
-    slippage: number; tickers: string[]; risk: RiskLimits; execution: Execution;
+    slippage: number; tickers: string[]; risk: RiskLimits; execution: Execution; strategy_params?: StrategyParams;
   }) => post<Backtest>("/api/backtests", body),
   marketSnapshot: () => request<MarketSnapshot>("/api/market/snapshot"),
   intraday: () => request<Record<string, { time: string; value: number }[]>>("/api/market/intraday"),

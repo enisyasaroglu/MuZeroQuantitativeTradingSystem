@@ -114,7 +114,7 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
 
     portfolio = store.portfolio(portfolio_id)
     config = store.portfolio_config(portfolio_id)
-    strategy = strategy or get_strategy(config.strategy, store)
+    strategy = strategy or get_strategy(config.strategy, store, config.strategy_params)
     state = store.state(portfolio_id)
     if state.date is not None and state.date > day:
         return DayResult(portfolio_id, day, "skipped", f"ledger is already at {state.date}")

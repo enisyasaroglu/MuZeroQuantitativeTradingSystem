@@ -21,6 +21,28 @@ export interface PortfolioConfig {
   tickers: string[];
   risk: RiskLimits;
   execution: Execution;
+  strategy_params?: StrategyParams;  // missing on portfolios created before strategies had settings
+}
+
+/** A built-in strategy's settings, e.g. {k: 3, window: 126}. */
+export type StrategyParams = Record<string, number>;
+
+export interface ParamSpec {
+  name: string;
+  label: string;
+  default: number;
+  min: number;
+  max: number;
+  integer: boolean;
+}
+
+/** A saved, named configuration of a built-in strategy. */
+export interface Preset {
+  name: string;
+  strategy: string;
+  params: StrategyParams;
+  description: string;
+  updated_at: string;
 }
 
 /** When an order decided after a day's close is filled: the next session's close, or that same close. */
@@ -136,6 +158,7 @@ export interface Strategy {
   summary: string;
   details: string;
   params: Record<string, unknown>;
+  param_spec?: ParamSpec[];  // built-in strategies only
   required_tickers?: string[];  // a learned agent trades only the assets it was trained on
   lookback_days: number | null;
   portfolios: string[];

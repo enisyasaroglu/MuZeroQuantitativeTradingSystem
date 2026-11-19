@@ -5,6 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Bars, DrawdownArea, Heatmap, MultiLine } from "../components/charts";
 import { describeLimits, RiskLimitsForm } from "../components/RiskLimitsForm";
+import { formatParams } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Stat, StatusBadge, Table, Tabs, WeightBar } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
 import type { PortfolioSummary, RiskLimits } from "../types";
@@ -264,6 +265,7 @@ function SettingsTab({ p }: { p: PortfolioSummary }) {
       <Panel title="Configuration">
         <div className="mini">
           <span>Strategy <b>{p.config.strategy}</b></span>
+          <span>Settings <b>{formatParams(p.config.strategy_params)}</b></span>
           <span>Starting cash <b>{money(p.config.initial_cash)}</b></span>
           <span>Fee <b>{pct(p.config.fee_rate, 2)}</b></span>
           <span>Slippage <b>{pct(p.config.slippage, 3)}</b></span>

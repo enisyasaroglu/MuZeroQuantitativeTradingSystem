@@ -38,6 +38,7 @@ docker compose run --rm scheduler python -m src.service backfill --start 2025-01
 | Dashboard | Every portfolio: equity, return, Sharpe, drawdown, status; equity curves indexed to 100, with the start of live trading marked |
 | Portfolio | Equity and drawdown, positions, target vs approved weights; **Risk**: realised VaR/CVaR, beta, expected volatility and VaR, risk contribution per asset, exposure by asset class, correlations; **Trades**; **Risk events**; **Settings**: edit risk limits, pause, kill switch, audit log |
 | New portfolio | Strategy, money, costs, assets and every risk rule |
+| Strategy Library | Every strategy with its description; adjust a built-in strategy's settings, save them as a named configuration, and backtest them or start a portfolio |
 | Strategy Builder | Write strategies in Python with a function library and templates; check them on the latest prices; save versions; backtest; trade in a portfolio |
 | Backtests | Run any strategy with any risk rules over past dates; results against buy-and-hold and equal weight; saved history |
 | Research | Pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals; training progress of every run |
@@ -82,12 +83,21 @@ after 16:15 New York time, for the newest complete session d, for each active po
 
 The contract (`src/service/strategies.py`): adjusted prices up to the decision day in, long-only target weights out (summing to at most 1; the rest is cash). A strategy never sees risk limits. The one exception to "never sees positions" is a strategy with `uses_context = True` (MuZero): it also gets the full price history with daily bars and its current holdings, because the agent was trained to observe its own portfolio.
 
-| Strategy | Rule |
-|---|---|
-| `muzero` | The trained multi-asset MuZero agent (below) picks cash, equal weight, one ETF, or risk parity |
-| `equal_weight` | An equal share in each asset |
-| `risk_parity` | Equal risk contribution from the last 60 days' covariance |
-| `momentum_top3` | One third each in the three assets with the best 6-month return, cash for any with a negative return |
+| Strategy | Rule | Settings (default, range) |
+|---|---|---|
+| `muzero` | The trained multi-asset MuZero agent (below) picks cash, equal weight, one ETF, or risk parity | none (a trained model) |
+| `equal_weight` | An equal share in each asset | none |
+| `risk_parity` | Equal risk contribution from recent covariance | `window` 60 (20–252) |
+| `momentum` | An equal share in each of the k assets with the best return over the window, cash for any with a negative return | `k` 3 (1–20), `window` 126 (21–252) |
+| `trend_filter` | An equal share in each asset above its moving average, cash for the rest (Faber, 2007) | `window` 200 (20–300) |
+| `inverse_volatility` | Weights proportional to 1 / recent volatility | `window` 60 (20–252) |
+| `ma_crossover` | An equal share in each asset whose fast average is above its slow one | `fast` 50 (5–100), `slow` 200 (20–300), fast below slow |
+
+`momentum_top3`, the name used before strategies had settings, still works and means `momentum` with k 3 and window 126, so existing portfolios are unchanged.
+
+**Settings.** Each built-in strategy declares its settings with a default and a range (`Param` in `strategies.py`); anything else (an unknown name, a value out of range, a fraction where a whole number is needed) is refused when a portfolio, backtest or configuration is created. A portfolio stores every setting, defaults included, and they are fixed at creation like the strategy itself, so a later change to a default never changes what a running portfolio trades. Saved backtests store them the same way.
+
+**Saved configurations.** A named set of settings for a built-in strategy (`strategy_presets` table), created, replaced and deleted in the Strategy Library or through the API. Forms can load one; the portfolio copies the settings, so changing or deleting a configuration does not affect portfolios made from it.
 
 Universe (`src/service/universe.py`): the six ETFs (SPY, EFA, EEM, IEF, TLT, GLD) and about a hundred US large-cap stocks. The stock list is today's large caps, so backtests over past years are optimistic (survivorship bias). On first start the service creates one portfolio per strategy (MuZero first) plus `momentum_managed` (momentum with every risk rule switched on, to show them at work).
 
@@ -162,7 +172,8 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 | `GET /api/portfolios/{id}` and `/equity`, `/positions`, `/targets`, `/orders`, `/risk-events`, `/changes`, `/risk` | One portfolio |
 | `PUT /api/portfolios/{id}/risk` | Change risk limits (with a reason) |
 | `POST /api/portfolios/{id}/active`, `/kill-switch` | Pause or resume; engage or release |
-| `GET /api/strategies`, `/api/universe`, `/api/providers` | Catalogue, tradable assets, data providers |
+| `GET /api/strategies`, `/api/universe`, `/api/providers` | Catalogue (with each built-in's settings and ranges), tradable assets, data providers |
+| `GET /api/presets`; `PUT`, `DELETE /api/presets/{name}` | Saved strategy configurations: list, create or replace, delete |
 | `GET /api/code-strategies[/{name}]`, `/api/code-strategies/library`; `POST /api/code-strategies`, `/check` | Strategy Builder: list, read, function library; save a version, dry run |
 | `POST /api/backtests`, `GET /api/backtests[/{id}]` | Run and list backtests |
 | `GET /api/research`, `/api/research/{dataset}/{cost}/{split}`, `/api/research/training` | Research results and training progress |
@@ -170,7 +181,7 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 
 ## Data model
 
-`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `prices` and `bars` (cache: adjusted and raw close; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
+`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `strategy_presets`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `prices` and `bars` (cache: adjusted and raw close; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
 
 ## Known limitations
 

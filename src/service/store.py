@@ -18,6 +18,7 @@ orders, fills      every order and its execution
 run_log            every job attempt (completed, skipped, failed)
 prices             cached daily prices (adjusted and raw close) per symbol
 bars               cached raw open, high, low and volume per symbol and day
+strategy_presets   saved settings for built-in strategies, by name
 backtests          saved backtest requests and results
 code_strategies    strategies written in the Strategy Builder
 strategy_versions  every saved version of their code (portfolios pin a version)
@@ -38,11 +39,11 @@ import sqlalchemy as sa
 from src.execution.orders import Order, Side
 from src.service.config import PORTFOLIO_ID, PortfolioConfig, RiskLimits
 
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 # Migrations from an older version. Each is additive (new tables only),
 # which metadata.create_all handles; a change to an existing column would
 # need a real migration tool (Alembic).
-ADDITIVE_MIGRATIONS = {2: "add code_strategies and strategy_versions", 3: "add bars"}
+ADDITIVE_MIGRATIONS = {2: "add code_strategies and strategy_versions", 3: "add bars", 4: "add strategy_presets"}
 metadata = sa.MetaData()
 
 schema_info = sa.Table("schema_info", metadata, sa.Column("version", sa.Integer, primary_key=True))
@@ -149,6 +150,14 @@ bars = sa.Table(
     sa.Column("high", sa.Float, nullable=False),
     sa.Column("low", sa.Float, nullable=False),
     sa.Column("volume", sa.Float, nullable=False),
+)
+strategy_presets = sa.Table(
+    "strategy_presets", metadata,
+    sa.Column("name", sa.String(64), primary_key=True),
+    sa.Column("strategy", sa.String(64), nullable=False),
+    sa.Column("params", sa.Text, nullable=False),  # JSON
+    sa.Column("description", sa.Text, nullable=False),
+    sa.Column("updated_at", sa.String(32), nullable=False),
 )
 backtests = sa.Table(
     "backtests", metadata,
@@ -263,7 +272,7 @@ class Store:
     def create_portfolio(self, portfolio_id: str, config: PortfolioConfig, reason: str = "created"):
         if not PORTFOLIO_ID.match(portfolio_id):
             raise ValueError("Portfolio id: 2-63 characters, lower-case letters, digits, '_' or '-'")
-        config.validate(self)
+        config = config.validate(self).pinned(self)
         with self.engine.begin() as conn:
             if conn.execute(sa.select(portfolios.c.portfolio_id)
                             .where(portfolios.c.portfolio_id == portfolio_id)).first():
@@ -488,6 +497,34 @@ class Store:
     def price_range(self):
         with self.engine.connect() as conn:
             return conn.execute(sa.select(sa.func.min(prices.c.date), sa.func.max(prices.c.date))).one()
+
+    # ---------- strategy presets ----------
+
+    def save_preset(self, name: str, strategy: str, params: dict, description: str) -> dict:
+        """Create or replace a named configuration. Portfolios copy the settings
+        when they are created, so changing a preset never changes a portfolio."""
+        values = dict(strategy=strategy, params=json.dumps(params, sort_keys=True),
+                      description=description, updated_at=_now())
+        with self.engine.begin() as conn:
+            exists = conn.execute(sa.select(strategy_presets.c.name)
+                                  .where(strategy_presets.c.name == name)).first()
+            if exists:
+                conn.execute(strategy_presets.update().where(strategy_presets.c.name == name).values(**values))
+            else:
+                conn.execute(strategy_presets.insert().values(name=name, **values))
+        return self.preset(name)
+
+    def preset(self, name: str) -> Optional[dict]:
+        rows = self._rows(sa.select(strategy_presets).where(strategy_presets.c.name == name))
+        return {**rows[0], "params": json.loads(rows[0]["params"])} if rows else None
+
+    def list_presets(self) -> List[dict]:
+        rows = self._rows(sa.select(strategy_presets).order_by(strategy_presets.c.name))
+        return [{**r, "params": json.loads(r["params"])} for r in rows]
+
+    def delete_preset(self, name: str) -> bool:
+        with self.engine.begin() as conn:
+            return conn.execute(strategy_presets.delete().where(strategy_presets.c.name == name)).rowcount > 0
 
     # ---------- code strategies ----------
 

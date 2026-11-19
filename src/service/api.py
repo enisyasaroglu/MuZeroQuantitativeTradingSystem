@@ -69,7 +69,7 @@ from src.service.config import PortfolioConfig, RiskLimits, Settings
 from src.service.universe import ASSET_CLASSES, INSTRUMENTS
 from src.service.market_data import MAX_STALENESS_DAYS, MarketData, last_finished_session
 from src.service.store import Store
-from src.service.strategies import all_strategies, describe
+from src.service.strategies import BUILT_IN, all_strategies, canonical_name, describe, get_strategy
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UI_DIR = os.environ.get("TRADING_UI_DIR", os.path.join(PROJECT_ROOT, "frontend", "dist"))
@@ -103,11 +103,13 @@ class PortfolioBody(BaseModel):
     tickers: Optional[List[str]] = None
     risk: RiskBody = RiskBody()
     execution: Literal["next_close", "same_close"] = "next_close"
+    strategy_params: Dict[str, float] = {}
 
     def config(self, settings: Settings) -> PortfolioConfig:
         return PortfolioConfig(strategy=self.strategy, initial_cash=self.initial_cash, fee_rate=self.fee_rate,
                                slippage=self.slippage, tickers=tuple(self.tickers or settings.tickers),
-                               risk=self.risk.limits(), execution=self.execution)
+                               risk=self.risk.limits(), execution=self.execution,
+                               strategy_params=self.strategy_params)
 
 
 class RiskUpdate(BaseModel):
@@ -153,6 +155,13 @@ class BacktestBody(BaseModel):
     tickers: Optional[List[str]] = None
     risk: RiskBody = RiskBody()
     execution: Literal["next_close", "same_close"] = "next_close"
+    strategy_params: Dict[str, float] = {}
+
+
+class PresetBody(BaseModel):
+    strategy: str
+    params: Dict[str, float] = {}
+    description: str = Field("", max_length=1000)
 
 
 # ---------- helpers ----------
@@ -388,12 +397,34 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     @app.get("/api/strategies")
     def strategies():
         portfolios = store.list_portfolios()
-        built_in = [{**describe(s), "portfolios": [p["portfolio_id"] for p in portfolios if p["strategy"] == name]}
+        built_in = [{**describe(s), "portfolios": [p["portfolio_id"] for p in portfolios
+                                                   if canonical_name(p["strategy"]) == name]}
                     for name, s in all_strategies().items()]
         coded = [{"name": s["name"], "kind": "code", "summary": s["description"], "details": "",
                   "params": {"latest_version": s["latest_version"]}, "lookback_days": None,
                   "portfolios": using_code(s["name"], portfolios)} for s in store.list_code_strategies()]
         return built_in + coded
+
+    @app.get("/api/presets")
+    def presets():
+        return store.list_presets()
+
+    @app.put("/api/presets/{name}", dependencies=[Depends(require_token)])
+    def save_preset(name: str, body: PresetBody):
+        if not STRATEGY_NAME.match(name):
+            invalid(ValueError("Name: 2-63 characters, lower-case letters, digits, '_' or '-'"))
+        if body.strategy not in BUILT_IN:
+            invalid(ValueError(f"Saved configurations are for built-in strategies: {sorted(BUILT_IN)}"))
+        try:
+            settings_used = get_strategy(body.strategy, params=body.params).params  # checked, defaults filled in
+        except ValueError as exc:
+            invalid(exc)
+        return store.save_preset(name, body.strategy, settings_used, body.description)
+
+    @app.delete("/api/presets/{name}", status_code=204, dependencies=[Depends(require_token)])
+    def delete_preset(name: str):
+        if not store.delete_preset(name):
+            raise HTTPException(404, f"No saved configuration {name!r}")
 
     @app.get("/api/code-strategies")
     def code_strategies():
@@ -456,7 +487,8 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
             config = PortfolioConfig(strategy=body.strategy, initial_cash=body.initial_cash,
                                      fee_rate=body.fee_rate, slippage=body.slippage,
                                      tickers=tuple(body.tickers or settings.tickers), risk=body.risk.limits(),
-                                     execution=body.execution)
+                                     execution=body.execution, strategy_params=body.strategy_params)
+            config = config.validate(store).pinned(store)  # saved with every setting written out
             result = run_backtest(config, body.start, body.end, store, market_data)
         except (ValueError, BacktestError) as exc:
             invalid(exc)

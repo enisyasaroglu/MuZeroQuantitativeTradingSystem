@@ -17,7 +17,7 @@ from src.service.market_data import DataError, PriceHistory, clean_history, last
 from src.service.rebalance import plan_orders
 from src.service.risk import RiskContext, RiskState, apply_risk, stop_loss_checks
 from src.service.store import SchemaMismatch, Store
-from src.service.strategies import EqualWeight, MomentumTopK, RiskParity
+from src.service.strategies import EqualWeight, Momentum, RiskParity
 
 TICKERS = ("SPY", "EFA", "EEM", "IEF", "TLT", "GLD")
 CLASSES = {"SPY": "equity", "EFA": "equity", "EEM": "equity", "IEF": "bond", "TLT": "bond", "GLD": "commodity"}
@@ -104,7 +104,7 @@ def test_bad_data_is_refused():
 
 # ---------- strategies ----------
 
-@pytest.mark.parametrize("strategy", [EqualWeight(), RiskParity(), MomentumTopK(k=3)])
+@pytest.mark.parametrize("strategy", [EqualWeight(), RiskParity(), Momentum(k=3)])
 def test_strategies_return_valid_long_only_weights(strategy):
     weights = strategy.target_weights(synthetic_prices(200).adjusted)
     assert list(weights.index) == list(TICKERS)
@@ -116,9 +116,9 @@ def test_momentum_holds_the_best_assets_and_cash_for_losers():
     trend = np.linspace(0, 1, 130)[:, None]
     prices = pd.DataFrame(100 * np.exp(trend * np.array([[0.3, 0.2, -0.1, -0.2, 0.1, -0.3]])),
                           index=index, columns=TICKERS)
-    weights = MomentumTopK(k=3).target_weights(prices)
+    weights = Momentum(k=3).target_weights(prices)
     assert weights[["SPY", "EFA", "TLT"]].tolist() == pytest.approx([1 / 3] * 3)
-    falling = MomentumTopK(k=3).target_weights(prices[["EEM", "IEF", "GLD"]])
+    falling = Momentum(k=3).target_weights(prices[["EEM", "IEF", "GLD"]])
     assert falling.sum() == 0.0  # everything is falling: all cash
 
 
@@ -426,7 +426,7 @@ def test_api_reads(api):
     assert risk["expected"]["exposure_by_class"]["equity"] == pytest.approx(0.5, abs=0.01)
     assert "var_95" in risk["realised"] or risk["realised"]["days"] < 21
     strategies = {s["name"]: s for s in client.get("/api/strategies").json()}
-    assert set(strategies["momentum_top3"]["portfolios"]) == {"momentum_top3", "momentum_managed"}
+    assert set(strategies["momentum"]["portfolios"]) == {"momentum_top3", "momentum_managed"}
     universe = {i["ticker"]: i for i in client.get("/api/universe").json()}
     assert len(universe) > 100 and set(TICKERS) <= set(universe)
     assert universe["AAPL"]["sector"] == "Information Technology" and universe["TLT"]["asset_class"] == "bond"

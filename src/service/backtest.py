@@ -60,13 +60,13 @@ def load_history(store: Store, market_data: Optional[MarketData], tickers, start
 def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
                  market_data: Optional[MarketData] = None) -> dict:
     """Trade `config` from `start` to `end`; return curve, metrics, trades and risk activity."""
-    config.validate(store)
+    config = config.validate(store).pinned(store)
     if end <= start:
         raise BacktestError("end must be after start")
     if (end - start).days > 366 * MAX_YEARS:
         raise BacktestError(f"backtests are limited to {MAX_YEARS} years")
     tickers = list(config.tickers)
-    strategy = get_strategy(config.strategy, store)
+    strategy = get_strategy(config.strategy, store, config.strategy_params)
     warmup = max(strategy.lookback, 70)
     # SPY is always loaded as the benchmark, even when it is not traded; the
     # strategy itself only ever sees the portfolio's own tickers.
@@ -86,7 +86,7 @@ def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
     sim = Store("sqlite://")
     # The throwaway store holds no code strategies, so it gets a placeholder
     # name; the strategy actually traded is passed in explicitly below.
-    sim.create_portfolio("backtest", replace(config, strategy="equal_weight"), reason="backtest")
+    sim.create_portfolio("backtest", replace(config, strategy="equal_weight", strategy_params={}), reason="backtest")
     for stamp in days:
         result = trade_portfolio_day(sim, "backtest", history.up_to(stamp.date()), source="backtest",
                                      strategy=strategy)

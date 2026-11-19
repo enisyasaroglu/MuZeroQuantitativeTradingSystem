@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity, Database, FlaskConical, Layers, LayoutGrid, type LucideIcon, Microscope, Settings as SettingsIcon, Wallet,
+  Activity, BookOpen, Database, FlaskConical, Layers, LayoutGrid, type LucideIcon, Microscope, Settings as SettingsIcon, Wallet,
 } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { NavLink, Route, Routes } from "react-router-dom";
@@ -16,6 +16,7 @@ import Overview from "./pages/Overview";
 import PortfolioPage from "./pages/Portfolio";
 import Research from "./pages/Research";
 import Settings from "./pages/Settings";
+import StrategyLibrary from "./pages/StrategyLibrary";
 
 // The code editor is large; load the Strategy Builder only when it is opened.
 const StrategyBuilder = lazy(() => import("./pages/StrategyBuilder"));
@@ -23,6 +24,7 @@ const StrategyBuilder = lazy(() => import("./pages/StrategyBuilder"));
 const NAV: { to: string; label: string; icon: LucideIcon; end?: boolean }[] = [
   { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
   { to: "/portfolios", label: "Portfolios", icon: Wallet },
+  { to: "/library", label: "Strategy Library", icon: BookOpen },
   { to: "/strategies", label: "Strategy Builder", icon: Layers },
   { to: "/backtests", label: "Backtesting", icon: FlaskConical },
   { to: "/research", label: "Research", icon: Microscope },
@@ -61,6 +63,7 @@ export default function App() {
           <Route path="/portfolios/new" element={<NewPortfolio />} />
           <Route path="/portfolios/:id" element={<PortfolioPage />} />
           <Route path="/strategies" element={<Suspense fallback={<Loading />}><StrategyBuilder /></Suspense>} />
+          <Route path="/library" element={<StrategyLibrary />} />
           <Route path="/backtests" element={<Backtests />} />
           <Route path="/backtests/:id" element={<Backtests />} />
           <Route path="/research" element={<Research />} />

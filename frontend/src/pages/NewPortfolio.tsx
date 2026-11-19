@@ -6,7 +6,8 @@ import { api } from "../api";
 import { AssetPicker } from "../components/AssetPicker";
 import { DEFAULT_LIMITS, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { ErrorBox, Panel } from "../components/ui";
-import type { Execution, RiskLimits } from "../types";
+import { ParamFields, paramsFromUrl, PresetSelect, useParamSpec } from "../components/StrategySettings";
+import type { Execution, RiskLimits, StrategyParams } from "../types";
 
 /** When orders are filled. Next close is realistic: an order decided after the close can only trade the next day. */
 export function ExecutionSelect({ value, onChange }: { value: Execution; onChange: (v: Execution) => void }) {
@@ -62,6 +63,9 @@ export default function NewPortfolio() {
   const [params] = useSearchParams();  // the Strategy Builder can pre-fill strategy and assets
   const [id, setId] = useState("");
   const [strategy, setStrategy] = useState(params.get("strategy") ?? "equal_weight");
+  const [strategyParams, setStrategyParams] = useState<StrategyParams>(paramsFromUrl(params.get("params")));
+  const spec = useParamSpec(strategy);
+  const pickStrategy = (name: string) => { setStrategy(name); setStrategyParams({}); };
   const [cash, setCash] = useState(100000);
   const [fee, setFee] = useState(0.1);
   const [slippage, setSlippage] = useState(0.02);
@@ -72,7 +76,7 @@ export default function NewPortfolio() {
   const create = useMutation({
     mutationFn: () => api.createPortfolio({
       portfolio_id: id, strategy, initial_cash: cash, fee_rate: fee / 100, slippage: slippage / 100, tickers, risk: limits,
-      execution,
+      execution, strategy_params: strategyParams,
     }),
     onSuccess: (p) => {
       client.invalidateQueries();
@@ -101,8 +105,10 @@ export default function NewPortfolio() {
               pattern="[a-z0-9][a-z0-9_\-]{1,62}" />
             <span className="hint">lower case, digits, _ or -</span>
           </label>
-          <label className="field">Strategy<StrategySelect value={strategy} onChange={setStrategy} onRequiredTickers={setTickers} />
-            <span className="hint"><Link to="/strategies">what each one does</Link></span></label>
+          <label className="field">Strategy<StrategySelect value={strategy} onChange={pickStrategy} onRequiredTickers={setTickers} />
+            <span className="hint"><Link to="/library">what each one does</Link></span></label>
+          <PresetSelect onLoad={(p) => { setStrategy(p.strategy); setStrategyParams(p.params); }} />
+          <ParamFields spec={spec} value={strategyParams} onChange={setStrategyParams} />
           <label className="field">Starting cash ($)
             <input type="number" min="1000" step="1000" value={cash} onChange={(e) => setCash(Number(e.target.value))} /></label>
           <label className="field">Fee (% of traded value)
