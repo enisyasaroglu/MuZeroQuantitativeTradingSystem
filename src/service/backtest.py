@@ -1,0 +1,120 @@
+"""
+Backtests that use exactly the live trading code.
+
+A backtest creates a throwaway portfolio in an in-memory database and
+trades it day by day with `trade_portfolio_day`, the same function the
+live service uses, so a backtest and a live portfolio with the same
+configuration produce the same ledger. Prices come from the service's
+price cache, downloading (and caching) whatever is missing.
+"""
+
+from dataclasses import replace
+from datetime import date, timedelta
+from typing import Optional
+
+import numpy as np
+import pandas as pd
+
+from src.service.analytics import performance
+from src.service.code_strategy import CodeStrategy, PrecomputedStrategy
+from src.service.config import PortfolioConfig
+from src.service.daily import CachedMarketData, calendar_days_for, trade_portfolio_day
+from src.service.market_data import MarketData, PriceHistory, clean_history
+from src.service.store import Store
+from src.service.strategies import get_strategy
+
+MAX_YEARS = 15
+BENCHMARK = "SPY"
+WARMUP_TRADING_DAYS = 300  # price history before the start, for strategy lookbacks
+
+
+class BacktestError(ValueError):
+    pass
+
+
+def load_history(store: Store, market_data: Optional[MarketData], tickers, start: date, end: date,
+                 warmup: int) -> PriceHistory:
+    """Prices from `warmup` trading days before `start` to `end`.
+
+    Served from the price cache when it holds enough history before the
+    start and reaches the end; otherwise downloaded (and cached).
+    """
+    padded = start - timedelta(days=calendar_days_for(max(warmup, WARMUP_TRADING_DAYS)))
+    adjusted, close = store.load_prices(tickers, padded.isoformat(), end.isoformat())
+    cached = PriceHistory(adjusted.dropna(), close.dropna())
+    enough = (not cached.close.empty and len(cached.close.loc[:pd.Timestamp(start)]) >= warmup
+              and (end - cached.last_date).days <= 4)
+    if not enough:
+        if market_data is None:
+            raise BacktestError(f"Not enough cached prices for {list(tickers)} from {start} to {end}")
+        raw = CachedMarketData(store, market_data).history(tickers, padded, end)
+        cached = PriceHistory(raw.adjusted, raw.close)
+    return clean_history(cached, tickers, end)
+
+
+def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
+                 market_data: Optional[MarketData] = None) -> dict:
+    """Trade `config` from `start` to `end`; return curve, metrics, trades and risk activity."""
+    config.validate(store)
+    if end <= start:
+        raise BacktestError("end must be after start")
+    if (end - start).days > 366 * MAX_YEARS:
+        raise BacktestError(f"backtests are limited to {MAX_YEARS} years")
+    tickers = list(config.tickers)
+    strategy = get_strategy(config.strategy, store)
+    warmup = max(strategy.lookback, 70)
+    # SPY is always loaded as the benchmark, even when it is not traded; the
+    # strategy itself only ever sees the portfolio's own tickers.
+    loaded = tickers + ([BENCHMARK] if BENCHMARK not in tickers else [])
+    history = load_history(store, market_data, loaded, start, end, warmup)
+    days = history.close.index[(history.close.index >= pd.Timestamp(start))]
+    if len(history.close.loc[:pd.Timestamp(start)]) < warmup:
+        raise BacktestError(f"not enough price history before {start} for {config.strategy}")
+    if len(days) < 2:
+        raise BacktestError("fewer than two trading days in the period")
+
+    if isinstance(strategy, CodeStrategy):
+        # One sandbox run for every day; each day still sees prices up to itself only.
+        strategy = PrecomputedStrategy(strategy, strategy.targets_for(history.adjusted[tickers], days))
+
+    sim = Store("sqlite://")
+    # The throwaway store holds no code strategies, so it gets a placeholder
+    # name; the strategy actually traded is passed in explicitly below.
+    sim.create_portfolio("backtest", replace(config, strategy="equal_weight"), reason="backtest")
+    for stamp in days:
+        result = trade_portfolio_day(sim, "backtest", history.up_to(stamp.date()), source="backtest",
+                                     strategy=strategy)
+        if result.status == "failed":
+            raise BacktestError(result.message)
+
+    curve = sim.equity_curve("backtest")
+    values = [config.initial_cash] + [row["equity"] for row in curve]
+    orders = sim.recent_orders("backtest", limit=100_000)
+    events = sim.recent_risk_events("backtest", limit=100_000)
+    bench = history.adjusted[BENCHMARK].loc[days]
+    bench_values = config.initial_cash * bench / bench.iloc[0]
+    equal_returns = history.adjusted[tickers].loc[days].pct_change().fillna(0.0).mean(axis=1)
+    equal = (equal_returns + 1).cumprod() * config.initial_cash
+
+    traded = sum(abs(o["quantity"]) * (o["price"] or 0) for o in orders)
+    rules = pd.Series([e["rule"] for e in events], dtype=object).value_counts().to_dict() if events else {}
+    summary = {
+        **performance(values),
+        "final_equity": values[-1],
+        "orders": len(orders),
+        "commission": float(sum(o["commission"] or 0 for o in orders)),
+        "turnover_per_year": float(traded / np.mean(values) / (len(days) / 252)) if len(days) else 0.0,
+        "risk_events": {k: int(v) for k, v in rules.items()},
+        "benchmark": BENCHMARK,
+        "benchmark_return": float(bench_values.iloc[-1] / config.initial_cash - 1),
+        "days": len(days),
+    }
+    return {
+        "summary": summary,
+        "curve": [{"date": row["date"], "equity": row["equity"], "drawdown": row["drawdown"],
+                   "benchmark": float(b), "equal_weight": float(e)}
+                  for row, b, e in zip(curve, bench_values, equal)],
+        "orders": orders[:500],
+        "risk_events": events[:500],
+        "final_positions": sim.latest_positions("backtest"),
+    }

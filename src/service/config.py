@@ -1,37 +1,114 @@
 """
-Service settings, read from environment variables.
+Service settings and portfolio configuration.
 
-Everything that differs between a laptop, Docker and a cloud deployment
-(database, API token, money, limits) comes from the environment, so the
-same code and image run everywhere. Defaults are safe for local use.
+Two levels:
+
+* `Settings` (environment variables) say how the service runs: database,
+  universe, API token, and which portfolios to create on first start.
+* `PortfolioConfig` (stored in the database, one per portfolio) says how a
+  portfolio trades: strategy, money, costs and risk rules. Portfolios are
+  created and edited through the API or dashboard; risk changes are audited.
+
+Environment variables:
 
     TRADING_DATABASE_URL   sqlite:///data/service/trading.db
                            (postgresql+psycopg://user:pass@host/db in Docker or AWS)
     TRADING_TICKERS        SPY,EFA,EEM,IEF,TLT,GLD
-    TRADING_STRATEGIES     equal_weight,risk_parity,momentum_top3
+    TRADING_STRATEGIES     portfolios created on first start, one per strategy
     TRADING_INITIAL_CASH   100000
     TRADING_FEE_RATE       0.001     (0.1% of traded value)
     TRADING_SLIPPAGE       0.0002    (2 bp worse than the close)
-    TRADING_MAX_WEIGHT, TRADING_MAX_GROSS, TRADING_MAX_DRAWDOWN,
-    TRADING_MAX_DAILY_LOSS, TRADING_MIN_TRADE_VALUE    risk limits
     TRADING_API_TOKEN      required for API calls that change state;
                            if unset, those calls are refused
 """
 
 import os
-from dataclasses import dataclass
-from typing import Optional, Tuple
+import re
+from dataclasses import asdict, dataclass, field, fields, replace
+from typing import Dict, Optional, Tuple
 
 from src.pipeline.asset_registry import get_tickers
+
+PORTFOLIO_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{1,62}$")
 
 
 @dataclass(frozen=True)
 class RiskLimits:
-    max_weight: float = 0.40        # largest weight in any one asset
-    max_gross_exposure: float = 1.0  # sum of weights; 1.0 = fully invested, no leverage
-    max_drawdown: float = 0.15      # loss from peak equity that engages the kill switch
-    max_daily_loss: float = 0.04    # one-day loss that freezes trading for that day
-    min_trade_value: float = 25.0   # rebalancing trades smaller than this are skipped
+    """Pre-trade rules, applied in the order listed in src/service/risk.py."""
+
+    max_weight: float = 0.40          # largest weight in any one asset
+    max_gross_exposure: float = 1.0   # sum of weights; 1.0 = fully invested, no leverage
+    max_drawdown: float = 0.15        # loss from peak equity that engages the kill switch
+    max_daily_loss: float = 0.04      # one-day loss that freezes trading for that day
+    min_trade_value: float = 25.0     # rebalancing trades smaller than this are skipped
+    class_limits: Dict[str, float] = field(default_factory=dict)  # e.g. {"equity": 0.7}
+    target_volatility: Optional[float] = None  # annual; scale exposure down to aim at it
+    stop_loss: Optional[float] = None          # trailing stop per position, e.g. 0.10
+    stop_cooldown_days: int = 10               # trading days an asset stays out after a stop
+    rebalance_band: float = 0.0       # skip rebalancing while no weight is this far off target
+
+    def validate(self) -> "RiskLimits":
+        fractions = {"max_weight": self.max_weight, "max_drawdown": self.max_drawdown,
+                     "max_daily_loss": self.max_daily_loss, "rebalance_band": self.rebalance_band}
+        for name, value in fractions.items():
+            if not 0.0 <= value <= 1.0:
+                raise ValueError(f"{name} must be between 0 and 1, got {value}")
+        if not 0.0 < self.max_gross_exposure <= 1.0:
+            raise ValueError("max_gross_exposure must be in (0, 1]: the service does not use leverage")
+        if self.min_trade_value < 0 or self.stop_cooldown_days < 0:
+            raise ValueError("min_trade_value and stop_cooldown_days cannot be negative")
+        for name, value in (("target_volatility", self.target_volatility), ("stop_loss", self.stop_loss)):
+            if value is not None and not 0.0 < value < 1.0:
+                raise ValueError(f"{name} must be between 0 and 1 (or empty), got {value}")
+        for asset_class, limit in self.class_limits.items():
+            if not 0.0 <= limit <= 1.0:
+                raise ValueError(f"class limit for {asset_class} must be between 0 and 1")
+        return self
+
+
+@dataclass(frozen=True)
+class PortfolioConfig:
+    """How one portfolio trades. Strategy, money and costs are fixed at creation;
+    risk limits can be changed later (each change is recorded)."""
+
+    strategy: str
+    initial_cash: float = 100_000.0
+    fee_rate: float = 0.001
+    slippage: float = 0.0002
+    tickers: Tuple[str, ...] = tuple(get_tickers())
+    risk: RiskLimits = RiskLimits()
+
+    FIXED = ("strategy", "initial_cash", "fee_rate", "slippage", "tickers")
+
+    def to_dict(self) -> dict:
+        record = asdict(self)
+        record["tickers"] = list(self.tickers)
+        return record
+
+    @classmethod
+    def from_dict(cls, record: dict) -> "PortfolioConfig":
+        known = {f.name for f in fields(RiskLimits)}
+        risk = RiskLimits(**{k: v for k, v in record.get("risk", {}).items() if k in known})
+        return cls(strategy=record["strategy"], initial_cash=float(record["initial_cash"]),
+                   fee_rate=float(record["fee_rate"]), slippage=float(record["slippage"]),
+                   tickers=tuple(record["tickers"]), risk=risk)
+
+    def validate(self, store=None) -> "PortfolioConfig":
+        from src.service.strategies import get_strategy
+        from src.service.universe import is_known
+
+        get_strategy(self.strategy, store)
+        unknown = [t for t in self.tickers if not is_known(t)]
+        if unknown:
+            raise ValueError(f"Unknown tickers: {unknown}")
+        if self.initial_cash <= 0:
+            raise ValueError("initial_cash must be positive")
+        if not 0 <= self.fee_rate < 0.05 or not 0 <= self.slippage < 0.05:
+            raise ValueError("fee_rate and slippage must be between 0 and 5%")
+        if not self.tickers:
+            raise ValueError("a portfolio needs at least one ticker")
+        self.risk.validate()
+        return self
 
 
 @dataclass(frozen=True)
@@ -46,6 +123,20 @@ class Settings:
     risk: RiskLimits = RiskLimits()
     api_token: Optional[str] = None
 
+    def default_portfolio(self, strategy: str) -> PortfolioConfig:
+        return PortfolioConfig(strategy=strategy, initial_cash=self.initial_cash, fee_rate=self.fee_rate,
+                               slippage=self.slippage, tickers=self.tickers, risk=self.risk)
+
+    def default_portfolios(self) -> Dict[str, PortfolioConfig]:
+        """Portfolios created on first start: one per strategy, plus a managed
+        momentum portfolio that shows every risk rule at work."""
+        portfolios = {name: self.default_portfolio(name) for name in self.strategies}
+        if "momentum_top3" in self.strategies:
+            managed = replace(self.risk, class_limits={"equity": 0.7}, target_volatility=0.10,
+                              stop_loss=0.08, rebalance_band=0.05)
+            portfolios["momentum_managed"] = replace(self.default_portfolio("momentum_top3"), risk=managed)
+        return portfolios
+
     @classmethod
     def from_env(cls, env=None) -> "Settings":
         env = os.environ if env is None else env
@@ -56,7 +147,7 @@ class Settings:
         def names(name, default):
             return tuple(x.strip() for x in env[name].split(",") if x.strip()) if name in env else default
 
-        base, limits = cls(), RiskLimits()
+        base = cls()
         return cls(
             database_url=env.get("TRADING_DATABASE_URL", base.database_url),
             tickers=names("TRADING_TICKERS", base.tickers),
@@ -64,12 +155,5 @@ class Settings:
             initial_cash=number("TRADING_INITIAL_CASH", base.initial_cash),
             fee_rate=number("TRADING_FEE_RATE", base.fee_rate),
             slippage=number("TRADING_SLIPPAGE", base.slippage),
-            risk=RiskLimits(
-                max_weight=number("TRADING_MAX_WEIGHT", limits.max_weight),
-                max_gross_exposure=number("TRADING_MAX_GROSS", limits.max_gross_exposure),
-                max_drawdown=number("TRADING_MAX_DRAWDOWN", limits.max_drawdown),
-                max_daily_loss=number("TRADING_MAX_DAILY_LOSS", limits.max_daily_loss),
-                min_trade_value=number("TRADING_MIN_TRADE_VALUE", limits.min_trade_value),
-            ),
             api_token=env.get("TRADING_API_TOKEN") or None,
         )

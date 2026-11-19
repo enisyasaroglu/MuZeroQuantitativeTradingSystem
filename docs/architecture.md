@@ -26,6 +26,7 @@ flowchart LR
     subgraph Agents["Agents (src/agents, src/networks)"]
         MZ[MuZero<br/>networks + MCTS + replay]
         PPO[PPO<br/>actor-critic]
+        SAC[SAC<br/>continuous weights]
     end
     DS --> FAC
     FAC --> TRAIN[main_muzero.py<br/>main_ppo.py]
@@ -48,10 +49,12 @@ flowchart LR
 | Data | `src/pipeline/` | Download and cache prices (Yahoo) and macro series (FRED), validate them, compute features, split chronologically with an embargo, scale with training statistics, and save the three datasets. |
 | Regimes | `src/regime/regime_detector.py` | Fit a 3-state Gaussian HMM on training returns; give forward-filtered state probabilities for any day. |
 | Environments | `src/env/` | Turn a dataset into a Gymnasium environment: observations, actions, accounting and costs. One cost model serves both environments. |
-| Agents | `src/agents/`, `src/networks/`, `src/utils/replay_buffer.py` | MuZero (representation, dynamics and prediction networks, tree search, n-step value targets) and PPO (LSTM actor-critic, GAE). |
+| Agents | `src/agents/`, `src/networks/`, `src/utils/replay_buffer.py` | MuZero (representation, dynamics and prediction networks, tree search, n-step value targets), PPO (LSTM actor-critic, GAE) and SAC (twin critics, automatic entropy tuning; chooses continuous ETF weights). |
 | Baselines | `src/strategies/`, `src/portfolio/` | Rule-based single-asset strategies; portfolio optimisers (risk parity, mean-variance, HRP, CVaR, PSO, ...). |
 | Evaluation | `evaluate.py`, `src/utils/metrics.py`, `scripts/` | Play any agent or baseline through the same environment, record everything, aggregate seeds with bootstrap intervals. |
 | Execution | `src/execution/`, `paper_trade.py` | Orders and fills, a simulated broker, a SQLite ledger and an idempotent daily runner. |
+
+The daily trading service, its risk engine, backtests and the web app are described in [service.md](service.md).
 
 ## The timing model
 
@@ -97,6 +100,7 @@ The single-asset environment holds an exact daily-rebalanced position of -1, 0 o
 | Cost model | `src/env/costs.py` | `COST_PROFILES` | Trading assumptions, in one place |
 | Portfolio optimiser | `PortfolioOptimizerProtocol` in `src/portfolio/portfolio.py` | 9 methods in `src/portfolio/methods/` | The allocation behind the multi-asset "optimiser" action, and the baselines |
 | Rule strategy | `SignalStrategy` in `src/strategies/base_strategy.py` | momentum, mean reversion, trend following | Baselines, with the one-day lag applied once in the base class |
+| Service strategy | `Strategy` protocol in `src/service/strategies.py` | equal weight, risk parity, momentum | What the live service and backtests trade; everything downstream (risk, orders, ledger, UI) is shared |
 | Broker | `Broker` protocol in `src/execution/broker.py` | `SimulatedBroker` | Where orders are filled; a paper-trading API would implement the same two methods |
 | Macro source | `FredSource` in `src/pipeline/macro.py` | FRED CSV endpoint; a fake in tests | Data provider |
 

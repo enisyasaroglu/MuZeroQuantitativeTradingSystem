@@ -1,7 +1,9 @@
-"""Tests for the daily trading service: data checks, strategies, risk,
-orders, the daily run (idempotency, isolation, live == backfill) and the API.
-All offline: a fake market feed and a temporary SQLite database."""
+"""Tests for the daily trading service: data checks, strategies, risk rules,
+orders, the daily run (idempotency, isolation, live == backfill == backtest),
+analytics, the price cache and the API. All offline: a fake market feed and
+temporary SQLite databases."""
 
+import json
 from dataclasses import replace
 from datetime import date, datetime, timezone
 
@@ -9,15 +11,17 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from src.service.config import RiskLimits, Settings
+from src.service.config import PortfolioConfig, RiskLimits, Settings
 from src.service.daily import backfill, run_daily
 from src.service.market_data import DataError, PriceHistory, clean_history, last_finished_session
 from src.service.rebalance import plan_orders
-from src.service.risk import RiskState, apply_risk
-from src.service.store import Store
+from src.service.risk import RiskContext, RiskState, apply_risk, stop_loss_checks
+from src.service.store import SchemaMismatch, Store
 from src.service.strategies import EqualWeight, MomentumTopK, RiskParity
 
 TICKERS = ("SPY", "EFA", "EEM", "IEF", "TLT", "GLD")
+CLASSES = {"SPY": "equity", "EFA": "equity", "EEM": "equity", "IEF": "bond", "TLT": "bond", "GLD": "commodity"}
+DEFAULTS = {"equal_weight", "risk_parity", "momentum_top3", "momentum_managed"}
 
 
 def synthetic_prices(days=420, seed=0, crash_at=None):
@@ -77,6 +81,10 @@ def test_bad_data_is_refused():
     cutoff = history.close.index[-1].date()
     with pytest.raises(DataError, match="No prices"):
         clean_history(PriceHistory(history.adjusted.drop(columns="GLD"), history.close), TICKERS, cutoff)
+    empty_column = history.close.copy()
+    empty_column["GLD"] = np.nan
+    with pytest.raises(DataError, match="No prices"):
+        clean_history(PriceHistory(history.adjusted, empty_column), TICKERS, cutoff)
     with pytest.raises(DataError, match="stale"):
         clean_history(history, TICKERS, date(2025, 6, 1))
     negative = history.close.copy()
@@ -132,7 +140,7 @@ def test_risk_caps_weights_and_exposure():
 def test_drawdown_engages_kill_switch_and_daily_loss_freezes():
     crashed = replace(CALM, equity=84.0, previous_equity=90.0)
     decision = apply_risk(pd.Series({"SPY": 0.4}), crashed, LIMITS)
-    assert decision.engage_kill_switch and decision.weights.sum() == 0.0
+    assert decision.engage_kill_switch and decision.forced and decision.weights.sum() == 0.0
 
     bad_day = replace(CALM, equity=95.0, previous_equity=99.5)
     decision = apply_risk(pd.Series({"SPY": 0.4}), bad_day, LIMITS)
@@ -147,6 +155,53 @@ def test_invalid_targets_are_not_traded():
     assert decision.weights is None and decision.events[0].rule == "invalid_targets"
 
 
+def test_class_limits_scale_a_whole_asset_class():
+    limits = replace(LIMITS, class_limits={"equity": 0.5})
+    targets = pd.Series({"SPY": 0.3, "EFA": 0.3, "EEM": 0.2, "TLT": 0.2})
+    decision = apply_risk(targets, CALM, limits, RiskContext(asset_classes=CLASSES))
+    equity = decision.weights[["SPY", "EFA", "EEM"]]
+    assert equity.sum() == pytest.approx(0.5)
+    assert equity["SPY"] / equity["EEM"] == pytest.approx(1.5)  # proportions kept
+    assert decision.weights["TLT"] == pytest.approx(0.2)
+    assert any(e.rule == "class_limit" for e in decision.events)
+
+
+def test_volatility_target_scales_down_but_never_up():
+    cov = pd.DataFrame(np.diag([0.02 ** 2, 0.005 ** 2]), index=["SPY", "TLT"], columns=["SPY", "TLT"])
+    limits = replace(LIMITS, max_weight=1.0, target_volatility=0.10)
+    risky = apply_risk(pd.Series({"SPY": 1.0, "TLT": 0.0}), CALM, limits, RiskContext(covariance=cov))
+    # SPY alone: 2% a day, ~31.7% a year -> scaled to 10%
+    assert risky.weights["SPY"] == pytest.approx(0.10 / (0.02 * np.sqrt(252)))
+    calm = apply_risk(pd.Series({"SPY": 0.0, "TLT": 1.0}), CALM, limits, RiskContext(covariance=cov))
+    assert calm.weights["TLT"] == pytest.approx(1.0)  # 7.9% expected volatility: untouched
+
+
+def test_stops_sell_and_keep_assets_out_while_cooling_down():
+    context = RiskContext(stop_triggers={"SPY": "fell 12%"}, cooling_down={"SPY", "EFA"})
+    decision = apply_risk(pd.Series({"SPY": 0.3, "EFA": 0.3, "TLT": 0.3}), CALM, LIMITS, context)
+    assert decision.weights["SPY"] == 0 and decision.weights["EFA"] == 0 and decision.weights["TLT"] == 0.3
+    assert decision.forced
+    assert [(e.rule, e.symbol) for e in decision.events[:2]] == [("stop_loss", "SPY"), ("stop_cooldown", "EFA")]
+
+
+def test_a_daily_loss_freeze_still_lets_stops_sell():
+    bad_day = replace(CALM, equity=95.0, previous_equity=99.5)
+    context = RiskContext(stop_triggers={"SPY": "fell 9%"}, current_weights={"SPY": 0.3, "TLT": 0.5})
+    decision = apply_risk(pd.Series({"SPY": 0.4, "TLT": 0.2, "GLD": 0.3}), bad_day, LIMITS, context)
+    assert decision.forced
+    assert decision.weights.to_dict() == {"SPY": 0.0, "TLT": 0.5, "GLD": 0.0}  # everything else frozen
+    assert [e.rule for e in decision.events] == ["max_daily_loss", "stop_loss"]
+
+
+def test_trailing_stop_measures_the_fall_from_the_high_since_purchase():
+    index = pd.bdate_range("2024-01-01", periods=6)
+    prices = pd.DataFrame({"SPY": [100, 120, 110, 130, 125, 116], "TLT": [100] * 6}, index=index, dtype=float)
+    since = index[1].date().isoformat()
+    triggers = stop_loss_checks(prices, {"SPY": since, "TLT": since}, stop_loss=0.10)
+    assert list(triggers) == ["SPY"]  # 116 is 10.8% below the 130 high
+    assert stop_loss_checks(prices, {"SPY": since}, stop_loss=0.15) == {}
+
+
 # ---------- orders ----------
 
 def test_orders_sell_first_skip_dust_and_close_fully():
@@ -157,7 +212,38 @@ def test_orders_sell_first_skip_dust_and_close_fully():
                          cost_rate=0.0, min_trade_value=25.0)
     assert [(o.symbol, o.side.value) for o in orders] == [("TLT", "sell"), ("GLD", "buy")]
     assert orders[0].quantity == pytest.approx(10.0)  # closed fully
-    # SPY's 0.1-cent difference is below the minimum trade and is skipped
+
+
+# ---------- configuration ----------
+
+def test_portfolio_config_round_trips_and_validates():
+    config = PortfolioConfig("momentum_top3", risk=RiskLimits(class_limits={"equity": 0.6}, stop_loss=0.1))
+    assert PortfolioConfig.from_dict(json.loads(json.dumps(config.to_dict()))) == config
+    with pytest.raises(ValueError):
+        PortfolioConfig("no_such_strategy").validate()
+    with pytest.raises(ValueError):
+        RiskLimits(max_gross_exposure=1.5).validate()  # no leverage
+    with pytest.raises(ValueError):
+        RiskLimits(stop_loss=1.2).validate()
+
+
+def test_settings_from_environment():
+    s = Settings.from_env({"TRADING_STRATEGIES": "equal_weight, risk_parity",
+                           "TRADING_DATABASE_URL": "sqlite:///x.db", "TRADING_API_TOKEN": "t"})
+    assert s.strategies == ("equal_weight", "risk_parity")
+    assert s.database_url == "sqlite:///x.db" and s.api_token == "t"
+    assert set(s.default_portfolios()) == {"equal_weight", "risk_parity"}
+    assert Settings.from_env({}).api_token is None
+
+
+def test_an_old_database_is_refused(tmp_path):
+    import sqlalchemy as sa
+
+    url = f"sqlite:///{tmp_path / 'old.db'}"
+    with sa.create_engine(url).begin() as conn:
+        conn.execute(sa.text("CREATE TABLE portfolios (portfolio_id TEXT)"))
+    with pytest.raises(SchemaMismatch):
+        Store(url)
 
 
 # ---------- the daily run ----------
@@ -168,17 +254,19 @@ def test_daily_run_trades_once_and_is_idempotent(settings):
     day = market.full.close.index[-1].date()
 
     first = run_daily(store, settings, market, now=after_close(day))
-    assert {r.status for r in first} == {"completed"} and len(first) == 3
+    assert {r.portfolio_id for r in first} == DEFAULTS
+    assert {r.status for r in first} == {"completed"}
     again = run_daily(store, settings, market, now=after_close(day))
     assert {r.status for r in again} == {"skipped"}
     assert market.calls == 1  # nothing to do, so no download either
 
-    for name in settings.strategies:
+    for name in DEFAULTS:
         state = store.state(name)
         assert state.date == day.isoformat()
         assert state.cash >= 0
         assert state.equity == pytest.approx(settings.initial_cash, rel=0.01)  # only costs paid
-        assert len(store.equity_curve(name)) == 1
+    adjusted, _ = store.load_prices(TICKERS, "2000-01-01", day.isoformat())
+    assert adjusted.index[-1].date() == day and not adjusted.isna().any().any()  # prices cached
 
 
 def test_backfill_equals_running_live_every_day(settings, tmp_path):
@@ -188,17 +276,31 @@ def test_backfill_equals_running_live_every_day(settings, tmp_path):
     backfilled = Store(settings.database_url)
     backfill(backfilled, settings, market, days[0].date(), now=after_close(days[-1].date()))
 
-    live_settings = replace(settings, database_url=f"sqlite:///{tmp_path / 'live.db'}")
-    live = Store(live_settings.database_url)
+    live = Store(f"sqlite:///{tmp_path / 'live.db'}")
     for stamp in days:
-        run_daily(live, live_settings, market, now=after_close(stamp.date()))
+        run_daily(live, settings, market, now=after_close(stamp.date()))
 
-    for name in settings.strategies:
+    for name in DEFAULTS:
         a = pd.DataFrame(backfilled.equity_curve(name)).drop(columns="source")
         b = pd.DataFrame(live.equity_curve(name)).drop(columns="source")
         assert len(a) == 15
         pd.testing.assert_frame_equal(a, b)
         assert set(pd.DataFrame(backfilled.equity_curve(name))["source"]) == {"backfill"}
+
+
+def test_a_backtest_reproduces_the_ledger_of_a_backfill(settings):
+    from src.service.backtest import run_backtest
+
+    market = FakeMarket(synthetic_prices(330))
+    store = Store(settings.database_url)
+    days = market.full.close.index[-30:]
+    backfill(store, settings, market, days[0].date(), now=after_close(days[-1].date()))
+
+    config = store.portfolio_config("momentum_managed")
+    result = run_backtest(config, days[0].date(), days[-1].date(), store, market_data=None)  # cache only
+    live = [row["equity"] for row in store.equity_curve("momentum_managed")]
+    assert [row["equity"] for row in result["curve"]] == pytest.approx(live, rel=1e-12)
+    assert result["summary"]["days"] == 30 and "sharpe" in result["summary"]
 
 
 def test_a_crash_engages_the_kill_switch_and_it_stays_engaged(settings):
@@ -213,6 +315,21 @@ def test_a_crash_engages_the_kill_switch_and_it_stays_engaged(settings):
     assert any(e["rule"] == "max_drawdown" for e in store.recent_risk_events("equal_weight"))
     curve = pd.DataFrame(store.equity_curve("equal_weight"))
     assert curve["drawdown"].max() < 0.30  # the switch stopped the bleeding part-way through the crash
+    managed = {e["rule"] for e in store.recent_risk_events("momentum_managed", limit=1000)}
+    assert "stop_loss" in managed  # the stop fired before the drawdown limit
+
+
+def test_rebalance_band_skips_small_rebalances(settings):
+    market = FakeMarket(synthetic_prices(300))
+    store = Store(settings.database_url)
+    store.create_portfolio("banded", PortfolioConfig("equal_weight", tickers=TICKERS,
+                                                     risk=RiskLimits(rebalance_band=0.05)))
+    days = market.full.close.index[-10:]
+    backfill(store, settings, market, days[0].date(), now=after_close(days[-1].date()))
+    order_days = {o["date"] for o in store.recent_orders("banded", 1000)}
+    assert order_days == {days[0].date().isoformat()}  # only the first allocation
+    assert any(e["rule"] == "rebalance_band" for e in store.recent_risk_events("banded"))
+    assert len({o["date"] for o in store.recent_orders("equal_weight", 1000)}) > 1
 
 
 def test_one_failing_portfolio_does_not_stop_the_others(settings):
@@ -228,26 +345,49 @@ def test_one_failing_portfolio_does_not_stop_the_others(settings):
     assert any(r["status"] == "failed" and r["portfolio_id"] == "momentum_top3" for r in store.recent_runs())
 
 
-def test_changing_a_portfolios_settings_is_refused(settings):
+def test_environment_never_overwrites_a_stored_portfolio(settings):
     market = FakeMarket(synthetic_prices())
     store = Store(settings.database_url)
-    run_daily(store, settings, market, now=after_close(market.full.close.index[-1].date()))
-    with pytest.raises(ValueError, match="different settings"):
-        run_daily(store, replace(settings, fee_rate=0.0), market,
-                  now=after_close(market.full.close.index[-1].date()))
+    run_daily(store, settings, market, now=after_close(market.full.close.index[-2].date()))
+    run_daily(store, replace(settings, fee_rate=0.0), market, now=after_close(market.full.close.index[-1].date()))
+    assert store.portfolio_config("equal_weight").fee_rate == 0.001
 
 
-def test_settings_from_environment():
-    s = Settings.from_env({"TRADING_STRATEGIES": "equal_weight, risk_parity", "TRADING_MAX_DRAWDOWN": "0.1",
-                           "TRADING_DATABASE_URL": "sqlite:///x.db", "TRADING_API_TOKEN": "t"})
-    assert s.strategies == ("equal_weight", "risk_parity")
-    assert s.risk.max_drawdown == 0.1 and s.database_url == "sqlite:///x.db" and s.api_token == "t"
-    assert Settings.from_env({}).api_token is None
+def test_paused_portfolios_are_not_traded(settings):
+    market = FakeMarket(synthetic_prices())
+    store = Store(settings.database_url)
+    store.ensure_defaults(settings.default_portfolios())
+    store.set_active("risk_parity", False, "testing")
+    results = run_daily(store, settings, market, now=after_close(market.full.close.index[-1].date()))
+    assert "risk_parity" not in {r.portfolio_id for r in results}
+    assert store.state("risk_parity").date is None
+
+
+# ---------- analytics ----------
+
+def test_risk_analytics_on_known_numbers():
+    from src.service.analytics import expected_risk, realised_risk
+
+    rng = np.random.default_rng(1)
+    days = pd.bdate_range("2025-01-01", periods=120)
+    bench = pd.Series(100 * np.cumprod(1 + rng.normal(0, 0.01, 120)), index=days)
+    portfolio = 1000 * (1 + 2 * bench.pct_change().fillna(0)).cumprod()  # twice the benchmark's moves
+    curve = [{"date": d.date().isoformat(), "equity": float(v), "drawdown": 0.0} for d, v in portfolio.items()]
+    realised = realised_risk(curve, bench)
+    assert realised["beta"] == pytest.approx(2.0, rel=1e-6)
+    assert realised["cvar_95"] >= realised["var_95"] > 0
+
+    prices = pd.DataFrame({"SPY": bench, "TLT": 100 * np.cumprod(1 + rng.normal(0, 0.005, 120))}, index=days)
+    expected = expected_risk({"SPY": 0.6, "TLT": 0.3}, prices, CLASSES, equity=1000.0)
+    assert sum(expected["risk_contribution"].values()) == pytest.approx(1.0)
+    assert expected["exposure_by_class"] == pytest.approx({"equity": 0.6, "bond": 0.3})
+    assert expected["cash_weight"] == pytest.approx(0.1)
 
 
 # ---------- API ----------
 
-def test_api_reports_portfolios_and_protects_the_kill_switch(settings):
+@pytest.fixture
+def api(settings, tmp_path):
     from fastapi.testclient import TestClient
 
     from src.service.api import create_app
@@ -256,23 +396,119 @@ def test_api_reports_portfolios_and_protects_the_kill_switch(settings):
     store = Store(settings.database_url)
     backfill(store, settings, market, market.full.close.index[-20].date(),
              now=after_close(market.full.close.index[-1].date()))
+    open_app = TestClient(create_app(store, settings, market, research_root=str(tmp_path), ui_dir=str(tmp_path)))
+    secured = TestClient(create_app(store, replace(settings, api_token="secret"), market,
+                                    research_root=str(tmp_path), ui_dir=str(tmp_path)))
+    return open_app, secured, store, market
 
-    closed = TestClient(create_app(store, settings))
-    body = closed.get("/api/portfolios").json()
-    assert {p["portfolio_id"] for p in body} == set(settings.strategies)
-    assert all(p["days"] == 20 and "sharpe" in p for p in body)
-    assert len(closed.get("/api/portfolios/equal_weight/equity").json()) == 20
-    assert len(closed.get("/api/portfolios/equal_weight/positions").json()) == len(TICKERS)
-    assert closed.get("/api/portfolios/nope/equity").status_code == 404
-    assert closed.get("/health").json()["database"] is True
-    assert "Trading Desk" in closed.get("/").text
+
+AUTH = {"Authorization": "Bearer secret"}
+
+
+def test_api_reads(api):
+    client, _, _, _ = api
+    body = client.get("/api/portfolios").json()
+    assert {p["portfolio_id"] for p in body} == DEFAULTS
+    assert all(p["days"] == 20 and "sharpe" in p and "config" in p for p in body)
+    assert len(client.get("/api/portfolios/equal_weight/equity").json()) == 20
+    assert len(client.get("/api/portfolios/equal_weight/positions").json()) == len(TICKERS)
+    assert client.get("/api/portfolios/nope/equity").status_code == 404
+    risk = client.get("/api/portfolios/equal_weight/risk").json()
+    assert risk["expected"]["exposure_by_class"]["equity"] == pytest.approx(0.5, abs=0.01)
+    assert "var_95" in risk["realised"] or risk["realised"]["days"] < 21
+    strategies = {s["name"]: s for s in client.get("/api/strategies").json()}
+    assert set(strategies["momentum_top3"]["portfolios"]) == {"momentum_top3", "momentum_managed"}
+    universe = {i["ticker"]: i for i in client.get("/api/universe").json()}
+    assert len(universe) > 100 and set(TICKERS) <= set(universe)
+    assert universe["AAPL"]["sector"] == "Information Technology" and universe["TLT"]["asset_class"] == "bond"
+    health = client.get("/health").json()
+    assert health["database"] is True and health["writes_enabled"] is False
+    assert "not built" in client.get("/").text  # no front-end build in the test folder
+
+
+def test_api_writes_need_a_token(api):
+    client, secured, store, _ = api
     request = {"engaged": True, "reason": "manual review"}
-    assert closed.post("/api/portfolios/equal_weight/kill-switch", json=request).status_code == 403
-
-    client = TestClient(create_app(store, replace(settings, api_token="secret")))
     url = "/api/portfolios/equal_weight/kill-switch"
-    assert client.post(url, json=request).status_code == 401
-    assert client.post(url, json=request, headers={"Authorization": "Bearer wrong"}).status_code == 401
-    response = client.post(url, json=request, headers={"Authorization": "Bearer secret"})
+    assert client.post(url, json=request).status_code == 403            # writes disabled
+    assert secured.post(url, json=request).status_code == 401            # no token
+    assert secured.post(url, json=request, headers={"Authorization": "Bearer x"}).status_code == 401
+    response = secured.post(url, json=request, headers=AUTH)
     assert response.status_code == 200 and response.json()["kill_switch"] is True
-    assert store.portfolio("equal_weight")["kill_reason"] == "manual review"
+
+
+def test_api_creates_and_manages_portfolios(api):
+    _, secured, store, _ = api
+    body = {"portfolio_id": "careful", "strategy": "risk_parity", "initial_cash": 50000,
+            "risk": {"max_drawdown": 0.10, "stop_loss": 0.07, "class_limits": {"equity": 0.6}}}
+    created = secured.post("/api/portfolios", json=body, headers=AUTH)
+    assert created.status_code == 201 and created.json()["config"]["risk"]["stop_loss"] == 0.07
+    assert secured.post("/api/portfolios", json=body, headers=AUTH).status_code == 422  # exists
+    bad = {**body, "portfolio_id": "Bad Name!"}
+    assert secured.post("/api/portfolios", json=bad, headers=AUTH).status_code == 422
+    bad = {**body, "portfolio_id": "lev", "risk": {"max_gross_exposure": 2.0}}
+    assert secured.post("/api/portfolios", json=bad, headers=AUTH).status_code == 422
+
+    update = {"risk": {**body["risk"], "max_drawdown": 0.12}, "reason": "loosen after review"}
+    assert secured.put("/api/portfolios/careful/risk", json=update, headers=AUTH).status_code == 200
+    assert store.portfolio_config("careful").risk.max_drawdown == 0.12
+    changes = secured.get("/api/portfolios/careful/changes").json()
+    assert changes[0]["field"] == "risk.max_drawdown" and changes[0]["reason"] == "loosen after review"
+
+    paused = secured.post("/api/portfolios/careful/active", json={"active": False, "reason": "pause"}, headers=AUTH)
+    assert paused.json()["active"] is False
+
+
+def test_api_runs_and_stores_backtests(api):
+    _, secured, _, market = api
+    days = market.full.close.index
+    body = {"name": "managed momentum", "strategy": "momentum_top3", "start": str(days[-60].date()),
+            "end": str(days[-1].date()), "risk": {"target_volatility": 0.08, "stop_loss": 0.1}}
+    response = secured.post("/api/backtests", json=body, headers=AUTH)
+    assert response.status_code == 201, response.text
+    result = response.json()
+    assert result["summary"]["days"] == 60 and len(result["result"]["curve"]) == 60
+    assert {"benchmark", "equal_weight"} <= set(result["result"]["curve"][0])
+    assert secured.get("/api/backtests").json()[0]["name"] == "managed momentum"
+    assert secured.get(f"/api/backtests/{result['id']}").status_code == 200
+    too_early = {**body, "start": "2024-01-10"}
+    assert secured.post("/api/backtests", json=too_early, headers=AUTH).status_code == 422
+
+
+def test_api_research_results(api, tmp_path):
+    client, _, _, _ = api
+    assert client.get("/api/research").json() == []
+    results = tmp_path / "docs" / "results"
+    results.mkdir(parents=True)
+    (results / "multi_asset_baseline_val.json").write_text(json.dumps({"agents": {}, "baselines": {}}))
+    seed = tmp_path / "logs" / "evaluation" / "final" / "multi_asset" / "baseline" / "val" / "seed1"
+    seed.mkdir(parents=True)
+    (seed / "val_equal_weight_run.json").write_text(json.dumps({"agent": "Equal weight"}))
+    pd.DataFrame({"date": ["2024-01-02", "2024-01-03"], "portfolio_value": [100.0, 110.0]}).to_csv(
+        seed / "val_equal_weight_equity.csv", index=False)
+    run = tmp_path / "runs" / "final" / "multi_asset_sac_seed1"
+    run.mkdir(parents=True)
+    pd.DataFrame({"cycle": [1, 2], "pnl_pct": [1.0, 3.0], "policy_loss": [0.1, 0.2],
+                  "value_loss": [1.0, 0.5]}).to_csv(run / "training_history.csv", index=False)
+
+    assert client.get("/api/research").json() == [{"dataset": "multi_asset", "cost_profile": "baseline",
+                                                   "split": "val"}]
+    detail = client.get("/api/research/multi_asset/baseline/val").json()
+    assert detail["curves"]["Equal weight"][-1]["value"] == pytest.approx(1.1)
+    assert client.get("/api/research/multi_asset/baseline/test").status_code == 404
+    training = client.get("/api/research/training").json()
+    assert training[0]["agent"] == "sac" and training[0]["episodes"] == 2
+
+
+def test_backtests_always_benchmark_spy_without_trading_it(settings):
+    from src.service.backtest import run_backtest
+
+    market = FakeMarket(synthetic_prices(330))
+    store = Store(settings.database_url)
+    days = market.full.close.index
+    config = PortfolioConfig("equal_weight", tickers=("EFA", "TLT"))
+    result = run_backtest(config, days[-30].date(), days[-1].date(), store, market)
+    assert result["summary"]["benchmark"] == "SPY"
+    expected = market.full.adjusted["SPY"].iloc[-1] / market.full.adjusted["SPY"].iloc[-30] - 1
+    assert result["summary"]["benchmark_return"] == pytest.approx(expected)
+    assert {o["symbol"] for o in result["orders"]} == {"EFA", "TLT"}

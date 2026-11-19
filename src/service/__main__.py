@@ -80,7 +80,10 @@ def main(argv=None) -> int:
         import uvicorn
 
         from src.service.api import create_app
-        uvicorn.run(create_app(store, settings), host=args.host, port=args.port)
+        from src.service.alternative import fred_fetcher
+        from src.service.market import YahooLive
+        app = create_app(store, settings, market_data, live=YahooLive(), fred=fred_fetcher())
+        uvicorn.run(app, host=args.host, port=args.port)
         return 0
     if args.command == "scheduler":
         scheduler_loop(store, settings, market_data, args.interval)

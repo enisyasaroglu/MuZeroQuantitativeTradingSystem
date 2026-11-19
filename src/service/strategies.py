@@ -30,6 +30,7 @@ class InsufficientHistory(ValueError):
 class Strategy(Protocol):
     name: str
     lookback: int  # rows of history the strategy needs
+    params: dict   # its settings, for display
 
     def target_weights(self, prices: pd.DataFrame) -> pd.Series: ...
 
@@ -44,6 +45,7 @@ class EqualWeight:
 
     name = "equal_weight"
     lookback = 1
+    params: dict = {}
 
     def target_weights(self, prices):
         _require(prices, self.lookback, self.name)
@@ -54,8 +56,8 @@ class EqualWeight:
 class RiskParity:
     """Each asset contributes the same share of portfolio risk.
 
-    Uses the covariance of the last `window` daily returns, so bonds and
-    gold (calmer) get larger weights than emerging-market equity.
+    Uses the covariance of the last 60 days' returns, so bonds and gold
+    (calmer) get larger weights than emerging-market equity.
     """
 
     name = "risk_parity"
@@ -63,6 +65,7 @@ class RiskParity:
     def __init__(self, window: int = 60):
         self.window = window
         self.lookback = window + 1
+        self.params = {"covariance_window_days": window}
 
     def target_weights(self, prices):
         _require(prices, self.lookback, self.name)
@@ -75,10 +78,10 @@ class RiskParity:
 
 
 class MomentumTopK:
-    """Hold the `k` assets with the best past return, if that return is positive.
+    """Hold the assets with the best six-month return, if that return is positive.
 
-    Ranks assets by their return over `window` days (about six months),
-    puts 1/k of equity in each of the top k, and leaves a slot in cash
+    Ranks assets by their return over the last 126 trading days (about six
+    months), puts an equal share in each of the top three, and leaves a slot in cash
     when its asset's return is negative, a simple trend filter that
     steps aside in broad sell-offs (Antonacci's "dual momentum" idea).
     """
@@ -88,6 +91,7 @@ class MomentumTopK:
         self.window = window
         self.lookback = window + 1
         self.name = f"momentum_top{k}"
+        self.params = {"assets_held": k, "momentum_window_days": window}
 
     def target_weights(self, prices):
         _require(prices, self.lookback, self.name)
@@ -102,8 +106,24 @@ class MomentumTopK:
 STRATEGIES: Dict[str, Strategy] = {s.name: s for s in (EqualWeight(), RiskParity(), MomentumTopK(k=3))}
 
 
-def get_strategy(name: str) -> Strategy:
-    try:
+def describe(strategy: Strategy) -> dict:
+    """Name, plain-language description, settings and lookback, for the API."""
+    doc = (type(strategy).__doc__ or "").strip()
+    summary, _, details = doc.partition("\n\n")
+    return {"name": strategy.name, "summary": " ".join(summary.split()),
+            "details": " ".join(details.split()), "params": strategy.params, "lookback_days": strategy.lookback}
+
+
+def get_strategy(name: str, store=None) -> Strategy:
+    """A built-in strategy by name, or a saved code strategy "user:<name>@<version>"."""
+    from src.service.code_strategy import CodeStrategy, parse_reference
+
+    if name in STRATEGIES:
         return STRATEGIES[name]
-    except KeyError:
-        raise ValueError(f"Unknown strategy {name!r}; available: {sorted(STRATEGIES)}") from None
+    parsed = parse_reference(name)
+    if parsed and store is not None:
+        saved = store.code_strategy(*parsed)
+        if saved is not None:
+            return CodeStrategy(parsed[0], parsed[1], saved["code"], saved["lookback"])
+    raise ValueError(f"Unknown strategy {name!r}; built-in: {sorted(STRATEGIES)}, "
+                     "or a saved strategy as user:<name>@<version>")

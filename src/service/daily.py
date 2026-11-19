@@ -1,24 +1,26 @@
 """
 The daily trading run: one decision per portfolio per finished session.
 
-For each portfolio, after the close of day d:
+For each active portfolio, after the close of day d:
 
     prices up to d -> strategy -> target weights
                    -> risk engine -> approved weights (or no trade)
-                   -> orders -> broker fills at d's close
+                   -> rebalancing band -> orders -> broker fills at d's close
                    -> ledger (one transaction)
 
 Guarantees:
-  * No look-ahead: the strategy only sees rows up to d (PriceHistory.up_to).
+  * No look-ahead: strategy and risk only see rows up to d (PriceHistory.up_to).
   * Idempotent: a day already in the ledger is skipped, so the job can be
     run every hour, rerun after a crash, or run twice by mistake.
   * Isolated: one portfolio failing does not stop the others; the failure
-    is logged and the run reports it.
+    is logged and reported.
   * Incomplete data is never traded: see market_data.clean_history.
 
+The same function trades live days, backfilled days and backtests, so all
+three are computed identically.
+
 The fill model is market-on-close: decided at the close and filled at that
-close, the same simplification as the research code. A real broker order
-has to be sent before the close; see docs/service.md.
+close, the same simplification as the research code. See docs/service.md.
 """
 
 import logging
@@ -28,14 +30,16 @@ from typing import List, Optional
 
 from src.env.costs import CostModel
 from src.execution.broker import SimulatedBroker
-from src.service.config import Settings
+from src.service.config import PortfolioConfig, Settings
 from src.service.market_data import MarketData, PriceHistory, clean_history, last_finished_session
 from src.service.rebalance import plan_orders
-from src.service.risk import RiskState, apply_risk
+from src.service.risk import RiskContext, RiskEvent, RiskState, apply_risk, stop_loss_checks
 from src.service.store import DayRecord, Store
 from src.service.strategies import get_strategy
+from src.service.universe import ASSET_CLASSES
 
 log = logging.getLogger("trading.daily")
+COVARIANCE_WINDOW = 60
 
 
 @dataclass(frozen=True)
@@ -46,47 +50,73 @@ class DayResult:
     message: str
 
 
-def portfolio_settings(settings: Settings, strategy: str) -> dict:
-    """What defines a portfolio; changing any of it needs a new portfolio id."""
-    return {"strategy": strategy, "tickers": list(settings.tickers), "initial_cash": settings.initial_cash,
-            "fee_rate": settings.fee_rate, "slippage": settings.slippage,
-            "risk": settings.risk.__dict__}
+def risk_context(store: Store, portfolio_id: str, config: PortfolioConfig, history: PriceHistory,
+                 positions: dict, equity_now: float) -> RiskContext:
+    """What the risk rules need to know about the market and this portfolio."""
+    limits = config.risk
+    covariance = None
+    if limits.target_volatility and len(history.adjusted) > 20:
+        covariance = history.adjusted.pct_change().iloc[-COVARIANCE_WINDOW:].cov()
+
+    triggers, cooling = {}, set()
+    if limits.stop_loss:
+        index = history.adjusted.index
+        cutoff = index[max(len(index) - 1 - limits.stop_cooldown_days, 0)].date().isoformat()
+        cooling = set(store.stops_since(portfolio_id, cutoff))
+        held = {s: store.holding_since(portfolio_id, s) for s, q in positions.items() if q > 0 and s not in cooling}
+        triggers = stop_loss_checks(history.adjusted, held, limits.stop_loss)
+    prices = history.close.iloc[-1]
+    current = {s: q * float(prices[s]) / equity_now for s, q in positions.items()} if equity_now > 0 else {}
+    return RiskContext(covariance=covariance, asset_classes=ASSET_CLASSES,
+                       stop_triggers=triggers, cooling_down=cooling, current_weights=current)
 
 
-def ensure_portfolios(store: Store, settings: Settings):
-    for name in settings.strategies:
-        get_strategy(name)  # fail fast on a typo in TRADING_STRATEGIES
-        store.ensure_portfolio(name, name, settings.initial_cash, portfolio_settings(settings, name))
+def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
+                        source: str = "live", strategy=None) -> DayResult:
+    """Run one portfolio for the last day in `history`.
 
-
-def trade_portfolio_day(store: Store, settings: Settings, portfolio_id: str, history: PriceHistory,
-                        source: str = "live") -> DayResult:
-    """Run one portfolio for the last day in `history`."""
+    `strategy` overrides the configured one (backtests pass code strategies
+    with their weights computed in advance)."""
     day = history.last_date.isoformat()
     if store.has_day(portfolio_id, day):
         return DayResult(portfolio_id, day, "skipped", "already recorded")
 
     portfolio = store.portfolio(portfolio_id)
-    strategy = get_strategy(portfolio["strategy"])
+    config = store.portfolio_config(portfolio_id)
+    strategy = strategy or get_strategy(config.strategy, store)
     state = store.state(portfolio_id)
     if state.date is not None and state.date > day:
         return DayResult(portfolio_id, day, "skipped", f"ledger is already at {state.date}")
 
+    tickers = list(config.tickers)
+    history = PriceHistory(history.adjusted[tickers], history.close[tickers])
     prices = history.close.iloc[-1]
-    costs = CostModel(fee_rate=settings.fee_rate, slippage=settings.slippage)
-    broker = SimulatedBroker(state.cash, costs, state.positions)
+    broker = SimulatedBroker(state.cash, CostModel(fee_rate=config.fee_rate, slippage=config.slippage),
+                             state.positions)
     equity_before = broker.equity(prices)
     risk_state = RiskState(equity=equity_before, peak_equity=max(state.peak_equity, equity_before),
                            previous_equity=state.equity, kill_switch=bool(portfolio["kill_switch"]))
 
     wanted = strategy.target_weights(history.adjusted)
-    decision = apply_risk(wanted, risk_state, settings.risk)
+    context = risk_context(store, portfolio_id, config, history, broker.positions, equity_before)
+    decision = apply_risk(wanted, risk_state, config.risk, context)
+
+    trade = decision.weights is not None
+    band = config.risk.rebalance_band
+    if trade and band > 0 and not decision.forced and broker.positions:
+        current = {s: q * float(prices[s]) / equity_before for s, q in broker.positions.items()}
+        drift = max(abs(current.get(s, 0.0) - float(decision.weights.get(s, 0.0)))
+                    for s in set(current) | set(decision.weights.index))
+        if drift < band:
+            trade = False
+            decision.events.append(RiskEvent("rebalance_band",
+                                             f"largest drift {drift:.1%} is inside the {band:.0%} band; no trades"))
 
     planned = []
-    if decision.weights is not None:
+    if trade:
         planned = plan_orders(portfolio_id, day, decision.weights, broker.positions, prices, equity_before,
-                              cost_rate=settings.fee_rate + settings.slippage,
-                              min_trade_value=settings.risk.min_trade_value)
+                              cost_rate=config.fee_rate + config.slippage,
+                              min_trade_value=config.risk.min_trade_value)
     fills = [broker.submit(order, float(prices[order.symbol])) for order in planned]
     equity_after = broker.equity(prices)
 
@@ -102,39 +132,63 @@ def trade_portfolio_day(store: Store, settings: Settings, portfolio_id: str, his
     return DayResult(portfolio_id, day, "completed", f"{len(planned)} orders, equity {equity_after:,.2f}")
 
 
-def _safe_trade(store, settings, portfolio_id, history, source) -> DayResult:
+def _safe_trade(store, portfolio_id, history, source) -> DayResult:
     try:
-        result = trade_portfolio_day(store, settings, portfolio_id, history, source)
+        result = trade_portfolio_day(store, portfolio_id, history, source)
     except Exception as exc:  # one portfolio must not stop the others
         log.exception("portfolio %s failed on %s", portfolio_id, history.last_date)
         store.log_run(portfolio_id, history.last_date.isoformat(), "failed", f"{type(exc).__name__}: {exc}")
         return DayResult(portfolio_id, history.last_date.isoformat(), "failed", str(exc))
-    if result.status == "skipped":
-        log.debug("%s %s skipped: %s", portfolio_id, result.date, result.message)
-    else:
+    if result.status != "skipped":
         log.info("%s %s %s: %s", portfolio_id, result.date, result.status, result.message)
     return result
 
 
-def _download(settings: Settings, market_data: MarketData, start: date, cutoff: date) -> PriceHistory:
-    raw = market_data.history(settings.tickers, start, cutoff)
-    return clean_history(raw, settings.tickers, cutoff)
+class CachedMarketData:
+    """Wraps a price source and saves every complete day it returns."""
+
+    def __init__(self, store: Store, source: MarketData):
+        self.store, self.source = store, source
+
+    def history(self, tickers, start, end):
+        raw = self.source.history(tickers, start, end)
+        complete = raw.adjusted.notna().all(axis=1) & raw.close.notna().all(axis=1)
+        self.store.save_prices(raw.adjusted[complete], raw.close[complete])
+        return raw
 
 
 def calendar_days_for(trading_days: int) -> int:
     return int(trading_days * 1.5) + 10
 
 
+def _active(store: Store, settings: Settings) -> List[str]:
+    store.ensure_defaults(settings.default_portfolios())
+    return [p["portfolio_id"] for p in store.list_portfolios(active_only=True)]
+
+
+def _universe(store: Store, portfolio_ids) -> List[str]:
+    tickers = []
+    for pid in portfolio_ids:
+        tickers += [t for t in store.portfolio_config(pid).tickers if t not in tickers]
+    return tickers
+
+
+def _download(store, settings, market_data, tickers, start, cutoff) -> PriceHistory:
+    raw = CachedMarketData(store, market_data).history(tickers, start, cutoff)
+    return clean_history(raw, tickers, cutoff)
+
+
 def run_daily(store: Store, settings: Settings, market_data: MarketData,
               now: Optional[datetime] = None) -> List[DayResult]:
-    """Trade every portfolio on the latest finished session, if not done yet."""
-    ensure_portfolios(store, settings)
+    """Trade every active portfolio on the latest finished session, if not done yet."""
+    ids = _active(store, settings)
     cutoff = last_finished_session(now or datetime.now(timezone.utc))
-    if all(store.has_day(name, cutoff.isoformat()) for name in settings.strategies):
-        return [DayResult(name, cutoff.isoformat(), "skipped", "already recorded") for name in settings.strategies]
+    if all(store.has_day(pid, cutoff.isoformat()) for pid in ids):
+        return [DayResult(pid, cutoff.isoformat(), "skipped", "already recorded") for pid in ids]
+    tickers = _universe(store, ids)
     start = cutoff - timedelta(days=calendar_days_for(settings.history_days))
-    history = _download(settings, market_data, start, cutoff)
-    return [_safe_trade(store, settings, name, history, "live") for name in settings.strategies]
+    history = _download(store, settings, market_data, tickers, start, cutoff)
+    return [_safe_trade(store, pid, history, "live") for pid in ids]
 
 
 def backfill(store: Store, settings: Settings, market_data: MarketData, start: date,
@@ -145,14 +199,15 @@ def backfill(store: Store, settings: Settings, market_data: MarketData, start: d
     simulation, but it is a simulation: those days are stored with
     source "backfill" and the dashboard shows where live trading began.
     """
-    ensure_portfolios(store, settings)
+    ids = _active(store, settings)
     cutoff = last_finished_session(now or datetime.now(timezone.utc))
-    history = _download(settings, market_data, start - timedelta(days=calendar_days_for(settings.history_days)),
-                        cutoff)
+    tickers = _universe(store, ids)
+    history = _download(store, settings, market_data, tickers,
+                        start - timedelta(days=calendar_days_for(settings.history_days)), cutoff)
     results = []
     for stamp in history.close.index[history.close.index >= str(start)]:
         window = history.up_to(stamp.date())
-        for name in settings.strategies:
-            if not store.has_day(name, stamp.date().isoformat()):
-                results.append(_safe_trade(store, settings, name, window, "backfill"))
+        for pid in ids:
+            if not store.has_day(pid, stamp.date().isoformat()):
+                results.append(_safe_trade(store, pid, window, "backfill"))
     return results

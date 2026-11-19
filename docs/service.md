@@ -1,6 +1,8 @@
 # The trading service
 
-A daily paper-trading system that runs on real market data. After every US session it fetches prices, asks each strategy for target weights, checks them against risk limits, places orders with a simulated broker and records everything in a database. A REST API and a dashboard show equity, positions, orders, risk events and job runs.
+A daily paper-trading system on real market data, with portfolio management, risk management, backtests and a web front end.
+
+After every US session it fetches prices, asks each portfolio's strategy for target weights, checks them against that portfolio's risk rules, places orders with a simulated broker and records everything in a database. The web app shows portfolios, risk analytics, trades, risk events, strategies, backtests and the research results (MuZero, PPO, SAC).
 
 No real money: the broker is simulated, and a real one is a separate, deliberate step (see "Next steps").
 
@@ -10,12 +12,18 @@ Locally, with a SQLite file:
 
 ```bash
 pip install -e ".[service]"
+(cd frontend && npm ci && npm run build)            # the web app (Node 22)
+export TRADING_API_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
 python -m src.service backfill --start 2025-01-02   # replay past sessions as a simulation
+python -m src.service serve                         # http://127.0.0.1:8000 (app), /docs (API)
 python -m src.service run-daily                     # trade the latest finished session
-python -m src.service serve                         # http://127.0.0.1:8000 (dashboard), /docs (API)
 ```
 
-With Docker (PostgreSQL, API and scheduler):
+Paste the token into the app's Settings page to create portfolios, change risk limits, use the kill switch and run backtests. Without a token the app is read-only.
+
+Front-end development with hot reload: run `serve` as above, then `cd frontend && npm run dev` and open http://127.0.0.1:5173 (API calls are proxied to port 8000).
+
+With Docker (PostgreSQL, API with the built app, and the scheduler):
 
 ```bash
 cp .env.example .env                                # set POSTGRES_PASSWORD and TRADING_API_TOKEN
@@ -23,29 +31,35 @@ docker compose up -d --build
 docker compose run --rm scheduler python -m src.service backfill --start 2025-01-02
 ```
 
-Engage or release a kill switch:
+## The web app
 
-```bash
-python -m src.service kill-switch on --portfolio momentum_top3 --reason "manual review"
-curl -X POST localhost:8000/api/portfolios/momentum_top3/kill-switch \
-     -H "Authorization: Bearer $TRADING_API_TOKEN" -H "Content-Type: application/json" \
-     -d '{"engaged": false, "reason": "reviewed"}'
-```
+| Page | What it shows |
+|---|---|
+| Dashboard | Every portfolio: equity, return, Sharpe, drawdown, status; equity curves indexed to 100, with the start of live trading marked |
+| Portfolio | Equity and drawdown, positions, target vs approved weights; **Risk**: realised VaR/CVaR, beta, expected volatility and VaR, risk contribution per asset, exposure by asset class, correlations; **Trades**; **Risk events**; **Settings**: edit risk limits, pause, kill switch, audit log |
+| New portfolio | Strategy, money, costs, assets and every risk rule |
+| Strategy Builder | Write strategies in Python with a function library and templates; check them on the latest prices; save versions; backtest; trade in a portfolio |
+| Backtests | Run any strategy with any risk rules over past dates; results against buy-and-hold and equal weight; saved history |
+| Research | Pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals; training progress of every run |
+| Data Integration | Data and broker providers: Yahoo and FRED active; Alpaca, Interactive Brokers, Binance, Finnhub, Polygon, Alpha Vantage, Tiingo and Nasdaq Data Link listed with the keys they need |
+| Operations | Health, data freshness and every job run |
 
 ## How a day is processed
 
 ```
-after 16:15 New York time, for the newest complete session d:
+after 16:15 New York time, for the newest complete session d, for each active portfolio:
 
-  Yahoo prices up to d ── checks (all assets, no gaps, positive, fresh)
+  prices up to d (Yahoo, cached in the database) ── checks: all assets, no gaps, positive, fresh
         │
   strategy ── target weights (sees prices up to d only)
         │
-  risk engine ── kill switch? drawdown? daily loss? weight caps?
+  risk engine ── kill switch, drawdown, daily loss, stops, caps, class limits, volatility target
+        │
+  rebalancing band ── skip small rebalances (never blocks a protective sale)
         │
   orders ── sells first, small trades skipped, costs held back
         │
-  simulated broker ── fills at d's close, 0.1% fee + 2 bp slippage
+  simulated broker ── fills at d's close, the portfolio's fee and slippage
         │
   database ── one transaction: equity, positions, targets, risk events, orders, fills
 ```
@@ -54,11 +68,12 @@ after 16:15 New York time, for the newest complete session d:
 |---|---|
 | Never trades an unfinished day | Waits until 16:15 New York time; ignores bars where any asset has no close yet (Yahoo shows those for hours after the close) |
 | Runs each day once | `(portfolio, date)` is the primary key of the equity table; the job can run hourly, after a crash, or twice by mistake |
-| No look-ahead | The strategy gets prices up to the decision day only. Tested: a backfill gives exactly the same ledger as running live every day |
-| One failure does not stop the rest | Each portfolio runs separately; a failure is logged in `run_log` and the job exits with status 1 for alerting |
+| No look-ahead | Strategy and risk rules see prices up to the decision day only. Tested: a backfill gives exactly the same ledger as running live every day, and a backtest the same as a backfill |
+| One failure does not stop the rest | Each portfolio runs separately; a failure is logged and the job exits with status 1 for alerting |
 | All or nothing | Each portfolio-day is one database transaction |
-| Settings cannot drift | A portfolio's settings are stored; changing them is refused (start a new portfolio instead) |
+| Changes are audited | Strategy, money and costs are fixed at creation; risk-limit changes, pauses and kill-switch use are recorded with a reason |
 | Stale data is noticed | A run fails if the newest complete bar is more than 5 days old; `/health` reports `stale` |
+| Old databases are refused | A schema version is stored; a mismatch stops the service with a clear message instead of failing later |
 
 ## Strategies
 
@@ -66,41 +81,83 @@ The contract (`src/service/strategies.py`): adjusted prices up to the decision d
 
 | Strategy | Rule |
 |---|---|
-| `equal_weight` | 1/6 in each ETF |
+| `equal_weight` | An equal share in each asset |
 | `risk_parity` | Equal risk contribution from the last 60 days' covariance |
-| `momentum_top3` | One third each in the three ETFs with the best 6-month return, cash for any with a negative return |
+| `momentum_top3` | One third each in the three assets with the best 6-month return, cash for any with a negative return |
 
-Universe: SPY, EFA, EEM, IEF, TLT, GLD. A learned agent (MuZero, PPO) joins by wrapping its policy so it returns weights.
+Universe (`src/service/universe.py`): the six ETFs (SPY, EFA, EEM, IEF, TLT, GLD) and about a hundred US large-cap stocks. The stock list is today's large caps, so backtests over past years are optimistic (survivorship bias). On first start the service creates one portfolio per strategy plus `momentum_managed` (momentum with every risk rule switched on, to show them at work).
+
+## Strategies written in the Strategy Builder
+
+A strategy is Python code defining `target_weights(context, data)` (and optionally `initialize(context)`), returning long-only weights that add up to at most 1. It runs once per day after the close and sees prices up to that day only. A function library (momentum, moving averages, RSI, volatility, ranking, weighting helpers) and four templates are built in; `src/service/strategy_library.py` documents them.
+
+- **Versions.** Saving creates a new version (identical code does not). Portfolios and backtests name a version, `user:<name>@<version>`, so editing never changes what an existing portfolio trades or what a saved backtest ran.
+- **Checked before saving.** Code is saved only after it compiles, initialises and runs on the latest prices; errors are reported with their line.
+- **Same engine.** A code strategy goes through the same risk rules, orders, fills and ledger as the built-in ones; a backtest computes all its days in one run. Tested: a backtest of a code strategy reproduces the ledger of a portfolio trading it.
+- **Isolation.** Code runs in a separate process with CPU and memory limits and a timeout, only safe built-ins, imports limited to math, statistics, numpy and pandas, and no names or attributes starting with an underscore. This protects against mistakes, not a determined attacker: Python cannot be sandboxed from inside Python. Fine for a single-user app on your machine; a hosted version must run user code in a locked-down container.
 
 ## Risk rules
 
-In order; the first that fires decides (`src/service/risk.py`):
+Per portfolio, editable in the app. In order (`src/service/risk.py`):
 
 | Rule | Default | Effect |
 |---|---|---|
 | Kill switch engaged | – | All cash until released by hand |
 | Max drawdown | 15% from peak | All cash, kill switch engaged |
-| Max daily loss | 4% | No trades that day |
+| Max daily loss | 4% | No trades that day, except stop-loss sales |
 | Invalid targets | negative or not finite | No trades that day |
+| Trailing stop | off (e.g. 8%) | Sell an asset that far below its highest close since it was bought; keep it out for the cooldown (10 days) |
 | Max weight | 40% per asset | Capped, excess in cash |
-| Max gross exposure | 100% | Scaled down |
+| Asset-class caps | off (e.g. equity 70%) | Scale the whole class down |
+| Volatility target | off (e.g. 10%) | Scale exposure down when expected volatility (60-day covariance) is above it; never up |
+| Max gross exposure | 100% | Scaled down; no leverage |
+| Rebalancing band | off (e.g. 5%) | Skip the day's rebalance when no weight is that far from target |
 
 Every rule that fires is stored in `risk_events`, so the record shows why the portfolio differs from what the strategy asked for.
 
+## Risk analytics
+
+`src/service/analytics.py`, shown on each portfolio's Risk tab.
+
+- Realised, from the portfolio's own daily equity: 95% one-day VaR and CVaR (historical), worst and best day, beta and correlation to SPY, rolling volatility, drawdown history.
+- Expected, from today's holdings and the last 60 days of asset returns: volatility, parametric VaR (in % and dollars), each asset's share of total risk, exposure by asset class, correlation matrix. Available from the first day.
+
+## Backtests
+
+`src/service/backtest.py` trades a throwaway portfolio in an in-memory database with `trade_portfolio_day`, the same function the live service uses. Prices come from the database cache, downloading what is missing. Results are saved and compared with buy-and-hold of SPY and a daily-rebalanced equal-weight portfolio.
+
+## API
+
+Interactive documentation at `/docs`. Reads are open; changes need `Authorization: Bearer <TRADING_API_TOKEN>`.
+
+| Method and path | Purpose |
+|---|---|
+| `GET /api/portfolios`, `POST /api/portfolios` | List, create |
+| `GET /api/portfolios/{id}` and `/equity`, `/positions`, `/targets`, `/orders`, `/risk-events`, `/changes`, `/risk` | One portfolio |
+| `PUT /api/portfolios/{id}/risk` | Change risk limits (with a reason) |
+| `POST /api/portfolios/{id}/active`, `/kill-switch` | Pause or resume; engage or release |
+| `GET /api/strategies`, `/api/universe`, `/api/providers` | Catalogue, tradable assets, data providers |
+| `GET /api/code-strategies[/{name}]`, `/api/code-strategies/library`; `POST /api/code-strategies`, `/check` | Strategy Builder: list, read, function library; save a version, dry run |
+| `POST /api/backtests`, `GET /api/backtests[/{id}]` | Run and list backtests |
+| `GET /api/research`, `/api/research/{dataset}/{cost}/{split}`, `/api/research/training` | Research results and training progress |
+| `GET /health`, `/api/runs` | Operations |
+
 ## Data model
 
-`portfolios`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets` (strategy vs approved weight), `risk_events`, `orders`, `fills`, `run_log`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
+`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders`, `fills`, `run_log`, `prices` (cache), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
 
 ## Known limitations
 
 - **Market-on-close fills.** The decision uses the close and fills at the same close. A real order must be sent before the close; the honest version is to decide on the previous close and fill at the next open or close.
 - **Yahoo Finance** is free and unofficial; fine for paper trading, not for real money. The `MarketData` protocol is where a paid feed plugs in.
-- **Backfilled days are a simulation**, chosen strategies over a period that is known now. The dashboard marks where live trading starts.
+- **Backfilled days are a simulation**, with strategies chosen in hindsight. The app marks where live trading starts.
 - **No exchange calendar.** Holidays are handled by the data (no bar, nothing to trade).
-- **The API's read endpoints are unauthenticated.** It binds to localhost; put it behind a login proxy before exposing it.
+- **Simple schema migrations only.** Adding tables migrates automatically (version 2 to 3 did); changing existing columns needs a fresh database until Alembic is added.
+- **Read endpoints are unauthenticated.** The API binds to localhost; put it behind a login proxy before exposing it.
+- **The research agents are not traded live.** None has shown an edge over simple baselines; wrapping one as a strategy is a small step once one does.
 
 ## Next steps
 
 1. A broker adapter for a paper-trading API (for example Alpaca), behind the existing `Broker` protocol, sending orders before the close.
 2. Deploy to AWS: the API as an ECS service, `run-daily` as an EventBridge-scheduled ECS task, PostgreSQL on RDS, the token in Secrets Manager, alarms on failed runs.
-3. Move the research backtests onto the same strategy contract, and add the stock-ranking baseline for MuZero to beat.
+3. A stock universe and a cross-sectional ranking strategy, as the baseline for MuZero to beat.
