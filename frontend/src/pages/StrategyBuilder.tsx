@@ -150,7 +150,7 @@ export default function StrategyBuilder() {
           ))}
           {!saved.data?.length && <p className="small muted">None yet. Start from a template or the example.</p>}
           <h3 style={{ marginTop: 16 }}>Built-in</h3>
-          {(builtIn.data ?? []).filter((s) => s.kind === "built-in").map((s) => (
+          {(builtIn.data ?? []).filter((s) => s.kind !== "code").map((s) => (
             <div key={s.name} className="list-item static" title={s.summary}>
               <span>{s.name}</span><span className="muted small">{s.portfolios.length} pf</span>
             </div>

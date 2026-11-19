@@ -33,22 +33,27 @@ class BacktestError(ValueError):
 
 
 def load_history(store: Store, market_data: Optional[MarketData], tickers, start: date, end: date,
-                 warmup: int) -> PriceHistory:
+                 warmup: int, need_bars: bool = False) -> PriceHistory:
     """Prices from `warmup` trading days before `start` to `end`.
 
     Served from the price cache when it holds enough history before the
-    start and reaches the end; otherwise downloaded (and cached).
+    start and reaches the end (and, if `need_bars`, daily bars for every
+    one of those days); otherwise downloaded (and cached).
     """
     padded = start - timedelta(days=calendar_days_for(max(warmup, WARMUP_TRADING_DAYS)))
     adjusted, close = store.load_prices(tickers, padded.isoformat(), end.isoformat())
-    cached = PriceHistory(adjusted.dropna(), close.dropna())
+    adjusted, close = adjusted.dropna(), close.dropna()
+    cached_bars = store.load_bars(tickers, padded.isoformat(), end.isoformat())
+    cached = PriceHistory(adjusted, close, cached_bars)
     enough = (not cached.close.empty and len(cached.close.loc[:pd.Timestamp(start)]) >= warmup
               and (end - cached.last_date).days <= 4)
+    if enough and need_bars:
+        enough = all(not frame.reindex(close.index).isna().any().any() for frame in cached_bars.values())
     if not enough:
         if market_data is None:
-            raise BacktestError(f"Not enough cached prices for {list(tickers)} from {start} to {end}")
-        raw = CachedMarketData(store, market_data).history(tickers, padded, end)
-        cached = PriceHistory(raw.adjusted, raw.close)
+            missing = "prices and daily bars" if need_bars else "prices"
+            raise BacktestError(f"Not enough cached {missing} for {list(tickers)} from {start} to {end}")
+        cached = CachedMarketData(store, market_data).history(tickers, padded, end)
     return clean_history(cached, tickers, end)
 
 
@@ -66,7 +71,8 @@ def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
     # SPY is always loaded as the benchmark, even when it is not traded; the
     # strategy itself only ever sees the portfolio's own tickers.
     loaded = tickers + ([BENCHMARK] if BENCHMARK not in tickers else [])
-    history = load_history(store, market_data, loaded, start, end, warmup)
+    history = load_history(store, market_data, loaded, start, end, warmup,
+                           need_bars=getattr(strategy, "uses_context", False))
     days = history.close.index[(history.close.index >= pd.Timestamp(start))]
     if len(history.close.loc[:pd.Timestamp(start)]) < warmup:
         raise BacktestError(f"not enough price history before {start} for {config.strategy}")

@@ -127,10 +127,11 @@ export interface RiskReport {
 
 export interface Strategy {
   name: string;
-  kind: "built-in" | "code";
+  kind: "learned" | "built-in" | "code";
   summary: string;
   details: string;
-  params: Record<string, number>;
+  params: Record<string, unknown>;
+  required_tickers?: string[];  // a learned agent trades only the assets it was trained on
   lookback_days: number | null;
   portfolios: string[];
 }

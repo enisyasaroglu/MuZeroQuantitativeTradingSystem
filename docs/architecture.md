@@ -100,7 +100,7 @@ The single-asset environment holds an exact daily-rebalanced position of -1, 0 o
 | Cost model | `src/env/costs.py` | `COST_PROFILES` | Trading assumptions, in one place |
 | Portfolio optimiser | `PortfolioOptimizerProtocol` in `src/portfolio/portfolio.py` | 9 methods in `src/portfolio/methods/` | The allocation behind the multi-asset "optimiser" action, and the baselines |
 | Rule strategy | `SignalStrategy` in `src/strategies/base_strategy.py` | momentum, mean reversion, trend following | Baselines, with the one-day lag applied once in the base class |
-| Service strategy | `Strategy` protocol in `src/service/strategies.py` | equal weight, risk parity, momentum | What the live service and backtests trade; everything downstream (risk, orders, ledger, UI) is shared |
+| Service strategy | `Strategy` protocol in `src/service/strategies.py` | MuZero (`muzero_strategy.py`), equal weight, risk parity, momentum | What the live service and backtests trade; everything downstream (risk, orders, ledger, UI) is shared |
 | Broker | `Broker` protocol in `src/execution/broker.py` | `SimulatedBroker` | Where orders are filled; a paper-trading API would implement the same two methods |
 | Macro source | `FredSource` in `src/pipeline/macro.py` | FRED CSV endpoint; a fake in tests | Data provider |
 

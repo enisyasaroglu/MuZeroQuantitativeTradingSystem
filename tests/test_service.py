@@ -21,7 +21,7 @@ from src.service.strategies import EqualWeight, MomentumTopK, RiskParity
 
 TICKERS = ("SPY", "EFA", "EEM", "IEF", "TLT", "GLD")
 CLASSES = {"SPY": "equity", "EFA": "equity", "EEM": "equity", "IEF": "bond", "TLT": "bond", "GLD": "commodity"}
-DEFAULTS = {"equal_weight", "risk_parity", "momentum_top3", "momentum_managed"}
+DEFAULTS = {"muzero", "equal_weight", "risk_parity", "momentum_top3", "momentum_managed"}
 
 
 def synthetic_prices(days=420, seed=0, crash_at=None):
@@ -31,7 +31,14 @@ def synthetic_prices(days=420, seed=0, crash_at=None):
     if crash_at is not None:
         returns[crash_at:crash_at + 5] = -0.06  # every asset falls ~27% in a week
     adjusted = pd.DataFrame(100 * np.exp(np.cumsum(returns, axis=0)), index=index, columns=TICKERS)
-    return PriceHistory(adjusted=adjusted, close=adjusted * 1.01)  # raw close differs from adjusted
+    close = adjusted * 1.01  # raw close differs from adjusted
+    opens = close * np.exp(rng.normal(0, 0.003, size=close.shape))
+    spread = np.abs(rng.normal(0, 0.005, size=close.shape))
+    bars = {"open": opens, "high": np.maximum(opens, close) * (1 + spread),
+            "low": np.minimum(opens, close) * (1 - spread),
+            "volume": pd.DataFrame(rng.integers(1_000_000, 5_000_000, size=close.shape).astype(float),
+                                   index=index, columns=TICKERS)}
+    return PriceHistory(adjusted=adjusted, close=close, bars=bars)
 
 
 class FakeMarket:
@@ -42,7 +49,9 @@ class FakeMarket:
     def history(self, tickers, start, end):
         self.calls += 1
         rows = slice(pd.Timestamp(start), pd.Timestamp(end))
-        return PriceHistory(self.full.adjusted.loc[rows, list(tickers)], self.full.close.loc[rows, list(tickers)])
+        part = self.full.select(tickers)
+        return PriceHistory(part.adjusted.loc[rows], part.close.loc[rows],
+                            {k: v.loc[rows] for k, v in part.bars.items()})
 
 
 def after_close(day):

@@ -69,7 +69,7 @@ from src.service.config import PortfolioConfig, RiskLimits, Settings
 from src.service.universe import ASSET_CLASSES, INSTRUMENTS
 from src.service.market_data import MAX_STALENESS_DAYS, MarketData, last_finished_session
 from src.service.store import Store
-from src.service.strategies import STRATEGIES, describe
+from src.service.strategies import all_strategies, describe
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 UI_DIR = os.environ.get("TRADING_UI_DIR", os.path.join(PROJECT_ROOT, "frontend", "dist"))
@@ -386,9 +386,8 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     @app.get("/api/strategies")
     def strategies():
         portfolios = store.list_portfolios()
-        built_in = [{**describe(s), "kind": "built-in",
-                     "portfolios": [p["portfolio_id"] for p in portfolios if p["strategy"] == name]}
-                    for name, s in STRATEGIES.items()]
+        built_in = [{**describe(s), "portfolios": [p["portfolio_id"] for p in portfolios if p["strategy"] == name]}
+                    for name, s in all_strategies().items()]
         coded = [{"name": s["name"], "kind": "code", "summary": s["description"], "details": "",
                   "params": {"latest_version": s["latest_version"]}, "lookback_days": None,
                   "portfolios": using_code(s["name"], portfolios)} for s in store.list_code_strategies()]
@@ -416,7 +415,7 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     def save_code_strategy(body: SaveCodeBody):
         if not STRATEGY_NAME.match(body.name):
             invalid(ValueError("Name: 2-63 characters, lower-case letters, digits, '_' or '-'"))
-        if body.name in STRATEGIES:
+        if body.name in all_strategies():
             invalid(ValueError(f"{body.name!r} is a built-in strategy name"))
         # Only code that runs on today's prices can be saved, so a saved
         # strategy cannot fail later inside a portfolio for a simple bug.

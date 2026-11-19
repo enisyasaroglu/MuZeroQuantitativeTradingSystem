@@ -8,14 +8,28 @@ import { DEFAULT_LIMITS, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { ErrorBox, Panel } from "../components/ui";
 import type { RiskLimits } from "../types";
 
-/** Built-in strategies, and saved code strategies pinned to their latest version. */
-export function StrategySelect({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+/** The learned agent, built-in strategies, and saved code strategies pinned to their latest version.
+ * Picking a strategy that only trades fixed assets (MuZero) passes those assets to `onRequiredTickers`. */
+export function StrategySelect({ value, onChange, onRequiredTickers }: {
+  value: string; onChange: (v: string) => void; onRequiredTickers?: (tickers: string[]) => void;
+}) {
   const strategies = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
   const coded = useQuery({ queryKey: ["code-strategies"], queryFn: api.codeStrategies });
   const known = new Set([...(strategies.data ?? []).map((s) => s.name), ...(coded.data ?? []).map((c) => c.reference)]);
+  const learned = (strategies.data ?? []).filter((s) => s.kind === "learned");
+  const pick = (name: string) => {
+    onChange(name);
+    const required = strategies.data?.find((s) => s.name === name)?.required_tickers;
+    if (required?.length) onRequiredTickers?.(required);
+  };
   return (
-    <select value={value} onChange={(e) => onChange(e.target.value)}>
+    <select value={value} onChange={(e) => pick(e.target.value)}>
       {!known.has(value) && <option value={value}>{value}</option>}
+      {!!learned.length && (
+        <optgroup label="Learned agent (fixed assets)">
+          {learned.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+        </optgroup>
+      )}
       <optgroup label="Built-in">
         {(strategies.data ?? []).filter((s) => s.kind === "built-in")
           .map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
@@ -72,7 +86,7 @@ export default function NewPortfolio() {
               pattern="[a-z0-9][a-z0-9_\-]{1,62}" />
             <span className="hint">lower case, digits, _ or -</span>
           </label>
-          <label className="field">Strategy<StrategySelect value={strategy} onChange={setStrategy} />
+          <label className="field">Strategy<StrategySelect value={strategy} onChange={setStrategy} onRequiredTickers={setTickers} />
             <span className="hint"><Link to="/strategies">what each one does</Link></span></label>
           <label className="field">Starting cash ($)
             <input type="number" min="1000" step="1000" value={cash} onChange={(e) => setCash(Number(e.target.value))} /></label>

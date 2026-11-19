@@ -97,7 +97,11 @@ class PortfolioConfig:
         from src.service.strategies import get_strategy
         from src.service.universe import is_known
 
-        get_strategy(self.strategy, store)
+        strategy = get_strategy(self.strategy, store)
+        required = getattr(strategy, "required_tickers", None)
+        if required and set(self.tickers) != set(required):
+            raise ValueError(f"{self.strategy} was trained on exactly {list(required)}; "
+                             f"this portfolio has {list(self.tickers)}")
         unknown = [t for t in self.tickers if not is_known(t)]
         if unknown:
             raise ValueError(f"Unknown tickers: {unknown}")
@@ -115,7 +119,7 @@ class PortfolioConfig:
 class Settings:
     database_url: str = "sqlite:///data/service/trading.db"
     tickers: Tuple[str, ...] = tuple(get_tickers())
-    strategies: Tuple[str, ...] = ("equal_weight", "risk_parity", "momentum_top3")
+    strategies: Tuple[str, ...] = ("muzero", "equal_weight", "risk_parity", "momentum_top3")
     initial_cash: float = 100_000.0
     fee_rate: float = 0.001
     slippage: float = 0.0002

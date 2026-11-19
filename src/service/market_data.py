@@ -15,7 +15,7 @@ the close, and that bar is ignored until it is complete.
 
 from dataclasses import dataclass
 from datetime import date, datetime, time, timedelta
-from typing import Protocol, Sequence
+from typing import Dict, Optional, Protocol, Sequence
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -32,15 +32,28 @@ class DataError(RuntimeError):
     """Market data is missing, incomplete or stale; do not trade on it."""
 
 
+BAR_FIELDS = ("open", "high", "low", "volume")
+
+
 @dataclass(frozen=True)
 class PriceHistory:
     adjusted: pd.DataFrame  # index: dates, columns: tickers
     close: pd.DataFrame
+    # Raw (unadjusted) open, high, low and volume, same shape as `close`.
+    # Optional: only strategies built on daily bars (MuZero) need them.
+    bars: Optional[Dict[str, pd.DataFrame]] = None
 
     def up_to(self, day: date) -> "PriceHistory":
         """Only the rows on or before `day`: what was known at that close."""
         stamp = pd.Timestamp(day)
-        return PriceHistory(self.adjusted.loc[:stamp], self.close.loc[:stamp])
+        bars = None if self.bars is None else {k: v.loc[:stamp] for k, v in self.bars.items()}
+        return PriceHistory(self.adjusted.loc[:stamp], self.close.loc[:stamp], bars)
+
+    def select(self, tickers: Sequence[str]) -> "PriceHistory":
+        """The same history for `tickers` only."""
+        tickers = list(tickers)
+        bars = None if self.bars is None else {k: v[tickers] for k, v in self.bars.items()}
+        return PriceHistory(self.adjusted[tickers], self.close[tickers], bars)
 
     @property
     def last_date(self) -> date:
@@ -62,7 +75,8 @@ class YahooMarketData:
                           auto_adjust=False, progress=False, threads=False)
         if raw is None or raw.empty:
             raise DataError(f"Yahoo returned no data for {list(tickers)} {start}..{end}")
-        return PriceHistory(adjusted=raw["Adj Close"][list(tickers)], close=raw["Close"][list(tickers)])
+        bars = {name: raw[name.capitalize()][list(tickers)] for name in BAR_FIELDS}
+        return PriceHistory(adjusted=raw["Adj Close"][list(tickers)], close=raw["Close"][list(tickers)], bars=bars)
 
 
 def last_finished_session(now: datetime) -> date:
@@ -103,7 +117,12 @@ def clean_history(history: PriceHistory, tickers: Sequence[str], cutoff: date) -
     if adjusted.index.has_duplicates:
         raise DataError("Duplicate dates in the data")
 
-    cleaned = PriceHistory(adjusted, close)
+    # Bars are kept on the same days; a missing bar is left as NaN for the
+    # strategies that need bars to reject, rather than dropping the day.
+    bars = None
+    if history.bars is not None:
+        bars = {k: v.reindex(index=adjusted.index, columns=list(tickers)) for k, v in history.bars.items()}
+    cleaned = PriceHistory(adjusted, close, bars)
     if (cutoff - cleaned.last_date).days > MAX_STALENESS_DAYS:
         raise DataError(f"Newest complete bar is {cleaned.last_date}, more than "
                         f"{MAX_STALENESS_DAYS} days before {cutoff}: the feed looks stale")

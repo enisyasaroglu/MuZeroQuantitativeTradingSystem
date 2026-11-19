@@ -28,6 +28,8 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta, timezone
 from typing import List, Optional
 
+import pandas as pd
+
 from src.env.costs import CostModel
 from src.execution.broker import SimulatedBroker
 from src.service.config import PortfolioConfig, Settings
@@ -35,7 +37,7 @@ from src.service.market_data import MarketData, PriceHistory, clean_history, las
 from src.service.rebalance import plan_orders
 from src.service.risk import RiskContext, RiskEvent, RiskState, apply_risk, stop_loss_checks
 from src.service.store import DayRecord, Store
-from src.service.strategies import get_strategy
+from src.service.strategies import StrategyContext, get_strategy
 from src.service.universe import ASSET_CLASSES
 
 log = logging.getLogger("trading.daily")
@@ -89,7 +91,7 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         return DayResult(portfolio_id, day, "skipped", f"ledger is already at {state.date}")
 
     tickers = list(config.tickers)
-    history = PriceHistory(history.adjusted[tickers], history.close[tickers])
+    history = history.select(tickers)
     prices = history.close.iloc[-1]
     broker = SimulatedBroker(state.cash, CostModel(fee_rate=config.fee_rate, slippage=config.slippage),
                              state.positions)
@@ -97,7 +99,12 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
     risk_state = RiskState(equity=equity_before, peak_equity=max(state.peak_equity, equity_before),
                            previous_equity=state.equity, kill_switch=bool(portfolio["kill_switch"]))
 
-    wanted = strategy.target_weights(history.adjusted)
+    if getattr(strategy, "uses_context", False):
+        holdings = pd.Series({s: broker.positions.get(s, 0.0) * float(prices[s]) / equity_before
+                              for s in tickers}) if equity_before > 0 else pd.Series(0.0, index=tickers)
+        wanted = strategy.target_weights(history.adjusted, StrategyContext(history, holdings))
+    else:
+        wanted = strategy.target_weights(history.adjusted)
     context = risk_context(store, portfolio_id, config, history, broker.positions, equity_before)
     decision = apply_risk(wanted, risk_state, config.risk, context)
 
@@ -153,7 +160,7 @@ class CachedMarketData:
     def history(self, tickers, start, end):
         raw = self.source.history(tickers, start, end)
         complete = raw.adjusted.notna().all(axis=1) & raw.close.notna().all(axis=1)
-        self.store.save_prices(raw.adjusted[complete], raw.close[complete])
+        self.store.save_prices(raw.adjusted[complete], raw.close[complete], raw.bars)
         return raw
 
 

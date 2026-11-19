@@ -17,6 +17,7 @@ risk_events        every risk rule that fired, why, and for which asset
 orders, fills      every order and its execution
 run_log            every job attempt (completed, skipped, failed)
 prices             cached daily prices (adjusted and raw close) per symbol
+bars               cached raw open, high, low and volume per symbol and day
 backtests          saved backtest requests and results
 code_strategies    strategies written in the Strategy Builder
 strategy_versions  every saved version of their code (portfolios pin a version)
@@ -36,11 +37,11 @@ import sqlalchemy as sa
 
 from src.service.config import PORTFOLIO_ID, PortfolioConfig, RiskLimits
 
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
 # Migrations from an older version. Each is additive (new tables only),
 # which metadata.create_all handles; a change to an existing column would
 # need a real migration tool (Alembic).
-ADDITIVE_MIGRATIONS = {2: "add code_strategies and strategy_versions"}
+ADDITIVE_MIGRATIONS = {2: "add code_strategies and strategy_versions", 3: "add bars"}
 metadata = sa.MetaData()
 
 schema_info = sa.Table("schema_info", metadata, sa.Column("version", sa.Integer, primary_key=True))
@@ -138,6 +139,15 @@ prices = sa.Table(
     sa.Column("date", sa.String(10), primary_key=True),
     sa.Column("adj_close", sa.Float, nullable=False),
     sa.Column("close", sa.Float, nullable=False),
+)
+bars = sa.Table(
+    "bars", metadata,
+    sa.Column("symbol", sa.String(16), primary_key=True),
+    sa.Column("date", sa.String(10), primary_key=True),
+    sa.Column("open", sa.Float, nullable=False),
+    sa.Column("high", sa.Float, nullable=False),
+    sa.Column("low", sa.Float, nullable=False),
+    sa.Column("volume", sa.Float, nullable=False),
 )
 backtests = sa.Table(
     "backtests", metadata,
@@ -417,19 +427,46 @@ class Store:
 
     # ---------- prices ----------
 
-    def save_prices(self, adjusted: pd.DataFrame, close: pd.DataFrame):
+    def save_prices(self, adjusted: pd.DataFrame, close: pd.DataFrame,
+                    day_bars: Optional[Dict[str, pd.DataFrame]] = None):
         """Store complete daily prices, replacing what is there for those days
-        (Yahoo revises adjusted prices when dividends are paid)."""
+        (Yahoo revises adjusted prices when dividends are paid). `day_bars`
+        (raw open, high, low, volume) are stored where all four are known."""
         if adjusted.empty:
             return
+        symbols = list(adjusted.columns)
         days = [d.date().isoformat() for d in adjusted.index]
         rows = [{"symbol": symbol, "date": day, "adj_close": float(adjusted.at[stamp, symbol]),
                  "close": float(close.at[stamp, symbol])}
-                for stamp, day in zip(adjusted.index, days) for symbol in adjusted.columns]
+                for stamp, day in zip(adjusted.index, days) for symbol in symbols]
+        bar_rows = []
+        if day_bars is not None:
+            frames = {k: v.reindex(index=adjusted.index, columns=symbols) for k, v in day_bars.items()}
+            for stamp, day in zip(adjusted.index, days):
+                for symbol in symbols:
+                    values = {k: frames[k].at[stamp, symbol] for k in ("open", "high", "low", "volume")}
+                    if all(pd.notna(v) for v in values.values()):
+                        bar_rows.append({"symbol": symbol, "date": day, **{k: float(v) for k, v in values.items()}})
         with self.engine.begin() as conn:
-            conn.execute(prices.delete().where(prices.c.symbol.in_(list(adjusted.columns))
+            conn.execute(prices.delete().where(prices.c.symbol.in_(symbols)
                                                & prices.c.date.between(min(days), max(days))))
             conn.execute(prices.insert(), rows)
+            if bar_rows:
+                conn.execute(bars.delete().where(bars.c.symbol.in_(symbols)
+                                                 & bars.c.date.between(min(days), max(days))))
+                conn.execute(bars.insert(), bar_rows)
+
+    def load_bars(self, tickers: Sequence[str], start: str, end: str) -> Dict[str, pd.DataFrame]:
+        """Raw open, high, low and volume as wide frames (empty if none cached)."""
+        rows = self._rows(sa.select(bars).where(bars.c.symbol.in_(list(tickers))
+                                                & bars.c.date.between(start, end)))
+        names = ("open", "high", "low", "volume")
+        if not rows:
+            return {k: pd.DataFrame(columns=list(tickers)) for k in names}
+        frame = pd.DataFrame(rows)
+        frame["date"] = pd.to_datetime(frame["date"])
+        return {k: frame.pivot(index="date", columns="symbol", values=k).reindex(columns=list(tickers)).sort_index()
+                for k in names}
 
     def load_prices(self, tickers: Sequence[str], start: str, end: str):
         """(adjusted, close) wide frames for the cached days, or empty frames."""

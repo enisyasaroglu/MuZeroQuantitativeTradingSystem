@@ -13,7 +13,7 @@ from src.service.code_strategy import CodeStrategy, StrategyCodeError, run_sandb
 from src.service.config import PortfolioConfig, Settings
 from src.service.daily import backfill
 from src.service.market_data import PriceHistory
-from src.service.store import Store
+from src.service.store import SCHEMA_VERSION, Store
 from src.service.strategies import get_strategy
 from src.service.strategy_library import TEMPLATES
 
@@ -132,7 +132,7 @@ def test_a_version_2_database_is_migrated(tmp_path):
     store = Store(url)
     assert store.save_code_strategy("mom", "", MOMENTUM, 30, "") == 1
     with engine.connect() as conn:
-        assert conn.execute(sa.text("SELECT version FROM schema_info")).scalar() == 3
+        assert conn.execute(sa.text("SELECT version FROM schema_info")).scalar() == SCHEMA_VERSION
 
 
 # ---------- trading with a code strategy ----------

@@ -1,0 +1,185 @@
+"""
+The trained multi-asset MuZero agent as a service strategy.
+
+Each day after the close it rebuilds the observation the agent was trained
+on, runs its tree search (temperature 0, no exploration noise, so the same
+inputs always give the same decision) and turns the chosen action into
+target weights. The risk engine then treats those weights like any other
+strategy's.
+
+Features are built exactly as in training (src/pipeline/processor.py):
+fully adjusted daily bars (Yahoo's auto-adjust: open, high and low scaled
+by adjusted close / close), log returns, the same technical indicators,
+then z-scored with each asset's training-split mean and standard
+deviation, which are saved in the model's config. Indicators are computed
+on the last FEATURE_ROWS days only, so a decision depends on a fixed
+window of data whether it is made live, in a backfill or in a backtest.
+
+Actions (MultiAssetTradingEnv): 0 cash, 1 equal weight, 2..7 all in one
+ETF (in alphabetical order), 8 risk parity on the last 60 days' returns.
+In training the risk-parity weights were re-solved every 20 days; here
+they are re-solved on each day the action is chosen.
+
+The model only knows the six ETFs it was trained on, and its training
+data ends on 2021-03-12. It showed no edge over equal weight in the
+pre-registered evaluation (docs/results/); it is traded to see how it
+behaves live, not because it is expected to make money.
+"""
+
+import json
+import os
+from typing import Optional
+
+import numpy as np
+import pandas as pd
+
+from configs.base_config import config as research_config
+from src.portfolio.constraints import PortfolioConstraints
+from src.portfolio.methods.risk_parity import RiskParityOptimizer
+from src.portfolio.portfolio import Portfolio
+from src.service.market_data import PriceHistory
+from src.service.strategies import InsufficientHistory, StrategyContext
+
+MODEL_DIR = os.environ.get("TRADING_MUZERO_MODEL", os.path.join("models", "muzero_multi_asset"))
+FEATURE_ROWS = 250  # days of bars the indicators are computed on
+OPTIMIZER_LOOKBACK = 60  # days of returns behind the risk-parity action, as in training
+EPSILON = 1e-8
+
+
+def has_model(model_dir: str = MODEL_DIR) -> bool:
+    return os.path.exists(os.path.join(model_dir, "config.json"))
+
+
+class MuZeroStrategy:
+    """MuZero: plans with a learned model of the market and picks one of nine portfolios.
+
+    Every day it encodes the last 60 days of indicators for the six ETFs
+    plus its current holdings, searches 150 imagined futures with its
+    learned dynamics model, and picks cash, equal weight, one ETF, or risk
+    parity. Pre-registered evaluation found no edge over equal weight;
+    treat it as an experiment.
+    """
+
+    name = "muzero"
+    kind = "learned"
+    uses_context = True
+
+    def __init__(self, model_dir: str = MODEL_DIR):
+        self.model_dir = model_dir
+        with open(os.path.join(model_dir, "config.json"), encoding="utf-8") as handle:
+            saved = json.load(handle)
+        self._saved = saved
+        self.feature_cols = list(saved["feature_cols"])
+        self.stats = saved["normalisation_stats"]["per_ticker"]
+        self.required_tickers = tuple(sorted(self.stats))
+        self.window = research_config.LOOKBACK_WINDOW
+        self.lookback = FEATURE_ROWS + 1
+        self.action_names = (["Cash", "EqualWeight"] + [f"All-{t}" for t in self.required_tickers]
+                             + ["RiskParity"])
+        train_end = next(iter(self.stats.values()))["train_end"][:10]
+        self.params = {"model": os.path.basename(model_dir), "seed": saved.get("seed"),
+                       "episodes": saved.get("episode"), "simulations": saved["num_simulations"],
+                       "trained_until": train_end, "assets": list(self.required_tickers)}
+        self._agent = None
+
+    # ---------- model ----------
+
+    def _load_agent(self):
+        """Load the network once, on first use (torch is slow to import)."""
+        if self._agent is None:
+            from dataclasses import fields
+
+            import torch
+
+            from configs.muzero_config import MuZeroConfig
+            from src.agents.muzero.muzero_agent import MuZeroAgent
+
+            known = {f.name for f in fields(MuZeroConfig)}
+            cfg = MuZeroConfig(**{k: v for k, v in self._saved.items() if k in known})
+            n_assets = len(self.required_tickers)
+            agent = MuZeroAgent(cfg, (self.window, n_assets * len(self.feature_cols) + n_assets))
+            state = torch.load(os.path.join(self.model_dir, "muzero.pth"), map_location="cpu", weights_only=True)
+            agent.network.load_state_dict(state)
+            agent.network.eval()
+            self._agent = agent
+        return self._agent
+
+    # ---------- observation ----------
+
+    def asset_features(self, history: PriceHistory, ticker: str) -> pd.DataFrame:
+        """One asset's normalised features, one row per day (date index)."""
+        from src.pipeline.processor import DataProcessor
+
+        if history.bars is None:
+            raise InsufficientHistory("muzero needs daily bars (open, high, low, volume); none were loaded")
+        rows = slice(-self.lookback, None)
+        adjusted = history.adjusted[ticker].iloc[rows]
+        factor = adjusted / history.close[ticker].iloc[rows]
+        frame = pd.DataFrame({
+            "date": adjusted.index,
+            "open": (history.bars["open"][ticker].iloc[rows] * factor).to_numpy(),
+            "high": (history.bars["high"][ticker].iloc[rows] * factor).to_numpy(),
+            "low": (history.bars["low"][ticker].iloc[rows] * factor).to_numpy(),
+            "close": adjusted.to_numpy(),
+            "volume": history.bars["volume"][ticker].iloc[rows].to_numpy(),
+        })
+        if frame.isna().any().any():
+            missing = frame.loc[frame.isna().any(axis=1), "date"].dt.date.astype(str).tolist()
+            raise InsufficientHistory(f"muzero: missing daily bars for {ticker} on {missing[:5]}")
+
+        processor = DataProcessor()
+        frame = processor.add_technical_indicators(processor.add_log_returns(frame))
+        stats = self.stats[ticker]
+        mean, std = stats["mean"], stats["std"]
+        out = pd.DataFrame(index=pd.DatetimeIndex(frame["date"]))
+        for col in self.feature_cols:
+            if col == "log_return_norm":
+                values = (frame["log_return"] - mean["log_return"]) / (std["log_return"] + EPSILON)
+            else:
+                values = (frame[col] - mean[col]) / (std[col] + EPSILON)
+            out[col] = values.to_numpy()
+        return out
+
+    def observation(self, history: PriceHistory, holdings: pd.Series) -> np.ndarray:
+        """(60, 6 x features + 6): each day's features per asset, then current weights."""
+        features = [self.asset_features(history, t) for t in self.required_tickers]
+        if any(len(f) < self.window for f in features):
+            raise InsufficientHistory(f"muzero needs {self.lookback} days of bars to compute "
+                                      f"{self.window} days of indicators")
+        window = np.stack([f.iloc[-self.window:].to_numpy() for f in features], axis=1)  # (days, assets, features)
+        panel = window.reshape(self.window, -1)
+        held = holdings.reindex(list(self.required_tickers)).fillna(0.0).to_numpy()
+        return np.concatenate([panel, np.tile(held, (self.window, 1))], axis=1).astype(np.float32)
+
+    # ---------- decision ----------
+
+    def action_weights(self, action: int, adjusted: pd.DataFrame) -> np.ndarray:
+        n = len(self.required_tickers)
+        if action == 0:
+            return np.zeros(n)
+        if action == 1:
+            return np.full(n, 1.0 / n)
+        if 2 <= action < 2 + n:
+            weights = np.zeros(n)
+            weights[action - 2] = 1.0
+            return weights
+        log_returns = np.log(adjusted[list(self.required_tickers)]).diff().dropna().to_numpy()
+        portfolio = Portfolio(n, RiskParityOptimizer(), PortfolioConstraints(), lookback=OPTIMIZER_LOOKBACK)
+        return np.asarray(portfolio.propose_weights(len(log_returns), log_returns), dtype=np.float64)
+
+    def decide(self, history: PriceHistory, holdings: pd.Series) -> int:
+        """The action the agent picks with these prices and holdings."""
+        obs = self.observation(history, holdings)
+        action, _, _ = self._load_agent().select_action(obs, temperature=0.0, add_exploration_noise=False)
+        return int(action)
+
+    def target_weights(self, prices: pd.DataFrame, context: Optional[StrategyContext] = None) -> pd.Series:
+        if context is None:
+            raise ValueError("muzero needs the strategy context (bars and holdings)")
+        if set(prices.columns) != set(self.required_tickers):
+            raise ValueError(f"muzero trades exactly {list(self.required_tickers)}, got {list(prices.columns)}")
+        if len(prices) < self.lookback:
+            raise InsufficientHistory(f"muzero needs {self.lookback} days of prices, got {len(prices)}")
+        action = self.decide(context.history, context.holdings)
+        weights = self.action_weights(action, context.history.adjusted)
+        return pd.Series(weights, index=list(self.required_tickers)).reindex(prices.columns)

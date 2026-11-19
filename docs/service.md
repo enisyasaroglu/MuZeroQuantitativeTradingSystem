@@ -77,15 +77,27 @@ after 16:15 New York time, for the newest complete session d, for each active po
 
 ## Strategies
 
-The contract (`src/service/strategies.py`): adjusted prices up to the decision day in, long-only target weights out (summing to at most 1; the rest is cash). A strategy never sees positions or limits.
+The contract (`src/service/strategies.py`): adjusted prices up to the decision day in, long-only target weights out (summing to at most 1; the rest is cash). A strategy never sees risk limits. The one exception to "never sees positions" is a strategy with `uses_context = True` (MuZero): it also gets the full price history with daily bars and its current holdings, because the agent was trained to observe its own portfolio.
 
 | Strategy | Rule |
 |---|---|
+| `muzero` | The trained multi-asset MuZero agent (below) picks cash, equal weight, one ETF, or risk parity |
 | `equal_weight` | An equal share in each asset |
 | `risk_parity` | Equal risk contribution from the last 60 days' covariance |
 | `momentum_top3` | One third each in the three assets with the best 6-month return, cash for any with a negative return |
 
-Universe (`src/service/universe.py`): the six ETFs (SPY, EFA, EEM, IEF, TLT, GLD) and about a hundred US large-cap stocks. The stock list is today's large caps, so backtests over past years are optimistic (survivorship bias). On first start the service creates one portfolio per strategy plus `momentum_managed` (momentum with every risk rule switched on, to show them at work).
+Universe (`src/service/universe.py`): the six ETFs (SPY, EFA, EEM, IEF, TLT, GLD) and about a hundred US large-cap stocks. The stock list is today's large caps, so backtests over past years are optimistic (survivorship bias). On first start the service creates one portfolio per strategy (MuZero first) plus `momentum_managed` (momentum with every risk rule switched on, to show them at work).
+
+## MuZero, the learned agent
+
+`src/service/muzero_strategy.py` trades the multi-asset MuZero model in `models/muzero_multi_asset/` (seed 1 at episode 500, chosen as the seed with the best validation Sharpe at baseline costs, without looking at the test split; another model folder can be set with `TRADING_MUZERO_MODEL`).
+
+- **Same inputs as in training.** Every day it rebuilds the agent's observation from daily bars: fully adjusted open, high, low and close (as Yahoo's auto-adjust, which the training data used), volume, the same eight indicators, z-scored with each ETF's training-split statistics saved in the model config, plus its current weights. Tested against the processed dataset: the largest difference is under 0.001 standard deviations.
+- **Deterministic.** Tree search with temperature 0 and no exploration noise; indicators are computed on a fixed 250-day window, so live, backfill and backtest give identical decisions (tested).
+- **Fixed assets.** It only knows EEM, EFA, GLD, IEF, SPY and TLT; a portfolio or backtest with other assets is refused. Picking it in the app fills in those assets.
+- **Daily bars.** It needs open, high, low and volume, which the price cache now stores (`bars` table). A backtest downloads them when the cache lacks them.
+- **Risk rules still apply.** Its "all in one ETF" actions are cut by the per-asset cap (40% by default), with the rest in cash. Raise `max_weight` for that portfolio to let it hold one ETF fully.
+- **No demonstrated edge.** In the pre-registered evaluation (`docs/results/`) the multi-asset MuZero seeds did not beat equal weight, and they rarely changed position. Its training data ends on 2021-03-12. It is traded as an experiment, not because it is expected to make money.
 
 ## Strategies written in the Strategy Builder
 
@@ -144,7 +156,7 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 
 ## Data model
 
-`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders`, `fills`, `run_log`, `prices` (cache), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
+`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders`, `fills`, `run_log`, `prices` and `bars` (cache: adjusted and raw close; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
 
 ## Known limitations
 
@@ -154,7 +166,7 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 - **No exchange calendar.** Holidays are handled by the data (no bar, nothing to trade).
 - **Simple schema migrations only.** Adding tables migrates automatically (version 2 to 3 did); changing existing columns needs a fresh database until Alembic is added.
 - **Read endpoints are unauthenticated.** The API binds to localhost; put it behind a login proxy before exposing it.
-- **The research agents are not traded live.** None has shown an edge over simple baselines; wrapping one as a strategy is a small step once one does.
+- **Only MuZero of the research agents is traded**, and none has shown an edge over simple baselines (see above).
 
 ## Next steps
 

@@ -54,7 +54,7 @@ export default function Backtests() {
         <Panel title="New backtest">
           <div className="fields">
             <label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" /></label>
-            <label className="field">Strategy<StrategySelect value={strategy} onChange={setStrategy} /></label>
+            <label className="field">Strategy<StrategySelect value={strategy} onChange={setStrategy} onRequiredTickers={setTickers} /></label>
             <label className="field">Start<input type="date" required value={start} onChange={(e) => setStart(e.target.value)} /></label>
             <label className="field">End<input type="date" required value={end} onChange={(e) => setEnd(e.target.value)} /></label>
             <label className="field">Starting cash ($)
