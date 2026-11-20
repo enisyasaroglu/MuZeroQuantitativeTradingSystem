@@ -89,7 +89,7 @@ AXP|American Express|Financials
 C|Citigroup|Financials
 SCHW|Charles Schwab|Financials
 CB|Chubb|Financials
-MMC|Marsh McLennan|Financials
+MRSH|Marsh McLennan|Financials
 USB|U.S. Bancorp|Financials
 LLY|Eli Lilly|Health Care
 UNH|UnitedHealth|Health Care
