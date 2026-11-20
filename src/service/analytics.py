@@ -14,7 +14,8 @@ VaR (value at risk) at 95%: the one-day loss exceeded on 5% of days.
 CVaR (expected shortfall): the average loss on those worst 5% of days.
 """
 
-from typing import Dict, List, Optional
+from datetime import timedelta
+from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
@@ -24,15 +25,38 @@ from src.utils import metrics
 TRADING_DAYS = 252
 Z_95 = 1.6448536269514722
 MIN_DAYS = 20  # fewer realised days than this: realised risk numbers are not shown
+RISK_FREE_SERIES = "DTB3"  # FRED: 3-month Treasury bill, % a year
 
 
-def performance(values: List[float]) -> dict:
+def performance(values: List[float], risk_free=0.0) -> dict:
+    """`risk_free`: annual rate as a fraction, one number or one per return (len(values) - 1)."""
     if len(values) < 3:
         return {}
     return {"total_return": metrics.total_return(values), "cagr": metrics.cagr(values),
-            "volatility": metrics.annualized_volatility(values), "sharpe": metrics.sharpe_ratio(values),
-            "sortino": metrics.sortino_ratio(values), "max_drawdown": metrics.max_drawdown(values),
+            "volatility": metrics.annualized_volatility(values),
+            "sharpe": metrics.sharpe_ratio(values, risk_free_rate=risk_free),
+            "sortino": metrics.sortino_ratio(values, risk_free_rate=risk_free),
+            "max_drawdown": metrics.max_drawdown(values),
             "calmar": metrics.calmar_ratio(values), "win_rate": metrics.win_rate(values)}
+
+
+def risk_free_daily(fetch: Optional[Callable[[str, str, str], pd.Series]],
+                    days: pd.DatetimeIndex) -> Tuple[pd.Series, Optional[str]]:
+    """The 3-month T-bill rate as a daily return for each of `days`: the rate known at the
+    previous close, divided by 252. Zero, with a note why, if it cannot be loaded."""
+    zero = pd.Series(0.0, index=days)
+    if fetch is None:
+        return zero, "No risk-free rate source is configured: Sharpe and Sortino use 0%, which flatters " \
+                     "every strategy alike when cash pays interest."
+    try:
+        start = (days[0] - timedelta(days=21)).date().isoformat()
+        rates = fetch(RISK_FREE_SERIES, start, days[-1].date().isoformat()).dropna()
+    except Exception as exc:  # the evaluation still runs; the report says so
+        return zero, f"The T-bill rate could not be loaded ({type(exc).__name__}): Sharpe and Sortino use 0%."
+    if rates.empty:
+        return zero, "No T-bill rates for the period: Sharpe and Sortino use 0%."
+    known = rates.reindex(rates.index.union(days)).ffill().shift(1).reindex(days).bfill()
+    return (known / 100.0 / TRADING_DAYS).astype(float), None
 
 
 def realised_risk(curve: List[dict], benchmark: Optional[pd.Series]) -> dict:

@@ -115,6 +115,7 @@ export const api = {
   evaluations: () => request<EvaluationItem[]>("/api/evaluations"),
   evaluation: (id: number) => request<EvaluationItem>(`/api/evaluations/${id}`),
   runEvaluation: (body: EvaluationRequest) => post<EvaluationItem>("/api/evaluations", body),
+  rerunEvaluation: (id: number) => post<EvaluationItem>(`/api/evaluations/${id}/rerun`, {}),
   marketSnapshot: () => request<MarketSnapshot>("/api/market/snapshot"),
   intraday: () => request<Record<string, { time: string; value: number }[]>>("/api/market/intraday"),
   history: (symbol: string, range: string) =>

@@ -9,6 +9,7 @@ Command line for the trading service.
     python -m src.service kill-switch on --portfolio momentum_top3 --reason "manual review"
     python -m src.service evaluate docs/evaluations/etf_strategies.json --out docs/evaluations
                                                  compare strategies; writes a JSON and a Markdown report
+                                                 (--snapshot <sha>: rerun on an earlier report's exact data)
 
 Settings come from environment variables (see src/service/config.py).
 run-daily exits with status 1 if any portfolio failed, so a scheduler
@@ -19,6 +20,7 @@ import argparse
 import logging
 import sys
 import time
+from typing import Optional
 from datetime import date
 
 from src.service.config import Settings
@@ -29,8 +31,10 @@ from src.service.store import Store
 log = logging.getLogger("trading")
 
 
-def run_evaluation_file(store, market_data, spec_path: str, out_dir: str) -> int:
-    """Run an evaluation described in a JSON file and write its reports next to it."""
+def run_evaluation_file(store, market_data, spec_path: str, out_dir: str, risk_free=None,
+                        snapshot: Optional[str] = None) -> int:
+    """Run an evaluation described in a JSON file and write its reports next to it.
+    With `snapshot`, on exactly the prices and rates of an earlier run."""
     import json
     import os
 
@@ -40,7 +44,8 @@ def run_evaluation_file(store, market_data, spec_path: str, out_dir: str) -> int
         spec = EvaluationSpec.from_dict(json.load(handle))
     name = os.path.splitext(os.path.basename(spec_path))[0]
     report = evaluate(spec, store, market_data, lambda fraction, message: log.info("%3.0f%% %s", fraction * 100,
-                                                                                  message))
+                                                                                  message),
+                      risk_free=risk_free, snapshot=snapshot)
     os.makedirs(out_dir, exist_ok=True)
     base = os.path.join(out_dir, f"{name}.report")
     with open(base + ".json", "w", encoding="utf-8") as handle:
@@ -92,6 +97,7 @@ def main(argv=None) -> int:
     p_eval = sub.add_parser("evaluate", help="compare strategies under identical conditions")
     p_eval.add_argument("spec", help="JSON file: an evaluation request (see docs/service.md)")
     p_eval.add_argument("--out", default=".", help="folder for <spec name>.report.json and .report.md")
+    p_eval.add_argument("--snapshot", help="rerun on the data snapshot of an earlier report (its provenance.snapshot)")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -115,7 +121,8 @@ def main(argv=None) -> int:
     if args.command == "scheduler":
         scheduler_loop(store, settings, market_data, args.interval)
     if args.command == "evaluate":
-        return run_evaluation_file(store, market_data, args.spec, args.out)
+        from src.service.alternative import fred_fetcher
+        return run_evaluation_file(store, market_data, args.spec, args.out, fred_fetcher(), args.snapshot)
     if args.command == "kill-switch":
         store.set_kill_switch(args.portfolio, args.state == "on", args.reason)
         print(f"{args.portfolio}: kill switch {args.state} ({args.reason})")

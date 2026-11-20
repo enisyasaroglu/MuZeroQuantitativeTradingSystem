@@ -201,7 +201,17 @@ function EvaluationView({ item }: { item: EvaluationItem }) {
 }
 
 function Report({ item, report }: { item: EvaluationItem; report: EvaluationReport }) {
+  const client = useQueryClient();
+  const navigate = useNavigate();
+  const rerun = useMutation({
+    mutationFn: () => api.rerunEvaluation(item.id),
+    onSuccess: (e) => {
+      client.invalidateQueries({ queryKey: ["evaluations"] });
+      navigate(`/strategies/compare/${e.id}`);
+    },
+  });
   const p = report.provenance;
+  const luck = report.summary.find((r) => r.deflated_sharpe)?.deflated_sharpe?.expected_max_sharpe;
   const labels = report.summary.filter((r) => r.strategy !== "benchmark").map((r) => r.label);
   const columns = [...labels, p.benchmark];
   const series = columns.map((key, i) => ({
@@ -213,12 +223,17 @@ function Report({ item, report }: { item: EvaluationItem; report: EvaluationRepo
     <div className="stack">
       <Panel title={<span className="row">{item.name}<Badge>{p.first_day} → {p.last_day}</Badge></span>}
         extra={<span className="row">
+          {p.snapshot && <button type="button" className="ghost" disabled={rerun.isPending}
+            title="The same request on exactly the same prices and rates, with the current code"
+            onClick={() => rerun.mutate()}>Rerun on the same data</button>}
           <a href={`/api/evaluations/${item.id}/report.md`}>Markdown report</a>
           <a href={`/api/evaluations/${item.id}`} target="_blank" rel="noreferrer">JSON</a></span>}>
         <p className="small muted">{p.trading_days} trading days · {report.spec.tickers.join(", ")} · fees{" "}
           {pct(report.spec.fee_rate, 2)}, slippage {pct(report.spec.slippage, 3)} · fills{" "}
           {report.spec.execution.replace("_", " ")} · {money(report.spec.initial_cash)} · {p.runs} simulations ·
-          code <code>{p.code_version.slice(0, 12)}</code> · data <code>{p.data_sha256.slice(0, 12)}</code></p>
+          code <code>{p.code_version.slice(0, 12)}</code> · data <code>{p.data_sha256.slice(0, 12)}</code> ·
+          risk-free rate {p.risk_free ?? "zero"}{p.risk_free_average ? `, ${pct(p.risk_free_average, 2)} a year` : ""}</p>
+        {rerun.error && <ErrorBox error={rerun.error} />}
         <div className="notice warn"><b>Read this first</b><ul>{report.warnings.map((w) => <li key={w}>{w}</li>)}</ul></div>
         <MultiLine data={report.curves} series={series} format={(v) => num(v, 3)} />
         <Legend series={series} />
@@ -234,6 +249,13 @@ function Report({ item, report }: { item: EvaluationItem; report: EvaluationRepo
           { key: "volatility", label: "Vol", right: true, render: (r) => pct(r.volatility) },
           { key: "sharpe", label: "Sharpe", right: true, render: (r) => <span title={ci(r.sharpe_ci)}>{num(r.sharpe)}</span> },
           { key: "sharpe_ci", label: "Sharpe 95% CI", right: true, render: (r) => ci(r.sharpe_ci) },
+          { key: "deflated", label: "Deflated Sharpe", right: true, render: (r) => {
+            const d = r.deflated_sharpe;
+            if (!d || d.probability == null) return "–";
+            return <span className={d.probability >= 0.95 ? "good" : d.probability < 0.5 ? "bad" : ""}
+              title={`Probability the Sharpe beats the best of ${d.trials} skill-less strategies (${num(
+                d.expected_max_sharpe)})`}>{pct(d.probability, 0)}</span>;
+          } },
           { key: "sortino", label: "Sortino", right: true, render: (r) => num(r.sortino) },
           { key: "max_drawdown", label: "Max DD", right: true, render: (r) => pct(r.max_drawdown) },
           { key: "var_95", label: "VaR 95", right: true, render: (r) => pct(r.var_95, 2) },
@@ -245,7 +267,11 @@ function Report({ item, report }: { item: EvaluationItem; report: EvaluationRepo
           { key: "turnover_per_year", label: "Turnover / yr", right: true, render: (r) => num(r.turnover_per_year, 1) },
           { key: "average_exposure", label: "Invested", right: true, render: (r) => pct(r.average_exposure, 0) },
         ]} />
-        <p className="small muted">A difference interval that contains zero means no detectable difference.</p>
+        <p className="small muted">A difference interval that contains zero means no detectable difference.
+          Sharpe, Sortino and alpha are over the T-bill rate.{p.trials ? <> Deflated Sharpe: the probability the
+          Sharpe is real, allowing for the {p.trials} strategy configurations tried in this database; the best
+          of {p.trials} strategies with no skill would show a Sharpe of about {num(luck)} by luck. 95% or more
+          is convincing.</> : null}</p>
       </Panel>
 
       <Panel title={`Rolling ${report.rolling.window_months}-month windows`} extra="each window on its own">

@@ -567,7 +567,7 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
                                      tickers=tuple(body.tickers or settings.tickers), risk=body.risk.limits(),
                                      execution=body.execution, strategy_params=body.strategy_params)
             config = config.validate(store).pinned(store)  # saved with every setting written out
-            result = run_backtest(config, body.start, body.end, store, market_data)
+            result = run_backtest(config, body.start, body.end, store, market_data, risk_free=fred)
         except (ValueError, BacktestError) as exc:
             invalid(exc)
         backtest_id = store.save_backtest(body.name, config, body.start.isoformat(), body.end.isoformat(),
@@ -589,11 +589,11 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
 
     store.fail_interrupted_evaluations()
 
-    def run_evaluation(evaluation_id: int, spec: EvaluationSpec):
+    def run_evaluation(evaluation_id: int, spec: EvaluationSpec, snapshot: Optional[str] = None):
         def progress(fraction: float, message: str):
             store.update_evaluation(evaluation_id, progress=round(fraction, 3), message=message)
         try:
-            report = evaluate(spec, store, market_data, progress)
+            report = evaluate(spec, store, market_data, progress, risk_free=fred, snapshot=snapshot)
             store.update_evaluation(evaluation_id, status="completed", progress=1.0, message="done", report=report)
         except Exception as exc:  # reported in the evaluation, not lost in a thread
             log.exception("evaluation %s failed", evaluation_id)
@@ -601,14 +601,17 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
 
     @app.post("/api/evaluations", status_code=202, dependencies=[Depends(require_token)])
     def create_evaluation(body: EvaluationBody):
-        if any(e["status"] == "running" for e in store.list_evaluations(limit=20)):
-            raise HTTPException(409, "An evaluation is already running; wait for it to finish")
         try:
             spec = prepare(body.spec(settings), store)
         except ValueError as exc:
             invalid(exc)
-        evaluation_id = store.create_evaluation(body.name, spec.to_dict())
-        threading.Thread(target=run_evaluation, args=(evaluation_id, spec), daemon=True,
+        return start_evaluation(body.name, spec)
+
+    def start_evaluation(name: str, spec: EvaluationSpec, snapshot: Optional[str] = None) -> dict:
+        if any(e["status"] == "running" for e in store.list_evaluations(limit=20)):
+            raise HTTPException(409, "An evaluation is already running; wait for it to finish")
+        evaluation_id = store.create_evaluation(name, spec.to_dict())
+        threading.Thread(target=run_evaluation, args=(evaluation_id, spec, snapshot), daemon=True,
                          name=f"evaluation-{evaluation_id}").start()
         return store.get_evaluation(evaluation_id)
 
@@ -625,6 +628,16 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     @app.get("/api/evaluations/{evaluation_id}")
     def get_evaluation(evaluation_id: int):
         return evaluation_or_404(evaluation_id)
+
+    @app.post("/api/evaluations/{evaluation_id}/rerun", status_code=202, dependencies=[Depends(require_token)])
+    def rerun_evaluation(evaluation_id: int):
+        """The same request on the same data snapshot, with the current code."""
+        found = evaluation_or_404(evaluation_id)
+        snapshot = ((found["report"] or {}).get("provenance") or {}).get("snapshot")
+        if not snapshot:
+            raise HTTPException(409, f"Evaluation {evaluation_id} has no data snapshot to rerun on")
+        return start_evaluation(f"{found['name']} (rerun of #{evaluation_id})"[:128],
+                                EvaluationSpec.from_dict(found["spec"]), snapshot)
 
     @app.get("/api/evaluations/{evaluation_id}/report.md", response_class=PlainTextResponse)
     def evaluation_markdown(evaluation_id: int):

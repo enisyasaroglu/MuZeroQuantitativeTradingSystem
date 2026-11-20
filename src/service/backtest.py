@@ -10,12 +10,12 @@ price cache, downloading (and caching) whatever is missing.
 
 from dataclasses import dataclass, replace
 from datetime import date, timedelta
-from typing import List, Optional
+from typing import Callable, List, Optional
 
 import numpy as np
 import pandas as pd
 
-from src.service.analytics import performance
+from src.service.analytics import RISK_FREE_SERIES, performance, risk_free_daily
 from src.service.code_strategy import CodeStrategy, PrecomputedStrategy
 from src.service.config import PortfolioConfig
 from src.service.daily import CachedMarketData, calendar_days_for, trade_portfolio_day
@@ -96,8 +96,10 @@ def simulate(config: PortfolioConfig, history: PriceHistory, days, store: Option
 
 
 def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
-                 market_data: Optional[MarketData] = None) -> dict:
-    """Trade `config` from `start` to `end`; return curve, metrics, trades and risk activity."""
+                 market_data: Optional[MarketData] = None, risk_free: Optional[Callable] = None) -> dict:
+    """Trade `config` from `start` to `end`; return curve, metrics, trades and risk activity.
+
+    `risk_free` fetches a FRED series; Sharpe and Sortino are then measured over the T-bill rate."""
     config = config.validate(store).pinned(store)
     if end <= start:
         raise BacktestError("end must be after start")
@@ -127,8 +129,10 @@ def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
 
     traded = sum(abs(o["quantity"]) * (o["price"] or 0) for o in orders)
     rules = pd.Series([e["rule"] for e in events], dtype=object).value_counts().to_dict() if events else {}
+    rf, rf_note = risk_free_daily(risk_free, days)
     summary = {
-        **performance(values),
+        **performance(values, rf.to_numpy() * 252),
+        "risk_free": rf_note or f"FRED {RISK_FREE_SERIES} (3-month T-bill)",
         "final_equity": values[-1],
         "orders": len(orders),
         "commission": float(sum(o["commission"] or 0 for o in orders)),

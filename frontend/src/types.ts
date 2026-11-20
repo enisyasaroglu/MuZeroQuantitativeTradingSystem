@@ -176,6 +176,7 @@ export interface BacktestSummary extends Performance {
   benchmark_return: number;
   days: number;
   execution?: Execution;  // missing in backtests saved before the option existed (same close)
+  risk_free?: string;     // what Sharpe and Sortino are measured over; missing before the T-bill rate was used
 }
 
 export interface BacktestListItem {
@@ -465,6 +466,8 @@ export interface EvaluationSummaryRow extends Partial<Performance> {
   information_ratio?: number;
   kill_switch_on?: string | null;
   sharpe_ci: [number, number];
+  /** Probability the Sharpe is real after `trials` configurations; null when returns do not vary. */
+  deflated_sharpe?: { trials: number; expected_max_sharpe: number; probability: number | null };
   sharpe_vs_benchmark_ci?: [number, number];
   sharpe_vs_reference_ci?: [number, number];
 }
@@ -474,6 +477,7 @@ export interface EvaluationReport {
   provenance: {
     created_at: string; code_version: string; data_sha256: string; first_day: string; last_day: string;
     trading_days: number; benchmark: string; reference: string; runs: number;
+    snapshot?: string; risk_free?: string; risk_free_average?: number; trials?: number;
   };
   warnings: string[];
   summary: EvaluationSummaryRow[];

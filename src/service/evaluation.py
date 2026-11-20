@@ -28,7 +28,13 @@ Analyses, all computed from those runs:
   costs         the same runs with costs multiplied (0x = before costs)
   sensitivity   each setting varied one at a time around its value
 
-Sharpe and Sortino use a zero risk-free rate for every strategy alike.
+Sharpe, Sortino and alpha are measured over the 3-month Treasury bill
+rate (FRED DTB3), the return of holding cash. Each strategy's Sharpe also
+gets a deflated Sharpe ratio: the probability that it is above zero after
+allowing for every strategy configuration tried in this database so far
+(Bailey and Lopez de Prado, 2014). The prices and rates an evaluation used
+are saved as a snapshot, so it can be rerun on exactly the same data.
+
 Nothing here says a strategy will make money: past results, many of them
 in-sample, with intervals that are usually wide. The report says so.
 """
@@ -39,12 +45,13 @@ import os
 import subprocess
 from dataclasses import asdict, dataclass, field, replace
 from datetime import date, datetime, timezone
+from statistics import NormalDist
 from typing import Callable, Dict, List, Optional, Tuple
 
 import numpy as np
 import pandas as pd
 
-from src.service.analytics import performance
+from src.service.analytics import RISK_FREE_SERIES, performance, risk_free_daily
 from src.service.backtest import BENCHMARK, BacktestError, MAX_YEARS, Simulation, load_history, simulate
 from src.service.config import PortfolioConfig, RiskLimits
 from src.service.market_data import MarketData, PriceHistory
@@ -53,6 +60,8 @@ from src.service.strategies import BUILT_IN, canonical_name, get_strategy
 from src.service.universe import BY_TICKER
 
 TRADING_DAYS = 252
+SNAPSHOT_DIR = os.environ.get("TRADING_SNAPSHOT_DIR", os.path.join("data", "service", "snapshots"))
+EULER_GAMMA = 0.5772156649015329
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 MAX_STRATEGIES = 8
 MIN_WINDOW_DAYS = 20
@@ -195,8 +204,9 @@ def daily_returns(sim: Simulation, initial_cash: float) -> pd.Series:
     return equity.pct_change().fillna(equity.iloc[0] / initial_cash - 1.0)
 
 
-def sharpe(returns) -> float:
-    returns = np.asarray(returns, dtype=float)
+def sharpe(returns, rf=0.0) -> float:
+    """Annualised Sharpe of daily `returns` over the daily risk-free rate `rf` (aligned with them)."""
+    returns = np.asarray(returns, dtype=float) - np.asarray(rf, dtype=float)
     if len(returns) < 2:
         return 0.0
     sd = returns.std(ddof=1)
@@ -209,17 +219,18 @@ def max_drawdown(returns) -> float:
     return float((wealth / peak - 1.0).min()) if len(wealth) else 0.0
 
 
-def window_stats(returns: pd.Series) -> dict:
-    return {"total_return": float(np.prod(1.0 + returns.to_numpy()) - 1.0), "sharpe": sharpe(returns),
+def window_stats(returns: pd.Series, rf: pd.Series) -> dict:
+    return {"total_return": float(np.prod(1.0 + returns.to_numpy()) - 1.0),
+            "sharpe": sharpe(returns, rf.reindex(returns.index).to_numpy()),
             "max_drawdown": max_drawdown(returns), "days": int(len(returns))}
 
 
-def annual_stats(returns: pd.Series) -> dict:
+def annual_stats(returns: pd.Series, rf: pd.Series) -> dict:
     if len(returns) < 2:
         return {"days": int(len(returns))}
     return {"annual_return": float(returns.mean() * TRADING_DAYS),
             "volatility": float(returns.std(ddof=1) * np.sqrt(TRADING_DAYS)),
-            "sharpe": sharpe(returns), "days": int(len(returns))}
+            "sharpe": sharpe(returns, rf.reindex(returns.index).to_numpy()), "days": int(len(returns))}
 
 
 def block_bootstrap(series: Dict[str, np.ndarray], samples: int, block: int, seed: int) -> Dict[str, np.ndarray]:
@@ -241,7 +252,90 @@ def interval(draws: np.ndarray) -> List[float]:
     return [float(np.percentile(draws, 2.5)), float(np.percentile(draws, 97.5))]
 
 
-def full_metrics(sim: Simulation, returns: pd.Series, bench: pd.Series, initial_cash: float) -> dict:
+def deflated_sharpe(excess: np.ndarray, trials: int) -> dict:
+    """Deflated Sharpe ratio (Bailey and Lopez de Prado, 2014).
+
+    The best of `trials` strategies with no skill at all still shows a
+    positive Sharpe by luck. `expected_max_sharpe` is that luck: the
+    expected best Sharpe of `trials` such strategies over this many days
+    (their Sharpe estimates vary by about 1/sqrt(days)). `probability` is
+    the chance that the true Sharpe is above that bar, allowing for the
+    returns' skew and fat tails. With one trial it is the probability
+    that the Sharpe is above zero.
+    """
+    excess = np.asarray(excess, dtype=float)
+    n = len(excess)
+    sd = excess.std(ddof=1) if n > 2 else 0.0
+    if sd < 1e-12:
+        return {"trials": trials, "expected_max_sharpe": 0.0, "probability": None}
+    sr = excess.mean() / sd  # per day
+    normal = NormalDist()
+    luck = 0.0
+    if trials > 1:
+        luck = np.sqrt(1.0 / n) * ((1 - EULER_GAMMA) * normal.inv_cdf(1 - 1 / trials)
+                                   + EULER_GAMMA * normal.inv_cdf(1 - 1 / (trials * np.e)))
+    z = (excess - excess.mean()) / sd
+    skew, kurtosis = float(np.mean(z ** 3)), float(np.mean(z ** 4))
+    spread = 1 - skew * sr + (kurtosis - 1) / 4 * sr ** 2
+    probability = normal.cdf((sr - luck) * np.sqrt(n - 1) / np.sqrt(max(spread, 1e-12)))
+    return {"trials": trials, "expected_max_sharpe": float(luck * np.sqrt(TRADING_DAYS)),
+            "probability": float(probability)}
+
+
+def trial_key(strategy: str, params: dict, tickers) -> str:
+    return json.dumps([canonical_name(strategy), params, sorted(tickers)], sort_keys=True)
+
+
+def trials_tried(store: Store, current: List[str]) -> int:
+    """How many different strategy configurations (strategy, settings, assets) have been
+    tested in this database: saved backtests and evaluations, each evaluation with the
+    settings variants it ran, plus `current`. Backtests and evaluations are never deleted,
+    so the count only grows."""
+    keys = set(current)
+    for row in store.list_backtests(limit=100_000):
+        config = row["config"]
+        keys.add(trial_key(config["strategy"], config.get("strategy_params") or {}, config.get("tickers") or ()))
+    for row in store.list_evaluations(limit=100_000):
+        try:
+            spec = EvaluationSpec.from_dict(row["spec"])
+            for item in spec.strategies:
+                for params in [item.params] + (variants(item) if spec.sensitivity else []):
+                    keys.add(trial_key(item.strategy, params, spec.tickers))
+        except (TypeError, ValueError, KeyError):  # a malformed or unfinished request: nothing was tested
+            continue
+    return len(keys)
+
+
+def save_snapshot(history: PriceHistory, rf: pd.Series, name: str, folder: Optional[str] = None) -> str:
+    """Save the prices and rates an evaluation used, so it can be rerun on exactly the same data."""
+    frames = {"adjusted": history.adjusted, "close": history.close, **(history.bars or {})}
+    table = pd.concat({k: v for k, v in frames.items()}, axis=1)
+    table.columns = [f"{field}|{ticker}" for field, ticker in table.columns]
+    table["risk_free|"] = rf.reindex(table.index)
+    folder = folder or SNAPSHOT_DIR
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{name}.parquet")
+    if not os.path.exists(path):
+        table.to_parquet(path)
+    return name
+
+
+def load_snapshot(name: str, folder: Optional[str] = None) -> Tuple[PriceHistory, pd.Series]:
+    folder = folder or SNAPSHOT_DIR
+    path = os.path.join(folder, f"{name}.parquet")
+    if not os.path.exists(path):
+        raise BacktestError(f"no data snapshot {name} in {folder}")
+    table = pd.read_parquet(path)
+    fields: Dict[str, pd.DataFrame] = {}
+    for column in table.columns:
+        field_name, ticker = column.split("|", 1)
+        if ticker:
+            fields.setdefault(field_name, pd.DataFrame(index=table.index))[ticker] = table[column]
+    bars = {k: v for k, v in fields.items() if k not in ("adjusted", "close")} or None
+    return PriceHistory(fields["adjusted"], fields["close"], bars), table["risk_free|"]
+
+
+def full_metrics(sim: Simulation, returns: pd.Series, bench: pd.Series, rf: pd.Series, initial_cash: float) -> dict:
     values = [initial_cash] + [r["equity"] for r in sim.curve]
     years = len(returns) / TRADING_DAYS
     mean_equity = float(np.mean(values))
@@ -251,7 +345,7 @@ def full_metrics(sim: Simulation, returns: pd.Series, bench: pd.Series, initial_
     exposure = [1.0 - r["cash"] / r["equity"] for r in sim.curve if r["equity"] > 0]
     cutoff = returns.quantile(0.05)
     result = {
-        **performance(values),
+        **performance(values, rf.to_numpy() * TRADING_DAYS),
         "final_equity": values[-1],
         "var_95": float(-cutoff), "cvar_95": float(-returns[returns <= cutoff].mean()),
         "worst_day": float(returns.min()), "best_day": float(returns.max()),
@@ -266,7 +360,7 @@ def full_metrics(sim: Simulation, returns: pd.Series, bench: pd.Series, initial_
         active = returns - bench
         tracking = float(active.std(ddof=1) * np.sqrt(TRADING_DAYS))
         result.update(beta=beta, correlation=float(np.corrcoef(returns, bench)[0, 1]),
-                      alpha=float((returns - beta * bench).mean() * TRADING_DAYS),
+                      alpha=float(((returns - rf) - beta * (bench - rf)).mean() * TRADING_DAYS),
                       tracking_error=tracking,
                       information_ratio=float(active.mean() * TRADING_DAYS / tracking) if tracking > 0 else 0.0)
     return result
@@ -327,9 +421,7 @@ def data_fingerprint(history: PriceHistory) -> str:
 
 def warnings_for(spec: EvaluationSpec, days: pd.DatetimeIndex, store: Optional[Store]) -> List[str]:
     notes = ["Past results only. Settings chosen after looking at this period are in-sample: compare "
-             "the walk-forward section, where settings are chosen on earlier data only.",
-             "Sharpe and Sortino use a zero risk-free rate; with cash yielding 4-5% (2023-2025) that "
-             "flatters every strategy equally."]
+             "the walk-forward section, where settings are chosen on earlier data only."]
     for item in spec.strategies:
         clean_from = getattr(get_strategy(item.strategy, store, item.params), "out_of_sample_from", None)
         if clean_from and days[0] < pd.Timestamp(clean_from):
@@ -346,8 +438,13 @@ Progress = Callable[[float, str], None]
 
 
 def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketData] = None,
-             progress: Optional[Progress] = None) -> dict:
-    """Run every analysis; returns a JSON-ready report."""
+             progress: Optional[Progress] = None, risk_free: Optional[Callable] = None,
+             snapshot: Optional[str] = None) -> dict:
+    """Run every analysis; returns a JSON-ready report.
+
+    `risk_free` fetches a FRED series (see alternative.fred_fetcher). With
+    `snapshot`, prices and rates come from that saved snapshot instead of
+    the cache or a download, so the result can be reproduced exactly."""
     progress = progress or (lambda fraction, message: None)
     spec = prepare(spec, store)
     tickers = list(spec.tickers)
@@ -362,7 +459,10 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
     warmup = max(70, *(s.lookback for s in strategies.values()))
     need_bars = any(getattr(s, "uses_context", False) for s in strategies.values())
     progress(0.0, "loading prices")
-    history = load_history(store, market_data, loaded, spec.start, spec.end, warmup, need_bars=need_bars)
+    if snapshot:
+        history, saved_rf = load_snapshot(snapshot)
+    else:
+        history = load_history(store, market_data, loaded, spec.start, spec.end, warmup, need_bars=need_bars)
     days = history.close.index[history.close.index >= pd.Timestamp(spec.start)]
     if len(history.close.loc[:pd.Timestamp(spec.start)]) < warmup:
         raise BacktestError(f"not enough price history before {spec.start} for the strategies' lookbacks")
@@ -379,6 +479,13 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
         runs[(item.label, multiplier, json.dumps(params, sort_keys=True))] = simulate(
             config, history, days, store, strategies[id(plan)])
     progress(0.92, "analysing")
+    if snapshot:
+        rf, rf_note = saved_rf.reindex(days).fillna(0.0), None
+    else:
+        rf, rf_note = risk_free_daily(risk_free, days)
+    fingerprint = data_fingerprint(history)
+    snapshot_id = snapshot or save_snapshot(history, rf, hashlib.sha256(
+        (fingerprint + RISK_FREE_SERIES).encode() + np.round(rf.to_numpy(), 12).tobytes()).hexdigest())
 
     def base(item: StrategySpec) -> Simulation:
         return runs[(item.label, 1.0, json.dumps(item.params, sort_keys=True))]
@@ -391,21 +498,28 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
     report = {
         "spec": spec.to_dict(),
         "provenance": {"created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-                       "code_version": code_version(), "data_sha256": data_fingerprint(history),
+                       "code_version": code_version(), "data_sha256": fingerprint, "snapshot": snapshot_id,
+                       "risk_free": "zero" if rf_note else f"FRED {RISK_FREE_SERIES} (3-month T-bill)",
+                       "risk_free_average": float(rf.mean() * TRADING_DAYS),
                        "first_day": days[0].date().isoformat(), "last_day": days[-1].date().isoformat(),
                        "trading_days": int(len(days)), "benchmark": BENCHMARK, "reference": reference,
                        "runs": len(plans)},
-        "warnings": warnings_for(spec, days, store),
+        "warnings": warnings_for(spec, days, store) + ([rf_note] if rf_note else []),
     }
 
     # Summary with bootstrap intervals (paired: the same resampled days for every series).
-    draws = block_bootstrap({**{k: v.to_numpy() for k, v in returns.items()}, BENCHMARK: bench.to_numpy()},
+    # Sharpe is of returns over cash, so the bootstrap resamples excess returns.
+    draws = block_bootstrap({**{k: (v - rf).to_numpy() for k, v in returns.items()},
+                             BENCHMARK: (bench - rf).to_numpy()},
                             spec.bootstrap_samples, spec.bootstrap_block, spec.seed)
+    trials = trials_tried(store, [trial_key(p[0].strategy, p[2], spec.tickers) for p in plans])
+    report["provenance"]["trials"] = trials
     summary = []
     for item in spec.strategies:
         label = item.label
         row = {"label": label, "strategy": item.strategy, "params": item.params,
-               **full_metrics(base(item), returns[label], bench, spec.initial_cash),
+               **full_metrics(base(item), returns[label], bench, rf, spec.initial_cash),
+               "deflated_sharpe": deflated_sharpe((returns[label] - rf).to_numpy(), trials),
                "sharpe_ci": interval(draws[label]),
                "sharpe_vs_benchmark_ci": interval(draws[label] - draws[BENCHMARK])}
         if label != reference:
@@ -413,7 +527,7 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
         summary.append(row)
     bench_values = [spec.initial_cash] + list(spec.initial_cash * (1 + bench).cumprod())
     summary.append({"label": f"{BENCHMARK} buy and hold", "strategy": "benchmark", "params": {},
-                    **performance(bench_values), "final_equity": bench_values[-1],
+                    **performance(bench_values, rf.to_numpy() * TRADING_DAYS), "final_equity": bench_values[-1],
                     "sharpe_ci": interval(draws[BENCHMARK])})
     report["summary"] = summary
     for row in summary:
@@ -428,8 +542,8 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
     rolling = []
     for start, stop in windows:
         row = {"start": start.date().isoformat(), "end": stop.date().isoformat(),
-               BENCHMARK: window_stats(bench.loc[start:stop])}
-        row.update({label: window_stats(returns[label].loc[start:stop]) for label in labels})
+               BENCHMARK: window_stats(bench.loc[start:stop], rf)}
+        row.update({label: window_stats(returns[label].loc[start:stop], rf) for label in labels})
         rolling.append(row)
     consistency = {}
     for label in labels:
@@ -447,7 +561,7 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
     report["rolling"] = {"window_months": spec.window_months, "windows": rolling, "consistency": consistency}
 
     # Walk-forward: settings chosen on the preceding training period only.
-    report["walk_forward"] = walk_forward(spec, runs, days, bench) if spec.sensitivity else []
+    report["walk_forward"] = walk_forward(spec, runs, days, bench, rf) if spec.sensitivity else []
 
     # Regimes.
     labelled = regime_labels(spy, days)
@@ -456,8 +570,8 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
         groups = {}
         for name in sorted(labelled[dimension].dropna().unique()):
             mask = (labelled[dimension] == name).to_numpy()
-            groups[name] = {BENCHMARK: annual_stats(bench[mask]),
-                            **{label: annual_stats(returns[label][mask]) for label in labels}}
+            groups[name] = {BENCHMARK: annual_stats(bench[mask], rf),
+                            **{label: annual_stats(returns[label][mask], rf) for label in labels}}
         regimes[dimension] = groups
     report["regimes"] = {
         "definitions": {"trend": "uptrend: SPY closed above its 200-day average the day before",
@@ -473,8 +587,8 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
             continue
         span = slice(inside[0], inside[-1])
         events.append({"name": name, "start": first, "end": last, "description": why,
-                       "days": int(len(inside)), BENCHMARK: window_stats(bench.loc[span]),
-                       **{label: window_stats(returns[label].loc[span]) for label in labels}})
+                       "days": int(len(inside)), BENCHMARK: window_stats(bench.loc[span], rf),
+                       **{label: window_stats(returns[label].loc[span], rf) for label in labels}})
     worst = {}
     for label, series in [*returns.items(), (BENCHMARK, bench)]:
         rolling20 = (1 + series).rolling(20).apply(np.prod, raw=True) - 1
@@ -486,7 +600,7 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
     report["costs"] = [{"label": item.label, "multiplier": m, "fee_rate": spec.fee_rate * m,
                         "slippage": spec.slippage * m,
                         **summary_of(runs[(item.label, m, json.dumps(item.params, sort_keys=True))],
-                                     spec.initial_cash)}
+                                     spec.initial_cash, rf)}
                        for item in spec.strategies for m in spec.cost_multipliers]
 
     # Sensitivity: one setting at a time.
@@ -498,13 +612,13 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
                 continue
             for name in cls.PARAMS:
                 points = [{"value": item.params[name], "chosen": True,
-                           **summary_of(base(item), spec.initial_cash)}]
+                           **summary_of(base(item), spec.initial_cash, rf)}]
                 for params in variants(item):
                     changed = [k for k in params if params[k] != item.params[k]]
                     if changed == [name]:
                         run = runs[(item.label, 1.0, json.dumps(params, sort_keys=True))]
                         points.append({"value": params[name], "chosen": False,
-                                       **summary_of(run, spec.initial_cash)})
+                                       **summary_of(run, spec.initial_cash, rf)})
                 points.sort(key=lambda p: p["value"])
                 sharpes = [p["sharpe"] for p in points]
                 sensitivity.append({"label": item.label, "setting": name, "points": points,
@@ -514,10 +628,11 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
     return report
 
 
-def summary_of(sim: Simulation, initial_cash: float) -> dict:
+def summary_of(sim: Simulation, initial_cash: float, rf: pd.Series) -> dict:
     returns = daily_returns(sim, initial_cash)
     filled = [o for o in sim.orders if o["price"] is not None]
-    return {**window_stats(returns), "cagr": float((1 + window_stats(returns)["total_return"])
+    stats = window_stats(returns, rf)
+    return {**stats, "cagr": float((1 + stats["total_return"])
                                                    ** (TRADING_DAYS / max(len(returns), 1)) - 1),
             "costs_paid": float(sum((o["commission"] or 0) + (o["slippage_cost"] or 0) for o in filled))}
 
@@ -533,7 +648,8 @@ def curves(returns: Dict[str, pd.Series], bench: pd.Series, days: pd.DatetimeInd
             for i in picked]
 
 
-def walk_forward(spec: EvaluationSpec, runs: Dict, days: pd.DatetimeIndex, bench: pd.Series) -> List[dict]:
+def walk_forward(spec: EvaluationSpec, runs: Dict, days: pd.DatetimeIndex, bench: pd.Series,
+                 rf: pd.Series) -> List[dict]:
     """For each strategy with settings: choose settings on the previous `train_months`,
     trade them over the next window, and join the windows.
 
@@ -554,18 +670,19 @@ def walk_forward(spec: EvaluationSpec, runs: Dict, days: pd.DatetimeIndex, bench
         chosen_returns, rows = [], []
         for start, stop in windows:
             train = slice(start - pd.DateOffset(months=spec.train_months), start - pd.Timedelta(days=1))
-            scores = {key: sharpe(s.loc[train]) for key, s in series.items()}
+            scores = {key: sharpe(s.loc[train], rf.reindex(s.loc[train].index).to_numpy())
+                      for key, s in series.items()}
             best = max(scores, key=scores.get)
             test = series[best].loc[start:stop]
             chosen_returns.append(test)
             rows.append({"start": start.date().isoformat(), "end": stop.date().isoformat(),
                          "chosen": json.loads(best), "training_sharpe": scores[best],
-                         "test": window_stats(test)})
+                         "test": window_stats(test, rf)})
         joined = pd.concat(chosen_returns)
         fixed = series[json.dumps(item.params, sort_keys=True)].loc[joined.index]
         results.append({"label": item.label, "candidates": len(candidates), "windows": rows,
-                        "walk_forward": window_stats(joined), "fixed_settings": window_stats(fixed),
-                        BENCHMARK: window_stats(bench.loc[joined.index]),
+                        "walk_forward": window_stats(joined, rf), "fixed_settings": window_stats(fixed, rf),
+                        BENCHMARK: window_stats(bench.loc[joined.index], rf),
                         "first_test_day": joined.index[0].date().isoformat()})
     return results
 
@@ -591,20 +708,32 @@ def report_markdown(report: dict, title: str = "Strategy evaluation") -> str:
              f"{', '.join(spec['tickers'])} · fees {spec['fee_rate']:.3%}, slippage {spec['slippage']:.3%} · "
              f"fills: {spec['execution'].replace('_', ' ')} · starting cash {spec['initial_cash']:,.0f}", "",
              f"Code `{prov['code_version']}` · data SHA-256 `{prov['data_sha256'][:16]}…` · "
-             f"created {prov['created_at']} · {prov['runs']} simulations", "", "## Read this first", ""]
+             f"created {prov['created_at']} · {prov['runs']} simulations · risk-free rate: "
+             f"{prov.get('risk_free', 'zero')}" + (f", {prov['risk_free_average']:.2%} a year on average"
+                                                 if prov.get("risk_free_average") else ""), "",
+             "## Read this first", ""]
     lines += [f"- {w}" for w in report["warnings"]]
     labels = [r["label"] for r in report["summary"] if r["strategy"] != "benchmark"]
     lines += ["", "## Summary", "",
-              "| Strategy | Return | CAGR | Volatility | Sharpe (95% CI) | Sortino | Max drawdown | "
-              "Sharpe vs SPY (95% CI) | Costs / year | Turnover / year |",
-              "|---|---|---|---|---|---|---|---|---|---|"]
+              "| Strategy | Return | CAGR | Volatility | Sharpe (95% CI) | Deflated Sharpe | Sortino | "
+              "Max drawdown | Sharpe vs SPY (95% CI) | Costs / year | Turnover / year |",
+              "|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in report["summary"]:
+        deflated = (r.get("deflated_sharpe") or {}).get("probability")
         lines.append(f"| {r['label']} | {_pct(r.get('total_return'))} | {_pct(r.get('cagr'))} | "
                      f"{_pct(r.get('volatility'))} | {_num(r.get('sharpe'))} ({_ci(r.get('sharpe_ci'))}) | "
+                     f"{'–' if deflated is None else format(deflated, '.0%')} | "
                      f"{_num(r.get('sortino'))} | {_pct(r.get('max_drawdown'))} | "
                      f"{_ci(r.get('sharpe_vs_benchmark_ci'))} | {_pct(r.get('cost_drag_per_year'))} | "
                      f"{_num(r.get('turnover_per_year'))} |")
-    lines += ["", "An interval that contains zero means no detectable difference.", "",
+    lines += ["", "An interval that contains zero means no detectable difference."]
+    if prov.get("trials"):
+        luck = next((r["deflated_sharpe"]["expected_max_sharpe"] for r in report["summary"]
+                     if r.get("deflated_sharpe")), 0.0)
+        lines += ["", f"Deflated Sharpe: the probability that the Sharpe ratio is real, allowing for the "
+                      f"{prov['trials']} strategy configurations tried in this database. The best of "
+                      f"{prov['trials']} strategies with no skill would show a Sharpe of about {luck:.2f} by luck."]
+    lines += ["",
               f"## Rolling {report['rolling']['window_months']}-month windows", "",
               "| Strategy | Windows | Positive | Beat SPY | Beat reference | Worst | Best |",
               "|---|---|---|---|---|---|---|"]

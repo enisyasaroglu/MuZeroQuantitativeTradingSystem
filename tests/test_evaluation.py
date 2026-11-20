@@ -221,3 +221,106 @@ def test_the_command_line_writes_both_reports(tmp_path, market):
     report = json.loads((tmp_path / "out" / "etf_check.report.json").read_text())
     assert report["spec"]["strategies"][1]["params"] == {"k": 2, "window": 126}
     assert "# Etf check" in (tmp_path / "out" / "etf_check.report.md").read_text()
+
+
+# ---------- honest evaluation: risk-free rate, trials, snapshots ----------
+
+def flat_rate(percent):
+    """A FRED fetcher that returns a constant T-bill rate."""
+    def fetch(series_id, start, end):
+        assert series_id == "DTB3"
+        return pd.Series(percent, index=pd.bdate_range(start, end))
+    return fetch
+
+
+def test_sharpe_is_measured_over_the_t_bill_rate(market, tmp_path):
+    from src.service.evaluation import RISK_FREE_SERIES  # noqa: F401  (re-exported for callers)
+
+    store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
+    quick = spec(sensitivity=False, cost_multipliers=(1.0,))
+    zero = evaluate(quick, store, market)
+    paid = evaluate(quick, store, market, risk_free=flat_rate(5.0))
+    for a, b in zip(zero["summary"], paid["summary"]):
+        assert b["total_return"] == a["total_return"]  # returns are unchanged...
+        assert b["sharpe"] < a["sharpe"]               # ...but cash now earns 5%
+    assert paid["provenance"]["risk_free_average"] == pytest.approx(0.05, rel=1e-6)
+    assert any("0%" in w for w in zero["warnings"]) and not any("0%" in w for w in paid["warnings"])
+
+
+def test_a_failing_rate_source_falls_back_to_zero_with_a_warning(market, tmp_path):
+    def broken(*_):
+        raise OSError("offline")
+    store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
+    report = evaluate(spec(sensitivity=False, cost_multipliers=(1.0,)), store, market, risk_free=broken)
+    assert report["provenance"]["risk_free"] == "zero"
+    assert any("could not be loaded" in w for w in report["warnings"])
+
+
+def test_deflated_sharpe_falls_as_more_strategies_are_tried():
+    from src.service.evaluation import deflated_sharpe
+
+    rng = np.random.default_rng(1)
+    z = rng.normal(size=750)
+    skilled = 0.0008 + 0.01 * (z - z.mean()) / z.std(ddof=1)  # Sharpe exactly 1.27, three years
+    one, many = deflated_sharpe(skilled, 1), deflated_sharpe(skilled, 200)
+    assert one["expected_max_sharpe"] == 0.0 and many["expected_max_sharpe"] > 1.0
+    assert one["probability"] > 0.95 > many["probability"]
+    noise = rng.normal(0.0, 0.01, 750)
+    assert deflated_sharpe(noise, 50)["probability"] < 0.5
+    assert deflated_sharpe(np.zeros(100), 5)["probability"] is None  # no variation: undefined
+
+
+def test_trials_count_every_configuration_ever_tested(result, market, tmp_path):
+    report, _ = result
+    tried = 2 + len(variants(StrategySpec("momentum", {"k": 2, "window": 126})))  # equal weight, momentum + variants
+    assert report["provenance"]["trials"] == tried
+    assert all(r["deflated_sharpe"]["trials"] == tried for r in report["summary"] if r["strategy"] != "benchmark")
+
+    store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
+    quick = spec(sensitivity=False, cost_multipliers=(1.0,))
+    store.create_evaluation("earlier", prepare(spec(strategies=(StrategySpec("trend_filter"),),
+                                                    sensitivity=False)).to_dict())
+    store.create_evaluation("unfinished", {"strategies": [{"strategy": "momentum", "params": {}}]})
+    first = evaluate(quick, store, market)["provenance"]["trials"]
+    assert first == 3  # the earlier evaluation's trend filter counts too
+    store.create_evaluation("same again", prepare(quick).to_dict())
+    assert evaluate(quick, store, market)["provenance"]["trials"] == first  # repeating is not a new trial
+
+
+def test_a_snapshot_reruns_on_exactly_the_same_data(market, tmp_path):
+    store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
+    quick = spec(cost_multipliers=(1.0,))
+    report = evaluate(quick, store, market, risk_free=flat_rate(3.0))
+    snapshot = report["provenance"]["snapshot"]
+    other = Store(f"sqlite:///{tmp_path / 'empty.db'}")  # no cached prices, no market data, no rate source
+    again = evaluate(quick, other, None, snapshot=snapshot)
+    for key in ("summary", "rolling", "walk_forward", "regimes", "stress", "costs", "sensitivity", "curves"):
+        if key == "summary":  # trials differ: the empty database has no earlier evaluations
+            strip = [{k: v for k, v in r.items() if k != "deflated_sharpe"} for r in again[key]]
+            assert strip == [{k: v for k, v in r.items() if k != "deflated_sharpe"} for r in report[key]]
+        else:
+            assert again[key] == report[key], key
+    assert again["provenance"]["data_sha256"] == report["provenance"]["data_sha256"]
+
+
+def test_api_reruns_an_evaluation_on_its_snapshot(client):
+    api, store = client
+    body = {"name": "base", "strategies": [{"strategy": "equal_weight"}], "start": str(DAYS[320].date()),
+            "end": str(DAYS[-1].date()), "cost_multipliers": [1.0], "sensitivity": False}
+
+    def finish(evaluation_id):
+        for _ in range(300):
+            found = api.get(f"/api/evaluations/{evaluation_id}").json()
+            if found["status"] != "running":
+                return found
+            time.sleep(0.1)
+
+    first = finish(api.post("/api/evaluations", json=body, headers=AUTH).json()["id"])
+    assert first["status"] == "completed", first["message"]
+    assert api.post(f"/api/evaluations/{first['id']}/rerun").status_code == 401
+    rerun = api.post(f"/api/evaluations/{first['id']}/rerun", headers=AUTH)
+    assert rerun.status_code == 202 and rerun.json()["name"] == f"base (rerun of #{first['id']})"
+    second = finish(rerun.json()["id"])
+    assert second["report"]["provenance"]["snapshot"] == first["report"]["provenance"]["snapshot"]
+    assert second["report"]["summary"][0]["sharpe"] == first["report"]["summary"][0]["sharpe"]
+    assert api.post("/api/evaluations/999/rerun", headers=AUTH).status_code == 404

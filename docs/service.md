@@ -169,7 +169,7 @@ With `next_close`, an order is stored as `pending` and settled at the next sessi
 
 | Analysis | What it shows |
 |---|---|
-| Summary | Return, CAGR, volatility, Sharpe, Sortino, Calmar, max drawdown, VaR and CVaR, beta, alpha, tracking error and information ratio against SPY, costs paid, turnover, average exposure; 95% circular block-bootstrap intervals (20-day blocks) for Sharpe and for the Sharpe difference against SPY and against the first strategy, from the same resampled days (paired) |
+| Summary | Return, CAGR, volatility, Sharpe, Sortino, Calmar, max drawdown, VaR and CVaR, beta, alpha, tracking error and information ratio against SPY, costs paid, turnover, average exposure; deflated Sharpe (below); 95% circular block-bootstrap intervals (20-day blocks) for Sharpe and for the Sharpe difference against SPY and against the first strategy, from the same resampled days (paired) |
 | Rolling windows | Consecutive windows (12 months by default), each on its own: share positive, share beating SPY and the first strategy, worst and best |
 | Walk-forward | For strategies with settings: in each window, the settings with the best Sharpe over the preceding training period (24 months), joined over all windows, against keeping the chosen settings. Candidates come from continuous runs, so switching settings is not charged a rebalancing cost |
 | Regimes | Up- and downtrend (SPY above or below its 200-day average) and calm or volatile (SPY's 20-day volatility against its one-year median), each known at the previous close |
@@ -180,8 +180,10 @@ With `next_close`, an order is stored as `pending` and settled at the next sessi
 Choices that keep it honest:
 
 - **Strategy-only risk by default.** With the portfolio defaults, a 15% drawdown engages the kill switch and the strategy holds cash for the rest of the period, so the comparison mostly shows which strategy hit -15% first. Evaluations therefore default to no kill switch, daily-loss freeze or per-asset cap; any rules can be applied, to every strategy alike, and a kill switch that fires is reported.
-- **Warnings in every report:** in-sample settings, the zero risk-free rate, MuZero before the end of its validation data (2023-10-30), survivorship bias with stocks, short periods.
-- **Reproducible.** The report stores the full request with every setting written out, the git commit (marked `+local-changes` if the code was edited), a SHA-256 of the prices used, and the bootstrap seed; the same request on the same data gives the same report (tested).
+- **Sharpe over cash.** Sharpe, Sortino and alpha are measured over the 3-month Treasury bill rate (FRED `DTB3`, the rate known at the previous close), in evaluations and backtests alike. If FRED cannot be reached the rate is 0% and the report says so. (Portfolio pages and the dashboard still use 0%.)
+- **Deflated Sharpe for the search.** Trying many strategies and settings makes the best one look better than it is. Every report counts the distinct configurations (strategy, settings, assets) ever tested in this database, from saved backtests and evaluations including their sensitivity variants; neither can be deleted, so the count only grows. For each strategy it reports the deflated Sharpe ratio (Bailey and López de Prado, 2014): the probability that its Sharpe beats the expected best Sharpe of that many strategies with no skill, allowing for skew and fat tails. The no-skill strategies' Sharpe estimates are assumed to vary by about 1/√days, the noise of the estimate itself.
+- **Warnings in every report:** in-sample settings, MuZero before the end of its validation data (2023-10-30), survivorship bias with stocks, short periods, a missing risk-free rate.
+- **Reproducible.** The report stores the full request with every setting written out, the git commit (marked `+local-changes` if the code was edited), a SHA-256 of the prices used, and the bootstrap seed. The prices and rates it used are saved as a snapshot (Parquet, in `data/service/snapshots/`, or `TRADING_SNAPSHOT_DIR`), because Yahoo recomputes adjusted prices after every dividend and the same history changes over time. **Rerun on the same data** (or `evaluate --snapshot <id>`) repeats the request on that snapshot with the current code and gives the same results (tested); only the trial count can differ.
 
 Evaluations run in a background thread, one at a time, with progress in the `evaluations` table; one left running by a stopped server is marked failed at the next start. From the command line, `python -m src.service evaluate <request.json> --out <folder>` writes `<name>.report.json` and `.report.md`; `docs/evaluations/` holds an example.
 
@@ -203,6 +205,7 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 | `GET /api/code-strategies[/{name}]`, `/api/code-strategies/library`; `POST /api/code-strategies`, `/check` | Strategy Builder: list, read, function library; save a version, dry run |
 | `POST /api/backtests`, `GET /api/backtests[/{id}]` | Run and list backtests |
 | `POST /api/evaluations`, `GET /api/evaluations[/{id}]`, `/api/evaluations/{id}/report.md` | Start an evaluation (202; one at a time), list them and read progress, download the Markdown report |
+| `POST /api/evaluations/{id}/rerun` | The same request on the evaluation's data snapshot (202) |
 | `GET /api/research`, `/api/research/{dataset}/{cost}/{split}`, `/api/research/training` | Research results and training progress |
 | `GET /health`, `/api/runs` | Health and job runs (Settings › System) |
 

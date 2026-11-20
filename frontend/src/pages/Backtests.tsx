@@ -128,6 +128,8 @@ export function Result({ b }: { b: Backtest }) {
           <Stat k="Turnover / year" v={`${num(s.turnover_per_year, 1)}×`} small />
           <Stat k="Trading days" v={s.days} small />
         </div>
+        <p className="small muted" style={{ marginTop: 10 }}>Sharpe and Sortino over the risk-free rate:{" "}
+          {s.risk_free ?? "0% (saved before the T-bill rate was used)"}.</p>
       </Panel>
       <Panel title="Equity">
         <MultiLine data={b.result.curve} series={series} format={(v) => money(v)} />
