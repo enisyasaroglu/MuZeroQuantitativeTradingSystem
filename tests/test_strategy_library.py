@@ -147,3 +147,36 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     assert listed["trend_filter"]["portfolios"] == ["slow_trend"]
     assert listed["ma_crossover"]["param_spec"][0] == {"name": "fast", "label": "Fast average (days)",
                                                         "default": 50, "min": 5, "max": 100, "integer": True}
+
+
+@pytest.mark.parametrize("name, params", [
+    ("equal_weight", {}), ("risk_parity", {}), ("risk_parity", {"window": 30}),
+    ("momentum", {}), ("momentum", {"k": 2, "window": 63}), ("momentum", {"k": 9}),
+    ("trend_filter", {}), ("trend_filter", {"window": 50}),
+    ("inverse_volatility", {}), ("ma_crossover", {}), ("ma_crossover", {"fast": 10, "slow": 40}),
+])
+def test_the_editor_copy_of_a_built_in_gives_the_same_weights(name, params):
+    """The code shown as a strategy's logic, and copied into the editor, is the
+    strategy: run in the sandbox, it gives the built-in's weights."""
+    from src.service.code_strategy import CodeStrategy, inspect_code
+
+    built_in = get_strategy(name, params=params)
+    code = built_in.editor_code()
+    lookback = inspect_code(code, list(TICKERS))["lookback"]
+    assert lookback == built_in.lookback
+    prices = synthetic_prices(320).adjusted
+    days = prices.index[-8:]
+    copied = CodeStrategy("copy", 1, code, lookback).targets_for(prices, days)
+    for day in days:
+        expected = built_in.target_weights(prices.loc[:day])
+        pd.testing.assert_series_equal(copied[day.date().isoformat()], expected, check_names=False, atol=1e-9)
+
+
+def test_api_renders_a_built_in_as_code(client):
+    body = client.get("/api/strategies/ma_crossover/code", params={"params": '{"fast": 20}'}).json()
+    assert body["params"] == {"fast": 20, "slow": 200} and "sma(prices, 20) > sma(prices, 200)" in body["code"]
+    assert client.get("/api/strategies/momentum_top3/code").json()["params"] == {"k": 3, "window": 126}
+    assert client.get("/api/strategies/muzero/code").status_code == 404
+    assert client.get("/api/strategies/momentum/code", params={"params": '{"k": 0}'}).status_code == 422
+    listed = {s["name"]: s for s in client.get("/api/strategies").json()}
+    assert "def target_weights" in listed["trend_filter"]["code"] and listed["muzero"]["code"] is None

@@ -44,9 +44,9 @@ QUOTED = list(dict.fromkeys([s for s, _ in INDICES] + [s for s, _ in SECTORS] + 
                             + [i.ticker for i in INSTRUMENTS]))
 SYMBOL = re.compile(r"^[A-Z0-9.^=\-]{1,12}$")
 
-# range -> (download period, bar interval, bars shown)
-RANGES = {"1d": ("1d", "5m", None), "5d": ("5d", "30m", None), "1mo": ("1y", "1d", 22), "6mo": ("2y", "1d", 126),
-          "1y": ("2y", "1d", 252), "5y": ("5y", "1d", 1260)}
+# range -> (download period, bar interval, bars shown); "ytd" shows the bars of the current year
+RANGES = {"1d": ("1d", "5m", None), "5d": ("5d", "30m", None), "1mo": ("1y", "1d", 22), "3mo": ("1y", "1d", 63),
+          "6mo": ("2y", "1d", 126), "1y": ("2y", "1d", 252), "5y": ("5y", "1d", 1260), "ytd": ("2y", "1d", "ytd")}
 
 
 # ---------- caching ----------
@@ -211,6 +211,37 @@ def breadth(history: Dict[str, pd.DataFrame]) -> dict:
             "pct_above_50d": float(table.above_50.mean()), "pct_above_200d": float(table.above_200.mean()),
             "new_highs": int(table.high_52w.sum()), "new_lows": int(table.low_52w.sum()),
             "top_gainers": as_records(movers.tail(5).iloc[::-1]), "top_losers": as_records(movers.head(5))}
+
+
+# The dashboard's periods, in trading days (YTD is measured from the calendar year).
+PERIODS = {"1d": 1, "5d": 5, "1m": 21, "3m": 63, "6m": 126, "1y": 252, "5y": 1260}
+
+
+def performance(history: Dict[str, pd.DataFrame]) -> Dict[str, dict]:
+    """Returns over standard periods from daily closes, per symbol.
+
+    Uses adjusted closes when present, so returns include dividends. YTD is
+    measured from the last close of the previous calendar year.
+    """
+    out = {}
+    for symbol, frame in history.items():
+        column = "adj close" if "adj close" in frame.columns else "close"
+        close = frame[column].dropna()
+        if len(close) < 2:
+            continue
+        last = float(close.iloc[-1])
+        row = {"symbol": symbol, "name": NAMES.get(symbol, symbol), "last": last,
+               "as_of": close.index[-1].date().isoformat()}
+        for key, days in PERIODS.items():
+            row[key] = last / float(close.iloc[-1 - days]) - 1 if len(close) > days else None
+        before_year = close[close.index.year < close.index[-1].year]
+        row["ytd"] = last / float(before_year.iloc[-1]) - 1 if len(before_year) else None
+        year = close.iloc[-252:]
+        row["from_52w_high"] = last / float(year.max()) - 1
+        row["volatility_30d"] = float(close.pct_change().iloc[-21:].std() * np.sqrt(252)) if len(close) > 21 else None
+        row["above_200d"] = bool(last > close.iloc[-200:].mean()) if len(close) >= 200 else None
+        out[symbol] = {k: (float(v) if isinstance(v, (float, np.floating)) else v) for k, v in row.items()}
+    return out
 
 
 # A short finance word list (inspired by the Loughran-McDonald dictionary).

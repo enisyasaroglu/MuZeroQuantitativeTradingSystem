@@ -79,6 +79,10 @@ class BuiltIn:
 
     name = "built_in"
     PARAMS: Dict[str, Param] = {}
+    # The same rule written for the strategy editor (function library in
+    # strategy_library.py), with {setting} placeholders. Shown as the
+    # strategy's logic and used as the starting point of a customised copy.
+    CODE = ""
 
     def __init__(self, **params):
         unknown = sorted(set(params) - set(self.PARAMS))
@@ -101,12 +105,24 @@ class BuiltIn:
     def check(self):
         """Rules between settings (e.g. fast below slow); raise ValueError."""
 
+    def editor_code(self) -> str:
+        """This strategy, with its current settings, as code for the strategy editor."""
+        return self.CODE.format(**self.params).lstrip()
+
 
 class EqualWeight(BuiltIn):
     """1/N in every asset. Hard to beat out of sample (DeMiguel et al., 2009)."""
 
     name = "equal_weight"
     lookback = 1
+    CODE = """
+# Equal weight: the same share in every asset, rebalanced daily.
+def initialize(context):
+    context.lookback = 1
+
+def target_weights(context, data):
+    return equal_weight(data.assets)
+"""
 
     def target_weights(self, prices):
         _require(prices, self.lookback, self.name)
@@ -123,6 +139,15 @@ class RiskParity(BuiltIn):
 
     name = "risk_parity"
     PARAMS = {"window": Param("Covariance window (days)", 60, 20, 252)}
+    CODE = """
+# Risk parity: every asset contributes the same share of portfolio risk,
+# estimated from the covariance of the last {window} days of returns.
+def initialize(context):
+    context.lookback = {window} + 1
+
+def target_weights(context, data):
+    return risk_parity(data.history(), days={window})
+"""
 
     @property
     def lookback(self):
@@ -150,6 +175,19 @@ class Momentum(BuiltIn):
 
     name = "momentum"
     PARAMS = {"k": Param("Assets held", 3, 1, 20), "window": Param("Momentum window (days)", 126, 21, 252)}
+    CODE = """
+# Momentum: rank assets by their return over the last {window} days and
+# take the best {k}. A pick whose return is negative leaves its slot in cash.
+def initialize(context):
+    context.lookback = {window} + 1
+
+def target_weights(context, data):
+    prices = data.history()
+    scores = momentum(prices, days={window})
+    slots = min({k}, len(data.assets))
+    winners = [a for a in top(scores, {k}) if scores[a] > 0]
+    return {{a: 1.0 / slots for a in winners}}
+"""
 
     @property
     def lookback(self):
@@ -176,6 +214,18 @@ class TrendFilter(BuiltIn):
 
     name = "trend_filter"
     PARAMS = {"window": Param("Moving average (days)", 200, 20, 300)}
+    CODE = """
+# Trend filter: hold an equal share of every asset whose price is above its
+# {window}-day average; the share of an asset below it stays in cash.
+def initialize(context):
+    context.lookback = {window}
+
+def target_weights(context, data):
+    prices = data.history()
+    above = prices.iloc[-1] > sma(prices, {window})
+    share = 1.0 / len(data.assets)
+    return {{a: share for a in data.assets if above[a]}}
+"""
 
     @property
     def lookback(self):
@@ -196,6 +246,15 @@ class InverseVolatility(BuiltIn):
 
     name = "inverse_volatility"
     PARAMS = {"window": Param("Volatility window (days)", 60, 20, 252)}
+    CODE = """
+# Inverse volatility: weights proportional to 1 / volatility of the last
+# {window} days of returns, so calmer assets get more.
+def initialize(context):
+    context.lookback = {window} + 1
+
+def target_weights(context, data):
+    return inverse_volatility(data.history(), days={window})
+"""
 
     @property
     def lookback(self):
@@ -220,6 +279,18 @@ class MovingAverageCrossover(BuiltIn):
 
     name = "ma_crossover"
     PARAMS = {"fast": Param("Fast average (days)", 50, 5, 100), "slow": Param("Slow average (days)", 200, 20, 300)}
+    CODE = """
+# Moving-average crossover: hold an equal share of every asset whose
+# {fast}-day average is above its {slow}-day average.
+def initialize(context):
+    context.lookback = {slow}
+
+def target_weights(context, data):
+    prices = data.history()
+    rising = sma(prices, {fast}) > sma(prices, {slow})
+    share = 1.0 / len(data.assets)
+    return {{a: share for a in data.assets if rising[a]}}
+"""
 
     def check(self):
         if self.fast >= self.slow:
@@ -273,6 +344,7 @@ def describe(strategy: Strategy) -> dict:
     return {"name": strategy.name, "summary": " ".join(summary.split()),
             "details": " ".join(details.split()), "params": strategy.params, "lookback_days": strategy.lookback,
             "param_spec": [p.spec(k) for k, p in spec.items()],
+            "code": strategy.editor_code() if hasattr(strategy, "editor_code") else None,
             "kind": getattr(strategy, "kind", "built-in"),
             "required_tickers": list(getattr(strategy, "required_tickers", ()))}
 

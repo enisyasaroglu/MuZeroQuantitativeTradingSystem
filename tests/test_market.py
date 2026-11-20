@@ -170,6 +170,10 @@ def test_market_endpoints(client):
     http.get("/api/market/history/aapl?range=1y")
     assert live.calls["bars"] == 2  # the second 1y request came from the cache
     assert http.get("/api/market/history/SPY?range=7y").status_code == 422
+    ytd = http.get("/api/market/history/aapl?range=ytd").json()["bars"]
+    assert ytd and {b["time"][:4] for b in ytd} == {daily["bars"][-1]["time"][:4]}  # only the latest year
+    assert ytd[0]["sma200"] is not None  # indicators come from the longer history
+    assert len(http.get("/api/market/history/aapl?range=3mo").json()["bars"]) == 63
     assert http.get("/api/market/history/NOPE").status_code == 404
     assert http.get("/api/market/history/bad$sym").status_code == 422
 
@@ -194,3 +198,29 @@ def test_market_stream_pushes_snapshots(client):
                 event = json.loads(line[len("data: "):])
                 break
     assert "^VIX" in event["quotes"] and event["groups"]["indices"][0] == "^GSPC"
+
+
+def test_period_returns_use_adjusted_closes_and_the_calendar_year():
+    from src.service.market import performance
+
+    index = pd.bdate_range("2025-06-02", "2026-03-31")
+    close = pd.Series(np.linspace(100, 150, len(index)), index=index)
+    frame = pd.DataFrame({"close": close, "adj close": close * 1.02})
+    row = performance({"SPY": frame})["SPY"]
+    last_2025 = close[close.index.year == 2025].iloc[-1]
+    assert row["ytd"] == pytest.approx(150 / last_2025 - 1)          # same ratio for adjusted closes
+    assert row["1m"] == pytest.approx(close.iloc[-1] / close.iloc[-22] - 1)
+    assert row["1d"] == pytest.approx(close.iloc[-1] / close.iloc[-2] - 1)
+    assert row["5d"] == pytest.approx(close.iloc[-1] / close.iloc[-6] - 1)
+    assert row["1y"] is None and row["5y"] is None                   # less history than that
+    assert row["from_52w_high"] == pytest.approx(0.0) and row["above_200d"] is True
+    assert performance({"X": frame.iloc[:1]}) == {}
+
+
+def test_api_period_returns(client):
+    client, offline, _ = client
+    assert offline.get("/api/market/performance").status_code == 503
+    body = client.get("/api/market/performance", params={"symbols": "spy, qqq"}).json()
+    assert set(body) == {"SPY", "QQQ"} and "ytd" in body["SPY"]
+    assert client.get("/api/market/performance", params={"symbols": "bad symbol!"}).status_code == 422
+    assert "^GSPC" in client.get("/api/market/performance").json()

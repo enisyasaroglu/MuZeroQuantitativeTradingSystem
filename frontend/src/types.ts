@@ -74,6 +74,7 @@ export interface PortfolioSummary extends Performance {
   equity: number;
   cash: number;
   drawdown: number;
+  returns?: Record<PeriodKey, number | null>;  // null: the portfolio is younger than the period
 }
 
 export interface EquityRow {
@@ -159,6 +160,7 @@ export interface Strategy {
   details: string;
   params: Record<string, unknown>;
   param_spec?: ParamSpec[];  // built-in strategies only
+  code?: string | null;      // a built-in's logic as editor code; null for the learned agent
   required_tickers?: string[];  // a learned agent trades only the assets it was trained on
   lookback_days: number | null;
   portfolios: string[];
@@ -511,4 +513,84 @@ export interface EvaluationItem {
   progress: number;
   message: string;
   report?: EvaluationReport | null;
+}
+
+// ---------- the Risk section ----------
+
+export type RiskStatus = "ok" | "warn" | "breach";
+
+export interface LimitUsage {
+  rule: string;
+  label: string;
+  kind: "loss" | "allocation";  // allocation limits are enforced before each trade; being at one is normal
+  value: number;
+  limit: number;
+  usage: number;  // value / limit
+  status: RiskStatus;
+}
+
+export interface Scenario {
+  name: string;
+  description: string;
+  kind: "shock" | "history";
+  return: number | null;  // null: no prices for the period
+  start?: string;
+  end?: string;
+  note?: string;
+  worst_holding?: { symbol: string; return: number };
+}
+
+export interface PortfolioRisk {
+  portfolio_id: string;
+  strategy: string;
+  active: boolean;
+  kill_switch: boolean;
+  kill_reason: string | null;
+  last_date: string | null;
+  equity: number;
+  day_return: number | null;
+  drawdown: number;
+  weights: Record<string, number>;
+  cash_weight: number;
+  exposure_by_class: Record<string, number>;
+  limits: LimitUsage[];
+  status: RiskStatus;
+  measures: {
+    expected_volatility?: number; var_95?: number; var_95_cash?: number; realised_var_95?: number;
+    realised_cvar_95?: number; beta?: number; risk_contribution: Record<string, number>;
+  };
+  scenarios: Scenario[];
+  events_30_days: Record<string, number>;
+}
+
+export interface RiskOverview {
+  portfolios: PortfolioRisk[];
+  totals: {
+    portfolios: number; equity: number; var_95_cash_sum: number | null; breaches: number; warnings: number;
+    kill_switches: number; paused: number;
+  };
+  events: (RiskEvent & { portfolio_id: string })[];
+  warn_at: number;
+}
+
+/** The dashboard's periods: trading days back, or since the start of the calendar year. */
+export type PeriodKey = "1d" | "5d" | "1m" | "3m" | "6m" | "1y" | "5y" | "ytd";
+
+/** Returns over standard periods for one symbol, dividends included. */
+export interface PeriodReturns {
+  symbol: string;
+  name: string;
+  last: number;
+  as_of: string;
+  "1d": number | null;
+  "5d": number | null;
+  "1m": number | null;
+  "3m": number | null;
+  "6m": number | null;
+  "1y": number | null;
+  "5y": number | null;
+  ytd: number | null;
+  from_52w_high: number;
+  volatility_30d: number | null;
+  above_200d: boolean | null;
 }

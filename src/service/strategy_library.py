@@ -146,6 +146,20 @@ def inverse_volatility(prices, days: int = 60, total: float = 1.0):
     return (inverse / inverse.sum() * total).to_dict() if len(inverse) else {}
 
 
+def risk_parity(prices, days: int = 60):
+    """Weights at which every asset contributes the same share of risk, from
+    the covariance of the last `days` daily returns (adds up to 1)."""
+    from src.portfolio.constraints import PortfolioConstraints
+    from src.portfolio.methods.risk_parity import RiskParityOptimizer
+    from src.portfolio.portfolio import OptimizationInputs
+
+    window = prices.pct_change().iloc[-days:]
+    result = RiskParityOptimizer().optimize(OptimizationInputs(cov_matrix=window.cov().to_numpy()),
+                                            PortfolioConstraints())
+    weights = np.clip(result.weights, 0.0, None)
+    return dict(zip(prices.columns, weights / weights.sum()))
+
+
 def normalize(weights, total: float = 1.0):
     """Scale weights so they add up to `total`."""
     weights = dict(weights)
@@ -159,7 +173,7 @@ def cap(weights, max_weight: float):
 
 
 LIBRARY = {f.__name__: f for f in (returns, momentum, sma, ema, rsi, volatility, zscore, drawdown,
-                                   top, bottom, equal_weight, inverse_volatility, normalize, cap)}
+                                   top, bottom, equal_weight, inverse_volatility, risk_parity, normalize, cap)}
 
 
 def describe_library():

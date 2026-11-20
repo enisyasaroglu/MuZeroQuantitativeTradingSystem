@@ -56,6 +56,18 @@ export default function StrategyLibrary() {
     if (selected.required_tickers?.length) query.set("tickers", selected.required_tickers.join(","));
     navigate(`${path}?${query}`);
   };
+  const evaluate = () => {
+    if (!selected) return;
+    const query = new URLSearchParams({ add: reference(selected) });
+    if (Object.keys(params).length) query.set("params", JSON.stringify(params));
+    if (selected.required_tickers?.length) query.set("tickers", selected.required_tickers.join(","));
+    navigate(`/strategies/compare?${query}`);
+  };
+  const edit = () => {
+    if (!selected) return;
+    if (selected.kind === "code") navigate(`/strategies/editor?name=${encodeURIComponent(selected.name)}`);
+    else navigate(`/strategies/editor?from=${selected.name}&params=${encodeURIComponent(JSON.stringify(params))}`);
+  };
 
   if (strategies.isLoading) return <Loading />;
   const groups = (["learned", "built-in", "code"] as const)
@@ -64,10 +76,7 @@ export default function StrategyLibrary() {
 
   return (
     <div className="stack">
-      <div className="page-head"><div><h1>Strategy Library</h1>
-        <div className="sub">Every strategy the service can trade. Adjust a built-in strategy's settings, save them
-          under a name, then backtest them or start a portfolio. Portfolios copy the settings when they are created,
-          so changing a saved configuration never changes a running portfolio.</div></div></div>
+      <p className="muted">Every strategy the service can trade, with its logic and settings.</p>
       {(strategies.error || presets.error) && <ErrorBox error={strategies.error ?? presets.error} />}
 
       <div className="builder library">
@@ -83,8 +92,8 @@ export default function StrategyLibrary() {
               ))}
             </div>
           ))}
-          <p className="small muted" style={{ marginTop: 8 }}>Write your own in the <Link to="/strategies">Strategy
-            Builder</Link>.</p>
+          <p className="small muted" style={{ marginTop: 8 }}>Write your own in the{" "}
+            <Link to="/strategies/editor">Editor</Link>.</p>
         </aside>
 
         {selected && (
@@ -103,6 +112,8 @@ export default function StrategyLibrary() {
                   <span key={id}>{i > 0 && ", "}<Link to={`/portfolios/${id}`}>{id}</Link></span>))}</p>)}
             </Panel>
 
+            <Logic strategy={selected} params={params} />
+
             <form className="panel tight" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
               <h3>Settings</h3>
               {selected.param_spec?.length ? (
@@ -111,7 +122,10 @@ export default function StrategyLibrary() {
                 </div>
               ) : <p className="small muted">This strategy has no settings to adjust.</p>}
               <div className="row" style={{ marginTop: 12 }}>
-                <button type="button" onClick={() => open("/backtests")}>Backtest</button>
+                <button type="button" onClick={() => open("/strategies/backtest")}>Backtest</button>
+                <button type="button" onClick={evaluate}>Evaluate</button>
+                {selected.kind !== "learned" && <button type="button" onClick={edit}>
+                  {selected.kind === "code" ? "Edit code" : "Customise in editor"}</button>}
                 <button type="button" onClick={() => open("/portfolios/new")}>New portfolio</button>
               </div>
               {selected.kind === "built-in" && (
@@ -155,5 +169,39 @@ export default function StrategyLibrary() {
         {remove.error && <ErrorBox error={remove.error} />}
       </Panel>
     </div>
+  );
+}
+
+/** How the strategy decides: its code (the built-in rule as editor code, or the user's own). */
+function Logic({ strategy, params }: { strategy: Strategy; params: StrategyParams }) {
+  const builtIn = useQuery({
+    queryKey: ["strategy-code", strategy.name, params], queryFn: () => api.strategyCode(strategy.name, params),
+    enabled: strategy.kind === "built-in", placeholderData: (previous) => previous,
+  });
+  const coded = useQuery({
+    queryKey: ["code-strategy", strategy.name], queryFn: () => api.codeStrategy(strategy.name),
+    enabled: strategy.kind === "code",
+  });
+  if (strategy.kind === "learned") {
+    return (
+      <Panel title="How it decides">
+        <ol className="steps">
+          <li>Rebuild the inputs it was trained on: 60 days of eight technical indicators per ETF, each scaled with
+            its training-period mean and spread, plus the current holdings.</li>
+          <li>Encode them into a hidden state, then search 150 imagined futures with its learned model of how
+            prices and rewards evolve (Monte Carlo tree search).</li>
+          <li>Pick the most visited of nine portfolios: cash, equal weight, all in one ETF, or risk parity.</li>
+          <li>The risk rules then size the trade like any other strategy's. Same inputs always give the same choice.</li>
+        </ol>
+        <p className="small muted">Source: <code>src/service/muzero_strategy.py</code>. A trained network has no
+          readable rule; its pre-registered evaluation is under Agent research.</p>
+      </Panel>
+    );
+  }
+  const code = strategy.kind === "built-in" ? builtIn.data?.code : coded.data?.code;
+  return (
+    <Panel title="Logic" extra={strategy.kind === "built-in" ? "the built-in rule, written as editor code" : "your code, latest version"}>
+      {code ? <pre className="code-block">{code}</pre> : <Loading />}
+    </Panel>
   );
 }

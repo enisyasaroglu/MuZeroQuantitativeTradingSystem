@@ -2,7 +2,7 @@
 // changes) is kept in this browser's localStorage, never in the code.
 
 import type {
-  Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, EvaluationRequest, Execution, Preset, StrategyParams,
+  Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, PeriodReturns, RiskOverview, EvaluationRequest, Execution, Preset, StrategyParams,
   Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TrainingRun,
 } from "./types";
 
@@ -86,6 +86,12 @@ export const api = {
   killSwitch: (id: string, engaged: boolean, reason: string) =>
     post<PortfolioSummary>(`${p(id)}/kill-switch`, { engaged, reason }),
   strategies: () => request<Strategy[]>("/api/strategies"),
+  riskOverview: () => request<RiskOverview>("/api/risk"),
+  periodReturns: (symbols: string[] = []) =>
+    request<Record<string, PeriodReturns>>(`/api/market/performance?symbols=${encodeURIComponent(symbols.join(","))}`),
+  strategyCode: (name: string, params: StrategyParams = {}) =>
+    request<{ name: string; params: StrategyParams; code: string }>(
+      `/api/strategies/${encodeURIComponent(name)}/code?params=${encodeURIComponent(JSON.stringify(params))}`),
   presets: () => request<Preset[]>("/api/presets"),
   savePreset: (name: string, body: { strategy: string; params: StrategyParams; description: string }) =>
     put<Preset>(`/api/presets/${encodeURIComponent(name)}`, body),

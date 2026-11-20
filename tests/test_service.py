@@ -521,3 +521,20 @@ def test_backtests_always_benchmark_spy_without_trading_it(settings):
     expected = market.full.adjusted["SPY"].iloc[-1] / market.full.adjusted["SPY"].iloc[-30] - 1
     assert result["summary"]["benchmark_return"] == pytest.approx(expected)
     assert {o["symbol"] for o in result["orders"]} == {"EFA", "TLT"}
+
+
+def test_portfolio_summaries_include_returns_for_every_period():
+    from src.service.api import since, summarise
+
+    curve = [{"date": "2025-12-30", "equity": 100.0, "cash": 0.0, "drawdown": 0.0, "source": "backfill"},
+             {"date": "2025-12-31", "equity": 110.0, "cash": 0.0, "drawdown": 0.0, "source": "backfill"},
+             {"date": "2026-01-30", "equity": 121.0, "cash": 0.0, "drawdown": 0.0, "source": "live"},
+             {"date": "2026-02-02", "equity": 133.1, "cash": 0.0, "drawdown": 0.0, "source": "live"}]
+    portfolio = {"portfolio_id": "p1", "strategy": "equal_weight", "active": True, "kill_switch": False,
+                 "kill_reason": None, "initial_cash": 100.0, "config": "{}"}
+    periods = summarise(portfolio, curve)["returns"]
+    assert periods["ytd"] == pytest.approx(133.1 / 110 - 1)  # from the last close of the previous year
+    assert periods["1d"] == pytest.approx(0.1)
+    assert periods["5d"] is None and periods["5y"] is None  # younger than the period
+    assert since(curve, 100.0, "2025-01-01") == pytest.approx(0.331)  # from the starting cash
+    assert summarise(portfolio, [])["returns"]["ytd"] is None

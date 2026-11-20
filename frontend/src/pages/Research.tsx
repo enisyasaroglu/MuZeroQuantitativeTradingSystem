@@ -19,7 +19,7 @@ export default function Research() {
 
   return (
     <div className="stack">
-      <div className="page-head"><div><h1>Research</h1>
+      <div className="page-head"><div><h1>Agent research</h1>
         <div className="sub">MuZero, PPO and SAC against rule-based baselines, under the pre-registered protocol in
           docs/preregistration.md. Agents are averaged over three seeds; intervals are 95% block-bootstrap.</div></div>
         {sets.data && sets.data.length > 0 && (

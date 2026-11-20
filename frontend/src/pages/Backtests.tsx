@@ -42,7 +42,7 @@ export default function Backtests() {
     onSuccess: (b) => {
       client.invalidateQueries({ queryKey: ["backtests"] });
       client.setQueryData(["backtest", String(b.id)], b);
-      navigate(`/backtests/${b.id}`);
+      navigate(`/strategies/backtest/${b.id}`);
     },
   });
   const submit = (e: FormEvent) => {
@@ -52,9 +52,8 @@ export default function Backtests() {
 
   return (
     <div className="stack">
-      <div className="page-head"><div><h1>Backtests</h1>
-        <div className="sub">Runs the live trading code day by day over past prices: same strategy, risk rules,
-          costs and fills as a real portfolio. Fees 0.1%, slippage 0.02%.</div></div></div>
+      <p className="muted">One strategy over past prices, traded by the live trading code (fees 0.1%, slippage
+        0.02%). To compare strategies, use <Link to="/strategies/compare">Compare</Link>.</p>
 
       <form onSubmit={submit} className="stack">
         <Panel title="New backtest">
@@ -87,7 +86,7 @@ export default function Backtests() {
 
       <Panel title="Saved backtests">
         <Table rows={history.data} empty="No backtests yet." columns={[
-          { key: "name", label: "Name", render: (b) => <Link to={`/backtests/${b.id}`}>{b.name}</Link> },
+          { key: "name", label: "Name", render: (b) => <Link to={`/strategies/backtest/${b.id}`}>{b.name}</Link> },
           { key: "strategy", label: "Strategy",
             render: (b) => <>{b.config.strategy} <span className="muted small">{formatParams(b.config.strategy_params)}</span></> },
           { key: "period", label: "Period", render: (b) => `${b.start} → ${b.end}` },

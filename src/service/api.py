@@ -64,6 +64,7 @@ from src.service.backtest import BacktestError, load_history, run_backtest
 from src.service.evaluation import EvaluationSpec, StrategySpec, evaluate, prepare, report_markdown
 from src.service.market import (INDICES, NAMES, RANGES, SECTORS, STOCKS, SYMBOL, VOLATILITY, LiveSource, QuoteHub,
                                 TTLCache, breadth, headline_tone, with_indicators)
+from src.service.market import performance as period_returns
 from src.service.code_strategy import NAME as STRATEGY_NAME
 from src.service.code_strategy import StrategyCodeError, inspect_code, reference, run_sandbox
 from src.service.providers import provider_status
@@ -71,6 +72,7 @@ from src.service.strategy_library import TEMPLATES, describe_library
 from src.service.config import PortfolioConfig, RiskLimits, Settings
 from src.service.universe import ASSET_CLASSES, INSTRUMENTS
 from src.service.market_data import MAX_STALENESS_DAYS, MarketData, last_finished_session
+from src.service.risk_overview import overview as risk_overview
 from src.service.store import Store
 from src.service.strategies import BUILT_IN, all_strategies, canonical_name, describe, get_strategy
 
@@ -202,6 +204,28 @@ class PresetBody(BaseModel):
 
 # ---------- helpers ----------
 
+def since(curve: list, initial: float, start: str) -> Optional[float]:
+    """Return from the last equity before `start` (or the starting cash) to the latest."""
+    if not curve:
+        return None
+    before = [row["equity"] for row in curve if row["date"] < start]
+    return curve[-1]["equity"] / (before[-1] if before else initial) - 1.0
+
+
+def period_returns_of(curve: list, initial: float) -> Dict[str, Optional[float]]:
+    """Return over each dashboard period (trading days back, or the calendar year);
+    None when the portfolio is younger than the period."""
+    from src.service.market import PERIODS
+
+    if not curve:
+        return {key: None for key in [*PERIODS, "ytd"]}
+    last = curve[-1]["equity"]
+    out = {key: last / curve[-1 - days]["equity"] - 1.0 if len(curve) > days else None
+           for key, days in PERIODS.items()}
+    out["ytd"] = since(curve, initial, curve[-1]["date"][:4] + "-01-01")
+    return out
+
+
 def summarise(portfolio: dict, curve: list) -> dict:
     values = [portfolio["initial_cash"]] + [row["equity"] for row in curve]
     live = [row for row in curve if row["source"] == "live"]
@@ -220,6 +244,7 @@ def summarise(portfolio: dict, curve: list) -> dict:
         "equity": values[-1],
         "cash": curve[-1]["cash"] if curve else portfolio["initial_cash"],
         "drawdown": curve[-1]["drawdown"] if curve else 0.0,
+        "returns": period_returns_of(curve, portfolio["initial_cash"]),
         **performance(values),
     }
 
@@ -440,6 +465,23 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
                   "params": {"latest_version": s["latest_version"]}, "lookback_days": None,
                   "portfolios": using_code(s["name"], portfolios)} for s in store.list_code_strategies()]
         return built_in + coded
+
+    @app.get("/api/risk")
+    def risk_dashboard():
+        """Limit usage, risk measures, scenarios and events of every portfolio."""
+        return risk_overview(store)
+
+    @app.get("/api/strategies/{name}/code")
+    def strategy_code(name: str, params: str = "{}"):
+        """A built-in strategy's logic as editor code, with the given settings (JSON)."""
+        if canonical_name(name) not in BUILT_IN:
+            raise HTTPException(404, f"{name!r} is not a built-in strategy")
+        try:
+            settings_used = json.loads(params)
+            strategy = get_strategy(name, params=settings_used if isinstance(settings_used, dict) else None)
+        except (ValueError, TypeError) as exc:
+            invalid(exc)
+        return {"name": strategy.name, "params": strategy.params, "code": strategy.editor_code()}
 
     @app.get("/api/presets")
     def presets():
@@ -664,7 +706,9 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         if bars.empty:
             raise HTTPException(404, f"No prices for {symbol}")
         table = with_indicators(bars)
-        if shown:
+        if shown == "ytd":  # indicators are computed on the longer history first, then the year is shown
+            table = table[table.index.year == table.index[-1].year]
+        elif shown:
             table = table.iloc[-shown:]
         daily = interval == "1d"
         rows = []
@@ -676,6 +720,18 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
                 point[column] = None if value is None or pd.isna(value) else float(value)
             rows.append(point)
         return {"symbol": symbol, "name": NAMES.get(symbol, symbol), "range": range, "interval": interval, "bars": rows}
+
+    @app.get("/api/market/performance")
+    def market_performance(symbols: str = ""):
+        """1D to 5Y and YTD returns (dividends included) for the given symbols, or the indices and sectors."""
+        source = need_live()
+        wanted = sorted({s.strip().upper() for s in symbols.split(",") if s.strip()}) or \
+            [s for s, _ in INDICES] + [s for s, _ in SECTORS]
+        if len(wanted) > 80 or not all(SYMBOL.match(s) for s in wanted):
+            raise HTTPException(422, "Up to 80 valid symbols, separated by commas")
+        history = safely(lambda: cache.get("performance:" + ",".join(wanted), 900,
+                                           lambda: source.daily(wanted, "6y")))  # 5-year returns
+        return period_returns(history)
 
     @app.get("/api/market/breadth")
     def market_breadth():

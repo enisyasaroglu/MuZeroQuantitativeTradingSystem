@@ -680,6 +680,11 @@ class Store:
         return self._rows(sa.select(risk_events).where(risk_events.c.portfolio_id == portfolio_id)
                           .order_by(risk_events.c.id.desc()).limit(limit))
 
+    def recent_risk_events_all(self, limit: int = 100) -> List[dict]:
+        """The latest risk events of every portfolio, newest first."""
+        return self._rows(sa.select(risk_events).order_by(risk_events.c.date.desc(), risk_events.c.id.desc())
+                          .limit(limit))
+
     def recent_runs(self, limit: int = 50) -> List[dict]:
         return self._rows(sa.select(run_log).order_by(run_log.c.id.desc()).limit(limit))
 

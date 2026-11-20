@@ -8,6 +8,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { ApiError, api } from "../api";
 import { AssetPicker } from "../components/AssetPicker";
 import { DEFAULT_LIMITS, describeLimits, RiskLimitsForm } from "../components/RiskLimitsForm";
+import { paramsFromUrl } from "../components/StrategySettings";
 import { Badge, Panel, Table, Tabs } from "../components/ui";
 import { pct } from "../format";
 import type { Backtest, CheckResult, RiskLimits } from "../types";
@@ -69,13 +70,24 @@ export default function StrategyBuilder() {
     }
   }, [detail.data]);
 
+  // "Open in editor" from the Library: start a new strategy from a copy of a built-in one.
+  const copyOf = params.get("from");
+  useEffect(() => {
+    if (!copyOf) return;
+    api.strategyCode(copyOf, paramsFromUrl(params.get("params")))
+      .then((c) => newStrategy(c.code, `my_${c.name}`.slice(0, 63), `Customised copy of ${c.name}`))
+      .catch(setError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [copyOf]);
+  const copyBuiltIn = (strategy: string) => setParams({ from: strategy });
+
   const dirty = savedCode === null || code !== savedCode;
   const latest = detail.data?.versions?.[0]?.version;
 
-  const newStrategy = (template?: string) => {
+  const newStrategy = (template?: string, suggestedName = "", about = "") => {
     setParams({});
-    setName("");
-    setDescription("");
+    setName(suggestedName);
+    setDescription(about);
     setCode(template ?? BLANK);
     setSavedCode(null);
     setOutput(null);
@@ -124,16 +136,22 @@ export default function StrategyBuilder() {
 
   return (
     <div className="stack">
-      <div className="page-head">
-        <div>
-          <h1>Strategy Builder</h1>
-          <div className="sub">Write a strategy in Python, check it on today's prices, backtest it, then trade it in a
-            paper portfolio. Risk rules and costs are applied by the portfolio, as for every strategy.</div>
-        </div>
+      <div className="toolbar">
+        <p className="muted">Write a strategy in Python, or start from a copy of a built-in one.</p>
         <div className="row">
-          <select value="" onChange={(e) => e.target.value && newStrategy(library.data?.templates[e.target.value])}>
-            <option value="">New from template…</option>
-            {Object.keys(library.data?.templates ?? {}).map((t) => <option key={t} value={t}>{t}</option>)}
+          <select value="" onChange={(e) => {
+            const [kind, key] = e.target.value.split(":");
+            if (kind === "template") newStrategy(library.data?.templates[key]);
+            if (kind === "built-in") copyBuiltIn(key);
+          }}>
+            <option value="">Start from…</option>
+            <optgroup label="Copy of a built-in strategy">
+              {(builtIn.data ?? []).filter((s) => s.code).map((s) => (
+                <option key={s.name} value={`built-in:${s.name}`}>{s.name}</option>))}
+            </optgroup>
+            <optgroup label="Template">
+              {Object.keys(library.data?.templates ?? {}).map((t) => <option key={t} value={`template:${t}`}>{t}</option>)}
+            </optgroup>
           </select>
           <button onClick={() => newStrategy()}><Plus size={15} /> New</button>
         </div>
@@ -149,14 +167,14 @@ export default function StrategyBuilder() {
             </button>
           ))}
           {!saved.data?.length && <p className="small muted">None yet. Start from a template or the example.</p>}
-          <h3 style={{ marginTop: 16 }}>Built-in</h3>
-          {(builtIn.data ?? []).filter((s) => s.kind !== "code").map((s) => (
-            <div key={s.name} className="list-item static" title={s.summary}>
-              <span>{s.name}</span><span className="muted small">{s.portfolios.length} pf</span>
-            </div>
+          <h3 style={{ marginTop: 16 }}>Start from a built-in</h3>
+          {(builtIn.data ?? []).filter((s) => s.code).map((s) => (
+            <button key={s.name} className="list-item" title={s.summary} onClick={() => copyBuiltIn(s.name)}>
+              <span>{s.name}</span><span className="muted small">copy</span>
+            </button>
           ))}
-          <p className="small muted" style={{ marginTop: 8 }}>Built-in strategies are part of the service code and
-            can be used in portfolios and backtests directly.</p>
+          <p className="small muted" style={{ marginTop: 8 }}>Opens the built-in rule as editable code; your copy is
+            saved under its own name, and the built-in stays as it is.</p>
         </aside>
 
         <section className="stack" style={{ gap: 14, minWidth: 0 }}>
@@ -223,7 +241,7 @@ export default function StrategyBuilder() {
           {output?.kind === "backtest" && (
             <div className="stack">
               <div className="row small muted">Saved as backtest #{output.result.id} ·
-                <Link to={`/backtests/${output.result.id}`}>open in Backtests</Link></div>
+                <Link to={`/strategies/backtest/${output.result.id}`}>open in Backtest</Link></div>
               <Result b={output.result} />
             </div>
           )}

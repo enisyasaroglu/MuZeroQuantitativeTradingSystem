@@ -35,17 +35,16 @@ docker compose run --rm scheduler python -m src.service backfill --start 2025-01
 
 ## The web app
 
+The sidebar follows the daily workflow: **Dashboard**; **Trading** (Portfolios, Risk); **Research** (Strategies, Agent research); **System** (Data sources, Operations, Settings). Old addresses (`/library`, `/backtests`, `/evaluations`) redirect to their new place.
+
 | Page | What it shows |
 |---|---|
-| Dashboard | Every portfolio: equity, return, Sharpe, drawdown, status; equity curves indexed to 100, with the start of live trading marked |
-| Portfolio | Equity and drawdown, positions, target vs approved weights; **Risk**: realised VaR/CVaR, beta, expected volatility and VaR, risk contribution per asset, exposure by asset class, correlations; **Trades**; **Risk events**; **Settings**: edit risk limits, pause, kill switch, audit log |
-| New portfolio | Strategy, money, costs, assets and every risk rule |
-| Strategy Library | Every strategy with its description; adjust a built-in strategy's settings, save them as a named configuration, and backtest them or start a portfolio |
-| Strategy Builder | Write strategies in Python with a function library and templates; check them on the latest prices; save versions; backtest; trade in a portfolio |
-| Backtests | Run any strategy with any risk rules over past dates; results against buy-and-hold and equal weight; saved history |
-| Evaluation | Compare up to eight strategies under identical conditions: summary with bootstrap intervals, rolling and walk-forward windows, regimes, crises, costs and settings sensitivity; runs in the background; Markdown and JSON reports |
-| Research | Pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals; training progress of every run |
-| Data Integration | Data and broker providers: Yahoo and FRED active; Alpaca, Interactive Brokers, Binance, Finnhub, Polygon, Alpha Vantage, Tiingo and Nasdaq Data Link listed with the keys they need |
+| Dashboard | One period selector (1D, 5D, 1M, 3M, 6M, 1Y, 5Y, YTD) for the whole page. Market cards you choose (indices, VIX, commodities, FX, sectors); your portfolios with total equity, profit and loss and return for the period; chart (its range is the period) and watchlist; sector heatmap; breadth and volatility curve; movers; news; economic data. Sections can be hidden and reordered; the choice is kept in the browser |
+| Portfolios | Each portfolio's equity and drawdown, positions, target vs approved weights, risk, trades, risk events and settings (limits, pause, kill switch, audit log); new portfolio form |
+| Risk | Every portfolio at once: how much of each limit is used (loss limits flagged from 75%; allocation limits, enforced before each trade, only if holdings drift past them), VaR and volatility, exposure by asset class, today's holdings under shocks and past crises, all risk events, pause and kill switch with a reason, and an emergency stop for all portfolios |
+| Strategies | **Library**: every strategy with what it does and its logic (built-ins as editor code, MuZero's decision steps, your code), settings and saved configurations; **Editor**: write a strategy in Python, from scratch, a template or a copy of a built-in (tested to give the built-in's weights), with versions; **Backtest**: one strategy over past prices; **Compare**: evaluate one or several strategies under identical conditions |
+| Agent research | Pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals; training progress of every run |
+| Data sources | Data and broker providers: Yahoo and FRED active; others listed with the keys they need |
 | Operations | Health, data freshness and every job run |
 
 ## How a day is processed
@@ -198,6 +197,9 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 | `PUT /api/portfolios/{id}/risk` | Change risk limits (with a reason) |
 | `POST /api/portfolios/{id}/active`, `/kill-switch` | Pause or resume; engage or release |
 | `GET /api/strategies`, `/api/universe`, `/api/providers` | Catalogue (with each built-in's settings and ranges), tradable assets, data providers |
+| `GET /api/strategies/{name}/code?params=` | A built-in strategy's logic as editor code, with the given settings |
+| `GET /api/risk` | Limit usage, measures, scenarios and events of every portfolio |
+| `GET /api/market/performance?symbols=` | 1D, 5D, 1M, 3M, 6M, 1Y, 5Y and YTD returns (dividends included), distance from the 52-week high, 30-day volatility |
 | `GET /api/presets`; `PUT`, `DELETE /api/presets/{name}` | Saved strategy configurations: list, create or replace, delete |
 | `GET /api/code-strategies[/{name}]`, `/api/code-strategies/library`; `POST /api/code-strategies`, `/check` | Strategy Builder: list, read, function library; save a version, dry run |
 | `POST /api/backtests`, `GET /api/backtests[/{id}]` | Run and list backtests |

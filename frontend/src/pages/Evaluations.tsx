@@ -1,12 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type FormEvent, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import { api } from "../api";
 import { AssetPicker } from "../components/AssetPicker";
 import { Legend, MultiLine, SERIES_COLORS } from "../components/charts";
 import { DEFAULT_LIMITS, RiskLimitsForm } from "../components/RiskLimitsForm";
-import { formatParams, ParamFields, PresetSelect, useParamSpec } from "../components/StrategySettings";
+import { formatParams, ParamFields, paramsFromUrl, PresetSelect, useParamSpec } from "../components/StrategySettings";
 import { Badge, ErrorBox, Panel, Table } from "../components/ui";
 import { money, num, pct, signedPct, tone } from "../format";
 import type {
@@ -21,6 +21,7 @@ const MAX_STRATEGIES = 8;
 /** Compare strategies under identical conditions, and read the reports. */
 export default function Evaluations() {
   const { id } = useParams();
+  const navigate = useNavigate();
   const list = useQuery({
     queryKey: ["evaluations"], queryFn: api.evaluations,
     refetchInterval: (q) => (q.state.data?.some((e) => e.status === "running") ? 2000 : false),
@@ -32,14 +33,11 @@ export default function Evaluations() {
 
   return (
     <div className="stack">
-      <div className="page-head"><div><h1>Evaluation</h1>
-        <div className="sub">Compare strategies on the same prices, days, assets, money, costs, risk rules and fills,
-          so differences come from the strategies. Includes rolling and walk-forward windows, market regimes, crises,
-          cost and settings sensitivity, with bootstrap intervals. Past results only: no promise of future returns.
-        </div></div></div>
+      <p className="muted">One or more strategies on identical prices, costs and rules, so differences come from the
+        strategies. Past results only, not a promise of future returns.</p>
       {id && selected.data ? <EvaluationView item={selected.data} /> : <EvaluationForm />}
       <Panel title="Evaluations">
-        <Table rows={list.data} empty="None yet." onRowClick={(e) => window.location.assign(`/evaluations/${e.id}`)}
+        <Table rows={list.data} empty="None yet." onRowClick={(e) => navigate(`/strategies/compare/${e.id}`)}
           columns={[
             { key: "id", label: "#" },
             { key: "name", label: "Name" },
@@ -49,7 +47,7 @@ export default function Evaluations() {
             { key: "status", label: "Status", render: (e) => <Status item={e} /> },
             { key: "created_at", label: "Created", render: (e) => e.created_at.slice(0, 16).replace("T", " ") },
           ]} />
-        {id && <p className="small" style={{ marginTop: 8 }}><Link to="/evaluations">New evaluation</Link></p>}
+        {id && <p className="small" style={{ marginTop: 8 }}><Link to="/strategies/compare">New evaluation</Link></p>}
       </Panel>
     </div>
   );
@@ -86,18 +84,24 @@ function StrategyRow({ value, onChange, onRemove }: {
 function EvaluationForm() {
   const client = useQueryClient();
   const navigate = useNavigate();
+  const [search] = useSearchParams();  // the Library sends ?add=<strategy>&params=... to evaluate one strategy
   const [name, setName] = useState("");
-  const [strategies, setStrategies] = useState<EvaluationStrategy[]>([
-    { strategy: "equal_weight", params: {}, label: "" }, { strategy: "momentum", params: {}, label: "" },
-    { strategy: "trend_filter", params: {}, label: "" },
-  ]);
+  const [strategies, setStrategies] = useState<EvaluationStrategy[]>(() => {
+    const added = search.get("add");
+    const reference = { strategy: "equal_weight", params: {}, label: "" };
+    if (!added) return [reference, { strategy: "momentum", params: {}, label: "" },
+      { strategy: "trend_filter", params: {}, label: "" }];
+    const first = { strategy: added, params: paramsFromUrl(search.get("params")), label: "" };
+    return added === "equal_weight" ? [first] : [first, reference];
+  });
+  const [tickersFromUrl] = useState(() => search.get("tickers")?.split(",").filter(Boolean) ?? []);
   const [start, setStart] = useState(isoDaysAgo(365 * 6));
   const [end, setEnd] = useState(isoDaysAgo(1));
   const [cash, setCash] = useState(100000);
   const [fee, setFee] = useState(0.1);
   const [slippage, setSlippage] = useState(0.02);
   const [execution, setExecution] = useState<Execution>("next_close");
-  const [tickers, setTickers] = useState<string[]>([]);
+  const [tickers, setTickers] = useState<string[]>(tickersFromUrl);
   const [useRisk, setUseRisk] = useState(false);
   const [limits, setLimits] = useState<RiskLimits>(DEFAULT_LIMITS);
   const [windowMonths, setWindowMonths] = useState(12);
@@ -115,7 +119,7 @@ function EvaluationForm() {
     }),
     onSuccess: (e) => {
       client.invalidateQueries({ queryKey: ["evaluations"] });
-      navigate(`/evaluations/${e.id}`);
+      navigate(`/strategies/compare/${e.id}`);
     },
   });
   const submit = (e: FormEvent) => { e.preventDefault(); run.mutate(); };

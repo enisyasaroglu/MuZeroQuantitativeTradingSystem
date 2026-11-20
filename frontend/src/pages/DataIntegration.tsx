@@ -21,7 +21,7 @@ export default function DataIntegration() {
   return (
     <div className="stack">
       <div className="page-head"><div>
-        <h1>Data Integration</h1>
+        <h1>Data sources</h1>
         <div className="sub">{active} of {providers.data.length} providers active. Prices come from Yahoo Finance
           today; the others are planned connections.</div>
       </div></div>
