@@ -1,4 +1,4 @@
-import { BookOpen, Code2, FlaskConical, Scale } from "lucide-react";
+import { BookOpen, Code2, FlaskConical, Microscope, Scale } from "lucide-react";
 import { NavLink, Outlet } from "react-router-dom";
 
 const TABS = [
@@ -10,9 +10,11 @@ const TABS = [
     hint: "Run one strategy over past prices with the live trading code." },
   { to: "/strategies/compare", label: "Compare", icon: Scale, end: false,
     hint: "Evaluate one or more strategies under identical conditions." },
+  { to: "/strategies/research", label: "Agent research", icon: Microscope, end: false,
+    hint: "Pre-registered results of the learning agents (MuZero, PPO, SAC) against baselines." },
 ];
 
-/** One place for strategies: browse, build, backtest and compare. */
+/** One place for strategies: browse, build, backtest, compare and the agent research. */
 export default function Strategies() {
   return (
     <div className="stack">

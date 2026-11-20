@@ -66,10 +66,7 @@ p { margin: 0 0 8px; }
   min-width: 26px; height: 26px; border-radius: 6px; background: var(--ink); color: var(--ink-text);
   display: inline-grid; place-items: center; font-size: 11px; font-weight: 800; letter-spacing: .02em;
 }
-.nav { display: grid; gap: 14px; }
-.nav-group { display: grid; gap: 2px; }
-.nav-title { font-size: 11px; font-weight: 650; color: var(--muted); text-transform: uppercase; letter-spacing: .06em;
-  padding: 0 10px 4px; opacity: .8; }
+.nav { display: grid; gap: 2px; }
 .nav a {
   display: flex; align-items: center; gap: 10px; padding: 7px 10px; border-radius: 8px;
   color: var(--muted); font-weight: 550;
@@ -107,8 +104,6 @@ p { margin: 0 0 8px; }
   .sidebar { position: static; height: auto; flex-direction: row; flex-wrap: wrap; padding: 10px; }
   .brand { padding: 4px 8px; }
   .nav { display: flex; flex-wrap: wrap; gap: 2px; }
-  .nav-group { display: contents; }
-  .nav-title { display: none; }
   .sidebar .foot { display: none; }
   .main { padding: 16px; }
 }

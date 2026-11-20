@@ -19,9 +19,9 @@ export default function Research() {
 
   return (
     <div className="stack">
-      <div className="page-head"><div><h1>Agent research</h1>
-        <div className="sub">MuZero, PPO and SAC against rule-based baselines, under the pre-registered protocol in
-          docs/preregistration.md. Agents are averaged over three seeds; intervals are 95% block-bootstrap.</div></div>
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <p className="muted" style={{ margin: 0 }}>MuZero, PPO and SAC against rule-based baselines, under the
+          pre-registered protocol in docs/preregistration.md: three seeds each, 95% block-bootstrap intervals.</p>
         {sets.data && sets.data.length > 0 && (
           <select style={{ maxWidth: 320 }} value={active ? key(active) : ""} onChange={(e) => setChosen(e.target.value)}>
             {sets.data.map((s) => <option key={key(s)} value={key(s)}>

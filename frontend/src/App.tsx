@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Activity, Database, Layers, LayoutGrid, type LucideIcon, Microscope, Settings as SettingsIcon, ShieldCheck, Wallet,
+  Database, Layers, LayoutGrid, type LucideIcon, Settings as SettingsIcon, ShieldCheck, Wallet,
 } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Navigate, NavLink, Route, Routes, useParams } from "react-router-dom";
@@ -12,36 +12,28 @@ import Dashboard from "./pages/Dashboard";
 import DataIntegration from "./pages/DataIntegration";
 import Evaluations from "./pages/Evaluations";
 import NewPortfolio from "./pages/NewPortfolio";
-import Operations from "./pages/Operations";
 import Overview from "./pages/Overview";
 import PortfolioPage from "./pages/Portfolio";
 import Research from "./pages/Research";
 import Risk from "./pages/Risk";
-import Settings from "./pages/Settings";
+import Settings, { Access } from "./pages/Settings";
 import Strategies from "./pages/Strategies";
 import StrategyLibrary from "./pages/StrategyLibrary";
+import System from "./pages/System";
 
 // The code editor is large; load it only when it is opened.
 const StrategyBuilder = lazy(() => import("./pages/StrategyBuilder"));
 
 type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 
-/** The sidebar, in the order of the daily workflow: watch, trade, research, run. */
-const NAV: { title?: string; items: NavItem[] }[] = [
-  { items: [{ to: "/", label: "Dashboard", icon: LayoutGrid, end: true }] },
-  { title: "Trading", items: [
-    { to: "/portfolios", label: "Portfolios", icon: Wallet },
-    { to: "/risk", label: "Risk", icon: ShieldCheck },
-  ] },
-  { title: "Research", items: [
-    { to: "/strategies", label: "Strategies", icon: Layers },
-    { to: "/research", label: "Agent research", icon: Microscope },
-  ] },
-  { title: "System", items: [
-    { to: "/data", label: "Data sources", icon: Database },
-    { to: "/operations", label: "Operations", icon: Activity },
-    { to: "/settings", label: "Settings", icon: SettingsIcon },
-  ] },
+/** The six sections. Risk sits beside Portfolios, not inside it: limits are set and enforced independently. */
+const NAV: NavItem[] = [
+  { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
+  { to: "/portfolios", label: "Portfolios", icon: Wallet },
+  { to: "/risk", label: "Risk", icon: ShieldCheck },
+  { to: "/strategies", label: "Strategies", icon: Layers },
+  { to: "/data", label: "Data sources", icon: Database },
+  { to: "/settings", label: "Settings", icon: SettingsIcon },
 ];
 
 function HealthBadge() {
@@ -64,13 +56,8 @@ export default function App() {
       <aside className="sidebar">
         <div className="brand"><span className="logo">QM</span><span>QMind<small>Paper trading</small></span></div>
         <nav className="nav" aria-label="Main">
-          {NAV.map((group, i) => (
-            <div key={i} className="nav-group">
-              {group.title && <div className="nav-title">{group.title}</div>}
-              {group.items.map(({ to, label, icon: Icon, end }) => (
-                <NavLink key={to} to={to} end={end}><Icon size={16} strokeWidth={2} />{label}</NavLink>
-              ))}
-            </div>
+          {NAV.map(({ to, label, icon: Icon, end }) => (
+            <NavLink key={to} to={to} end={end}><Icon size={16} strokeWidth={2} />{label}</NavLink>
           ))}
         </nav>
         <div className="foot">
@@ -92,16 +79,20 @@ export default function App() {
             <Route path="backtest/:id" element={<Backtests />} />
             <Route path="compare" element={<Evaluations />} />
             <Route path="compare/:id" element={<Evaluations />} />
+            <Route path="research" element={<Research />} />
           </Route>
           <Route path="/library" element={<Moved to="/strategies" />} />
           <Route path="/backtests" element={<Moved to="/strategies/backtest" />} />
           <Route path="/backtests/:id" element={<Moved to="/strategies/backtest" />} />
           <Route path="/evaluations" element={<Moved to="/strategies/compare" />} />
           <Route path="/evaluations/:id" element={<Moved to="/strategies/compare" />} />
-          <Route path="/research" element={<Research />} />
+          <Route path="/research" element={<Moved to="/strategies/research" />} />
+          <Route path="/operations" element={<Moved to="/settings" />} />
           <Route path="/data" element={<DataIntegration />} />
-          <Route path="/operations" element={<Operations />} />
-          <Route path="/settings" element={<Settings />} />
+          <Route path="/settings" element={<Settings />}>
+            <Route index element={<System />} />
+            <Route path="access" element={<Access />} />
+          </Route>
           <Route path="*" element={<div className="empty">Page not found.</div>} />
         </Routes>
       </main>

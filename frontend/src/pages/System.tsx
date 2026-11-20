@@ -3,15 +3,15 @@ import { useQuery } from "@tanstack/react-query";
 import { api } from "../api";
 import { Badge, Panel, Stat, Table } from "../components/ui";
 
-export default function Operations() {
+/** Health of the service and every job run. */
+export default function System() {
   const health = useQuery({ queryKey: ["health"], queryFn: api.health });
   const runs = useQuery({ queryKey: ["runs"], queryFn: api.runs });
   const failed = (runs.data ?? []).filter((r) => r.status === "failed").length;
   const h = health.data;
   return (
     <div className="stack">
-      <div className="page-head"><div><h1>Operations</h1>
-        <div className="sub">The daily job trades each finished session once, after 16:15 New York time.</div></div></div>
+      <p className="muted">The daily job trades each finished session once, after 16:15 New York time.</p>
       <Panel title="Health">
         {h ? (
           <div className="stats">

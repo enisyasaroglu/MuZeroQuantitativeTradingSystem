@@ -35,17 +35,16 @@ docker compose run --rm scheduler python -m src.service backfill --start 2025-01
 
 ## The web app
 
-The sidebar follows the daily workflow: **Dashboard**; **Trading** (Portfolios, Risk); **Research** (Strategies, Agent research); **System** (Data sources, Operations, Settings). Old addresses (`/library`, `/backtests`, `/evaluations`) redirect to their new place.
+The sidebar has six sections: **Dashboard**, **Portfolios**, **Risk**, **Strategies**, **Data sources** and **Settings**. Risk is a section of its own rather than part of Portfolios, because limits are set and enforced independently of the strategy that trades. Old addresses (`/library`, `/backtests`, `/evaluations`, `/research`, `/operations`) redirect to their new place.
 
 | Page | What it shows |
 |---|---|
 | Dashboard | One period selector (1D, 5D, 1M, 3M, 6M, 1Y, 5Y, YTD) for the whole page. Market cards you choose (indices, VIX, commodities, FX, sectors); your portfolios with total equity, profit and loss and return for the period; chart (its range is the period) and watchlist; sector heatmap; breadth and volatility curve; movers; news; economic data. Sections can be hidden and reordered; the choice is kept in the browser |
 | Portfolios | Each portfolio's equity and drawdown, positions, target vs approved weights, risk, trades, risk events and settings (limits, pause, kill switch, audit log); new portfolio form |
 | Risk | Every portfolio at once: how much of each limit is used (loss limits flagged from 75%; allocation limits, enforced before each trade, only if holdings drift past them), VaR and volatility, exposure by asset class, today's holdings under shocks and past crises, all risk events, pause and kill switch with a reason, and an emergency stop for all portfolios |
-| Strategies | **Library**: every strategy with what it does and its logic (built-ins as editor code, MuZero's decision steps, your code), settings and saved configurations; **Editor**: write a strategy in Python, from scratch, a template or a copy of a built-in (tested to give the built-in's weights), with versions; **Backtest**: one strategy over past prices; **Compare**: evaluate one or several strategies under identical conditions |
-| Agent research | Pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals; training progress of every run |
+| Strategies | **Library**: every strategy with what it does and its logic (built-ins as editor code, MuZero's decision steps, your code), settings and saved configurations; **Editor**: write a strategy in Python, from scratch, a template or a copy of a built-in (tested to give the built-in's weights), with versions; **Backtest**: one strategy over past prices; **Compare**: evaluate one or several strategies under identical conditions; **Agent research**: pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals, and training progress of every run |
 | Data sources | Data and broker providers: Yahoo and FRED active; others listed with the keys they need |
-| Operations | Health, data freshness and every job run |
+| Settings | **System**: health, data freshness and every job run; **Access**: the API token for changes, kept in this browser |
 
 ## How a day is processed
 
@@ -205,7 +204,7 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 | `POST /api/backtests`, `GET /api/backtests[/{id}]` | Run and list backtests |
 | `POST /api/evaluations`, `GET /api/evaluations[/{id}]`, `/api/evaluations/{id}/report.md` | Start an evaluation (202; one at a time), list them and read progress, download the Markdown report |
 | `GET /api/research`, `/api/research/{dataset}/{cost}/{split}`, `/api/research/training` | Research results and training progress |
-| `GET /health`, `/api/runs` | Operations |
+| `GET /health`, `/api/runs` | Health and job runs (Settings › System) |
 
 ## Data model
 
