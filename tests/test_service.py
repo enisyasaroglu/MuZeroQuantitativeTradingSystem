@@ -12,7 +12,7 @@ import pandas as pd
 import pytest
 
 from src.service.config import PortfolioConfig, RiskLimits, Settings
-from src.service.daily import backfill, run_daily
+from src.service.daily import backfill, run_daily, trade_portfolio_day
 from src.service.market_data import DataError, PriceHistory, clean_history, last_finished_session
 from src.service.rebalance import plan_orders
 from src.service.risk import RiskContext, RiskState, apply_risk, stop_loss_checks
@@ -538,3 +538,50 @@ def test_portfolio_summaries_include_returns_for_every_period():
     assert periods["5d"] is None and periods["5y"] is None  # younger than the period
     assert since(curve, 100.0, "2025-01-01") == pytest.approx(0.331)  # from the starting cash
     assert summarise(portfolio, [])["returns"]["ytd"] is None
+
+
+def test_weekly_and_monthly_portfolios_trade_only_on_the_first_session_of_the_period(settings):
+    from src.service.daily import is_rebalance_day
+
+    monday, tuesday = pd.Timestamp("2025-03-03"), pd.Timestamp("2025-03-04")
+    assert is_rebalance_day("daily", tuesday, monday)
+    assert not is_rebalance_day("weekly", tuesday, monday)
+    assert is_rebalance_day("weekly", monday, pd.Timestamp("2025-02-28"))
+    assert is_rebalance_day("monthly", monday, pd.Timestamp("2025-02-28"))
+    assert not is_rebalance_day("monthly", pd.Timestamp("2025-03-10"), pd.Timestamp("2025-03-07"))
+    assert is_rebalance_day("monthly", monday, None)  # the first day always trades
+
+    store = Store(settings.database_url)
+    prices = synthetic_prices(320)
+    for pid, frequency in (("daily_pf", "daily"), ("monthly_pf", "monthly")):
+        store.create_portfolio(pid, PortfolioConfig(strategy="momentum", tickers=TICKERS,
+                                                    risk=RiskLimits(rebalance_frequency=frequency)))
+    days = prices.close.index[-120:]
+    for day in days:
+        window = prices.up_to(day.date())
+        for pid in ("daily_pf", "monthly_pf"):
+            trade_portfolio_day(store, pid, window, "backfill")
+
+    def order_days(pid):
+        return {o["date"] for o in store.recent_orders(pid, limit=10_000)}
+
+    monthly = order_days("monthly_pf")
+    firsts = {d.date().isoformat() for d, prev in zip(days[1:], days[:-1]) if d.month != prev.month}
+    assert monthly and monthly <= firsts | {days[0].date().isoformat()}
+    assert len(order_days("daily_pf")) > len(monthly)
+
+
+def test_profit_by_asset_adds_up_to_the_portfolio_profit(settings):
+    from src.service.analytics import trading_activity
+
+    store = Store(settings.database_url)
+    prices = synthetic_prices(320)
+    config = PortfolioConfig(strategy="momentum", tickers=TICKERS, risk=RiskLimits(max_weight=1.0))
+    store.create_portfolio("attributed", config)
+    for day in prices.close.index[-80:]:
+        trade_portfolio_day(store, "attributed", prices.up_to(day.date()), "backfill")
+    activity = trading_activity(store.equity_curve("attributed"), store.fill_totals("attributed"),
+                                store.latest_positions("attributed"), config.initial_cash)
+    assert sum(r["profit"] for r in activity["by_asset"]) - activity["commission"] == pytest.approx(
+        activity["profit"], abs=1e-6)
+    assert activity["turnover_per_year"] > 0 and activity["cost_drag_per_year"] > 0

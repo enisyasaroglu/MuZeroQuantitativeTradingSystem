@@ -6,7 +6,7 @@ For each active portfolio, after the close of day d:
     orders decided on the previous session -> filled at d's close (next_close)
     prices up to d -> strategy -> target weights
                    -> risk engine -> approved weights (or no trade)
-                   -> rebalancing band -> orders -> pending until d+1's close (next_close)
+                   -> rebalancing schedule and band -> orders -> pending until d+1's close (next_close)
                                                     or filled at d's close (same_close)
                    -> ledger (one transaction)
 
@@ -79,6 +79,15 @@ def risk_context(store: Store, portfolio_id: str, config: PortfolioConfig, histo
                        stop_triggers=triggers, cooling_down=cooling, current_weights=current)
 
 
+def is_rebalance_day(frequency: str, day: pd.Timestamp, previous: Optional[pd.Timestamp]) -> bool:
+    """Daily: every session. Weekly or monthly: the first session of each week or month."""
+    if frequency == "daily" or previous is None:
+        return True
+    if frequency == "weekly":
+        return day.isocalendar()[:2] != previous.isocalendar()[:2]
+    return (day.year, day.month) != (previous.year, previous.month)
+
+
 def settle_pending(order: Order, broker: SimulatedBroker, price: float, day: str,
                    previous_session: Optional[str], kill_switch: bool) -> Tuple[str, Optional[Fill]]:
     """Fill an order decided on the previous session at today's close.
@@ -149,6 +158,11 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
     decision = apply_risk(wanted, risk_state, config.risk, context)
 
     trade = decision.weights is not None
+    index = history.close.index
+    scheduled = is_rebalance_day(config.risk.rebalance_frequency, index[-1], index[-2] if len(index) > 1 else None)
+    invested = any(q > 0 for q in broker.positions.values())
+    if trade and not scheduled and not decision.forced and invested:
+        trade = False  # between rebalancing days: hold; targets are still recorded
     band = config.risk.rebalance_band
     if trade and band > 0 and not decision.forced and broker.positions:
         current = {s: q * float(prices[s]) / equity_before for s, q in broker.positions.items()}

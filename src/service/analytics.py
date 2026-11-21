@@ -84,7 +84,44 @@ def realised_risk(curve: List[dict], benchmark: Optional[pd.Series]) -> dict:
             cov = np.cov(joined.iloc[:, 0], joined.iloc[:, 1])
             result["beta"] = float(cov[0, 1] / cov[1, 1])
             result["correlation_to_benchmark"] = float(joined.corr().iloc[0, 1])
+            active = joined.iloc[:, 0] - joined.iloc[:, 1]
+            tracking = float(active.std(ddof=1) * np.sqrt(TRADING_DAYS))
+            result["tracking_error"] = tracking
+            result["information_ratio"] = float(active.mean() * TRADING_DAYS / tracking) if tracking > 0 else None
     return result
+
+
+def trading_activity(curve: List[dict], totals: List[dict], positions: List[dict], initial_cash: float) -> dict:
+    """Turnover, costs and where the profit came from, from the ledger itself.
+
+    Each asset's profit is its value now minus the net cash paid for it
+    (fill prices include slippage); with commissions subtracted these add
+    up exactly to the portfolio's profit since it started in cash.
+    """
+    if not curve:
+        return {"days": 0}
+    equity = [initial_cash] + [row["equity"] for row in curve]
+    years = len(curve) / TRADING_DAYS
+    mean_equity = float(np.mean(equity))
+    value_now = {p["symbol"]: float(p["value"]) for p in positions}
+    commission = float(sum(t["commission"] or 0.0 for t in totals))
+    slippage = float(sum(t["slippage"] or 0.0 for t in totals))
+    traded = float(sum(t["traded"] or 0.0 for t in totals))
+    profit = equity[-1] - initial_cash
+    by_asset = []
+    for symbol in sorted(set(value_now) | {t["symbol"] for t in totals}):
+        net_paid = next((float(t["net_paid"] or 0.0) for t in totals if t["symbol"] == symbol), 0.0)
+        gain = value_now.get(symbol, 0.0) - net_paid
+        by_asset.append({"symbol": symbol, "profit": gain, "return_contribution": gain / initial_cash,
+                         "value_now": value_now.get(symbol, 0.0)})
+    by_asset.sort(key=lambda r: r["profit"], reverse=True)
+    return {
+        "days": len(curve), "profit": profit, "traded": traded,
+        "turnover_per_year": traded / mean_equity / years if years else None,
+        "commission": commission, "slippage": slippage,
+        "cost_drag_per_year": (commission + slippage) / mean_equity / years if years else None,
+        "by_asset": by_asset,  # profits here minus commission = profit
+    }
 
 
 def expected_risk(weights: Dict[str, float], prices: pd.DataFrame, asset_classes: Dict[str, str],

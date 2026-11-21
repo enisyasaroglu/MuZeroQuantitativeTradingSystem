@@ -40,7 +40,7 @@ The sidebar has six sections: **Dashboard**, **Portfolios**, **Risk**, **Strateg
 | Page | What it shows |
 |---|---|
 | Dashboard | One period selector (1D, 5D, 1M, 3M, 6M, 1Y, 5Y, YTD) for the whole page. Market cards you choose (indices, VIX, commodities, FX, sectors); your portfolios with total equity, profit and loss and return for the period; chart (its range is the period) and watchlist; sector heatmap; breadth and volatility curve; movers; news; economic data. Sections can be hidden and reordered; the choice is kept in the browser |
-| Portfolios | Each portfolio's equity and drawdown, positions, target vs approved weights, risk, trades, risk events and settings (limits, pause, kill switch, audit log); new portfolio form |
+| Portfolios | Each portfolio's equity and drawdown, positions, target vs approved weights, risk (with tracking error and information ratio against SPY), trades with turnover, commission, slippage, cost drag and profit by asset (value now minus net cash paid; these minus commission add up to the portfolio's profit), risk events and settings (limits, rebalancing, pause, kill switch, audit log); new portfolio form |
 | Risk | Every portfolio at once: how much of each limit is used (loss limits flagged from 75%; allocation limits, enforced before each trade, only if holdings drift past them), VaR and volatility, exposure by asset class, today's holdings under shocks and past crises, all risk events, pause and kill switch with a reason, and an emergency stop for all portfolios |
 | Strategies | **Library**: every strategy with what it does and its logic (built-ins as editor code, MuZero's decision steps, your code), settings and saved configurations; **Editor**: write a strategy in Python, from scratch, a template or a copy of a built-in (tested to give the built-in's weights), with versions; **Backtest**: one strategy over past prices; **Compare**: evaluate one or several strategies under identical conditions; **Agent research**: pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals, and training progress of every run |
 | Data sources | Data and broker providers: Yahoo and FRED active; others listed with the keys they need |
@@ -59,7 +59,8 @@ after 16:15 New York time, for the newest complete session d, for each active po
         │
   risk engine ── kill switch, drawdown, daily loss, stops, caps, class limits, volatility target
         │
-  rebalancing band ── skip small rebalances (never blocks a protective sale)
+  rebalancing schedule and band ── trade only on the schedule's days and when drift is large enough
+                                   (neither blocks a protective sale)
         │
   orders ── sells first, small trades skipped, costs held back
         │
@@ -142,6 +143,7 @@ Per portfolio, editable in the app. In order (`src/service/risk.py`):
 | Asset-class caps | off (e.g. equity 70%) | Scale the whole class down |
 | Volatility target | off (e.g. 10%) | Scale exposure down when expected volatility (60-day covariance) is above it; never up |
 | Max gross exposure | 100% | Scaled down; no leverage |
+| Rebalancing schedule | every session | Weekly or monthly: trade only on the first session of each week or month (and on a portfolio's first day, or when it holds nothing); targets are still recorded daily. Kill switch, drawdown and stop-losses act on any day |
 | Rebalancing band | off (e.g. 5%) | Skip the day's rebalance when no weight is that far from target |
 
 Every rule that fires is stored in `risk_events`, so the record shows why the portfolio differs from what the strategy asked for.
@@ -185,6 +187,7 @@ With `next_close`, an order is stored as `pending` and settled at the next sessi
 Choices that keep it honest:
 
 - **Strategy-only risk by default.** With the portfolio defaults, a 15% drawdown engages the kill switch and the strategy holds cash for the rest of the period, so the comparison mostly shows which strategy hit -15% first. Evaluations therefore default to no kill switch, daily-loss freeze or per-asset cap; any rules can be applied, to every strategy alike, and a kill switch that fires is reported.
+- **The same rebalancing for every strategy.** Every session by default, or weekly or monthly (`rebalance_frequency` in the request, the Rebalance field in Compare), with or without portfolio risk rules.
 - **Sharpe over cash.** Sharpe, Sortino and alpha are measured over the 3-month Treasury bill rate (FRED `DTB3`, the rate known at the previous close), in evaluations and backtests alike. If FRED cannot be reached the rate is 0% and the report says so. (Portfolio pages and the dashboard still use 0%.)
 - **Deflated Sharpe for the search.** Trying many strategies and settings makes the best one look better than it is. Every report counts the distinct configurations (strategy, settings, assets) ever tested in this database, from saved backtests and evaluations including their sensitivity variants; neither can be deleted, so the count only grows. For each strategy it reports the deflated Sharpe ratio (Bailey and López de Prado, 2014): the probability that its Sharpe beats the expected best Sharpe of that many strategies with no skill, allowing for skew and fat tails. The no-skill strategies' Sharpe estimates are assumed to vary by about 1/√days, the noise of the estimate itself.
 - **Warnings in every report:** in-sample settings, MuZero before the end of its validation data (2023-10-30), survivorship bias with stocks, short periods, a missing risk-free rate.

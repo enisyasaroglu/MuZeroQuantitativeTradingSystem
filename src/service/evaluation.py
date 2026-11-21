@@ -706,7 +706,8 @@ def report_markdown(report: dict, title: str = "Strategy evaluation") -> str:
     lines = [f"# {title}", "",
              f"{prov['first_day']} to {prov['last_day']} ({prov['trading_days']} trading days) · assets "
              f"{', '.join(spec['tickers'])} · fees {spec['fee_rate']:.3%}, slippage {spec['slippage']:.3%} · "
-             f"fills: {spec['execution'].replace('_', ' ')} · starting cash {spec['initial_cash']:,.0f}", "",
+             f"fills: {spec['execution'].replace('_', ' ')} · rebalances "
+             f"{spec['risk'].get('rebalance_frequency', 'daily')} · starting cash {spec['initial_cash']:,.0f}", "",
              f"Code `{prov['code_version']}` · data SHA-256 `{prov['data_sha256'][:16]}…` · "
              f"created {prov['created_at']} · {prov['runs']} simulations · risk-free rate: "
              f"{prov.get('risk_free', 'zero')}" + (f", {prov['risk_free_average']:.2%} a year on average"

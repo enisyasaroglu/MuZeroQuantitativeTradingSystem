@@ -11,7 +11,10 @@ export interface RiskLimits {
   stop_loss: number | null;
   stop_cooldown_days: number;
   rebalance_band: number;
+  rebalance_frequency?: RebalanceFrequency;  // missing before the option existed: daily
 }
+
+export type RebalanceFrequency = "daily" | "weekly" | "monthly";
 
 export interface PortfolioConfig {
   strategy: string;
@@ -149,6 +152,8 @@ export interface RiskReport {
     best_day?: number;
     beta?: number;
     correlation_to_benchmark?: number;
+    tracking_error?: number;
+    information_ratio?: number | null;
     drawdown_series?: { date: string; drawdown: number }[];
     rolling_volatility?: { date: string; volatility: number }[];
   };
@@ -161,6 +166,17 @@ export interface RiskReport {
     parametric_var_95_cash?: number;
     risk_contribution?: Record<string, number>;
     correlation?: { symbols: string[]; matrix: number[][] };
+  };
+  /** From the ledger: turnover, costs, and each asset's profit (these minus commission = profit). */
+  trading: {
+    days: number;
+    profit?: number;
+    traded?: number;
+    turnover_per_year?: number | null;
+    commission?: number;
+    slippage?: number;
+    cost_drag_per_year?: number | null;
+    by_asset?: { symbol: string; profit: number; return_contribution: number; value_now: number }[];
   };
   limits: RiskLimits;
 }
@@ -441,6 +457,7 @@ export interface EvaluationRequest {
   slippage: number;
   execution: Execution;
   risk: RiskLimits | null;  // null: the strategies alone, without portfolio safety rules
+  rebalance_frequency?: RebalanceFrequency;  // applies to every strategy, with or without risk rules
   window_months: number;
   train_months: number;
   cost_multipliers: number[];

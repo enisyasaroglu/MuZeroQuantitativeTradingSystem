@@ -676,6 +676,19 @@ class Store:
             .where(orders.c.portfolio_id == portfolio_id)
             .order_by(orders.c.date.desc(), orders.c.order_id).limit(limit))
 
+    def fill_totals(self, portfolio_id: str) -> List[dict]:
+        """Per asset, over the portfolio's life: net cash paid (signed quantity x fill price;
+        sells negative), value traded, commission and slippage."""
+        joined = fills.join(orders, fills.c.order_id == orders.c.order_id)
+        return self._rows(
+            sa.select(fills.c.symbol,
+                      sa.func.sum(fills.c.quantity * fills.c.price).label("net_paid"),
+                      sa.func.sum(sa.func.abs(fills.c.quantity) * fills.c.price).label("traded"),
+                      sa.func.sum(fills.c.commission).label("commission"),
+                      sa.func.sum(fills.c.slippage_cost).label("slippage"))
+            .select_from(joined).where(orders.c.portfolio_id == portfolio_id)
+            .group_by(fills.c.symbol).order_by(fills.c.symbol))
+
     def recent_risk_events(self, portfolio_id: str, limit: int = 50) -> List[dict]:
         return self._rows(sa.select(risk_events).where(risk_events.c.portfolio_id == portfolio_id)
                           .order_by(risk_events.c.id.desc()).limit(limit))

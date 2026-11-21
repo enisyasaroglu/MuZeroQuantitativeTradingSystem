@@ -5,12 +5,12 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api } from "../api";
 import { AssetPicker } from "../components/AssetPicker";
 import { Legend, MultiLine, SERIES_COLORS } from "../components/charts";
-import { DEFAULT_LIMITS, RiskLimitsForm } from "../components/RiskLimitsForm";
+import { DEFAULT_LIMITS, RebalanceSelect, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { formatParams, ParamFields, paramsFromUrl, PresetSelect, useParamSpec } from "../components/StrategySettings";
 import { Badge, ErrorBox, Panel, Table } from "../components/ui";
 import { money, num, pct, signedPct, tone } from "../format";
 import type {
-  EvaluationItem, EvaluationReport, EvaluationStrategy, Execution, RiskLimits, WindowStats,
+  EvaluationItem, EvaluationReport, EvaluationStrategy, Execution, RebalanceFrequency, RiskLimits, WindowStats,
 } from "../types";
 import { ExecutionSelect, StrategySelect } from "./NewPortfolio";
 
@@ -101,6 +101,7 @@ function EvaluationForm() {
   const [fee, setFee] = useState(0.1);
   const [slippage, setSlippage] = useState(0.02);
   const [execution, setExecution] = useState<Execution>("next_close");
+  const [rebalance, setRebalance] = useState<RebalanceFrequency>("daily");
   const [tickers, setTickers] = useState<string[]>(tickersFromUrl);
   const [useRisk, setUseRisk] = useState(false);
   const [limits, setLimits] = useState<RiskLimits>(DEFAULT_LIMITS);
@@ -112,7 +113,7 @@ function EvaluationForm() {
   const run = useMutation({
     mutationFn: () => api.runEvaluation({
       name: name || `${strategies.length} strategies ${start}…${end}`, strategies, start, end, tickers,
-      initial_cash: cash, fee_rate: fee / 100, slippage: slippage / 100, execution,
+      initial_cash: cash, fee_rate: fee / 100, slippage: slippage / 100, execution, rebalance_frequency: rebalance,
       risk: useRisk ? limits : null, window_months: windowMonths, train_months: trainMonths,
       cost_multipliers: multipliers.split(",").map((m) => Number(m.trim())).filter((m) => !Number.isNaN(m)),
       sensitivity,
@@ -150,6 +151,7 @@ function EvaluationForm() {
           <label className="field">Slippage (%)
             <input type="number" min="0" step="0.01" value={slippage} onChange={(e) => setSlippage(Number(e.target.value))} /></label>
           <ExecutionSelect value={execution} onChange={setExecution} />
+          <RebalanceSelect value={rebalance} onChange={setRebalance} />
         </div>
         <h3 style={{ marginTop: 14 }}>Assets</h3>
         <AssetPicker value={tickers} onChange={setTickers} />
@@ -159,7 +161,7 @@ function EvaluationForm() {
         </label>
         <p className="small muted">Off by default: with a drawdown kill switch, a strategy that hits the limit holds
           cash for the rest of the period, and the comparison mostly shows which one hit it first.</p>
-        {useRisk && <RiskLimitsForm value={limits} onChange={setLimits} />}
+        {useRisk && <RiskLimitsForm value={limits} onChange={setLimits} schedule={false} />}
       </Panel>
       <Panel title="Analyses">
         <div className="fields">
@@ -230,7 +232,8 @@ function Report({ item, report }: { item: EvaluationItem; report: EvaluationRepo
           <a href={`/api/evaluations/${item.id}`} target="_blank" rel="noreferrer">JSON</a></span>}>
         <p className="small muted">{p.trading_days} trading days · {report.spec.tickers.join(", ")} · fees{" "}
           {pct(report.spec.fee_rate, 2)}, slippage {pct(report.spec.slippage, 3)} · fills{" "}
-          {report.spec.execution.replace("_", " ")} · {money(report.spec.initial_cash)} · {p.runs} simulations ·
+          {report.spec.execution.replace("_", " ")} · rebalances {report.spec.risk.rebalance_frequency ?? "daily"} ·{" "}
+          {money(report.spec.initial_cash)} · {p.runs} simulations ·
           code <code>{p.code_version.slice(0, 12)}</code> · data <code>{p.data_sha256.slice(0, 12)}</code> ·
           risk-free rate {p.risk_free ?? "zero"}{p.risk_free_average ? `, ${pct(p.risk_free_average, 2)} a year` : ""}</p>
         {rerun.error && <ErrorBox error={rerun.error} />}

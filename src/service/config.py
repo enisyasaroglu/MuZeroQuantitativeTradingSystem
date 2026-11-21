@@ -34,11 +34,16 @@ PORTFOLIO_ID = re.compile(r"^[a-z0-9][a-z0-9_-]{1,62}$")
 #   next_close  at the next session's close (realistic: an order needs time to reach the market)
 #   same_close  at d's own close (optimistic; what portfolios created before this option did)
 EXECUTION_MODES = ("next_close", "same_close")
+# How often a portfolio rebalances to its targets: every session, or on the
+# first session of each week or month. Forced changes (kill switch,
+# drawdown, stop-loss) trade on any day.
+REBALANCE_FREQUENCIES = ("daily", "weekly", "monthly")
 
 
 @dataclass(frozen=True)
 class RiskLimits:
-    """Pre-trade rules, applied in the order listed in src/service/risk.py."""
+    """Pre-trade rules, applied in the order listed in src/service/risk.py, and
+    the rebalancing rules (schedule and band) applied after them in daily.py."""
 
     max_weight: float = 0.40          # largest weight in any one asset
     max_gross_exposure: float = 1.0   # sum of weights; 1.0 = fully invested, no leverage
@@ -50,6 +55,7 @@ class RiskLimits:
     stop_loss: Optional[float] = None          # trailing stop per position, e.g. 0.10
     stop_cooldown_days: int = 10               # trading days an asset stays out after a stop
     rebalance_band: float = 0.0       # skip rebalancing while no weight is this far off target
+    rebalance_frequency: str = "daily"  # daily, weekly or monthly (first session of the period)
 
     def validate(self) -> "RiskLimits":
         fractions = {"max_weight": self.max_weight, "max_drawdown": self.max_drawdown,
@@ -67,6 +73,9 @@ class RiskLimits:
         for asset_class, limit in self.class_limits.items():
             if not 0.0 <= limit <= 1.0:
                 raise ValueError(f"class limit for {asset_class} must be between 0 and 1")
+        if self.rebalance_frequency not in REBALANCE_FREQUENCIES:
+            raise ValueError(f"rebalance_frequency must be one of {REBALANCE_FREQUENCIES}, "
+                             f"got {self.rebalance_frequency!r}")
         return self
 
 

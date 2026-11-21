@@ -1,4 +1,4 @@
-import type { RiskLimits } from "../types";
+import type { RebalanceFrequency, RiskLimits } from "../types";
 
 export const DEFAULT_LIMITS: RiskLimits = {
   max_weight: 0.4,
@@ -11,7 +11,24 @@ export const DEFAULT_LIMITS: RiskLimits = {
   stop_loss: null,
   stop_cooldown_days: 10,
   rebalance_band: 0,
+  rebalance_frequency: "daily",
 };
+
+/** How often the portfolio trades back to its targets. */
+export function RebalanceSelect({ value, onChange }: {
+  value: RebalanceFrequency; onChange: (v: RebalanceFrequency) => void;
+}) {
+  return (
+    <label className="field">Rebalance
+      <select value={value} onChange={(e) => onChange(e.target.value as RebalanceFrequency)}>
+        <option value="daily">Every session</option>
+        <option value="weekly">Weekly (first session)</option>
+        <option value="monthly">Monthly (first session)</option>
+      </select>
+      <span className="hint">less often trades less; stops and the kill switch act any day</span>
+    </label>
+  );
+}
 
 export const ASSET_CLASSES = ["equity", "bond", "commodity"];
 
@@ -34,7 +51,10 @@ function PercentInput({ label, hint, value, onChange, optional }: {
   );
 }
 
-export function RiskLimitsForm({ value, onChange }: { value: RiskLimits; onChange: (v: RiskLimits) => void }) {
+export function RiskLimitsForm({ value, onChange, schedule = true }: {
+  value: RiskLimits; onChange: (v: RiskLimits) => void;
+  schedule?: boolean;  // false where the form's owner sets the rebalancing frequency itself
+}) {
   const set = <K extends keyof RiskLimits>(key: K, v: RiskLimits[K]) => onChange({ ...value, [key]: v });
   const setClass = (cls: string, v: number | null) => {
     const next = { ...value.class_limits };
@@ -75,6 +95,8 @@ export function RiskLimitsForm({ value, onChange }: { value: RiskLimits; onChang
       <fieldset>
         <legend>Rebalancing and asset classes</legend>
         <div className="fields">
+          {schedule && <RebalanceSelect value={value.rebalance_frequency ?? "daily"}
+            onChange={(v) => set("rebalance_frequency", v)} />}
           <PercentInput label="Rebalance band (%)" hint="Skip trades while drift is smaller"
             value={value.rebalance_band} onChange={(v) => set("rebalance_band", v ?? 0)} />
           <label className="field">
@@ -101,6 +123,9 @@ export function describeLimits(limits: RiskLimits): string[] {
   ];
   if (limits.target_volatility) lines.push(`Volatility target ${pct(limits.target_volatility)}`);
   if (limits.stop_loss) lines.push(`Trailing stop ${pct(limits.stop_loss)}, ${limits.stop_cooldown_days}-day cooldown`);
+  if (limits.rebalance_frequency && limits.rebalance_frequency !== "daily") {
+    lines.push(`Rebalances ${limits.rebalance_frequency}`);
+  }
   if (limits.rebalance_band) lines.push(`Rebalance band ${pct(limits.rebalance_band)}`);
   const classes = Object.entries(limits.class_limits);
   if (classes.length) lines.push(`Class caps: ${classes.map(([c, v]) => `${c} ${pct(v)}`).join(", ")}`);

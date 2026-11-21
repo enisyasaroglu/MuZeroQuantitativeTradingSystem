@@ -49,6 +49,7 @@ import logging
 import os
 import re
 import threading
+from dataclasses import replace
 from datetime import date, datetime, timezone
 from typing import Callable, Dict, List, Literal, Optional
 
@@ -58,10 +59,11 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from src.service.analytics import expected_risk, performance, realised_risk
+from src.service.analytics import expected_risk, performance, realised_risk, trading_activity
 from src.service.alternative import macro_snapshot
 from src.service.backtest import BacktestError, load_history, run_backtest
-from src.service.evaluation import EvaluationSpec, StrategySpec, evaluate, prepare, report_markdown
+from src.service.evaluation import (STRATEGY_ONLY, EvaluationSpec, StrategySpec, evaluate, prepare,
+                                    report_markdown)
 from src.service.market import (INDICES, NAMES, RANGES, SECTORS, STOCKS, SYMBOL, VOLATILITY, LiveSource, QuoteHub,
                                 TTLCache, breadth, headline_tone, with_indicators)
 from src.service.market import performance as period_returns
@@ -95,6 +97,7 @@ class RiskBody(BaseModel):
     stop_loss: Optional[float] = Field(None, gt=0, lt=1)
     stop_cooldown_days: int = Field(10, ge=0, le=250)
     rebalance_band: float = Field(0.0, ge=0, le=1)
+    rebalance_frequency: Literal["daily", "weekly", "monthly"] = "daily"
 
     def limits(self) -> RiskLimits:
         return RiskLimits(**self.model_dump()).validate()
@@ -167,13 +170,18 @@ class EvaluationBody(BaseModel):
     slippage: float = Field(0.0002, ge=0, lt=0.05)
     execution: Literal["next_close", "same_close"] = "next_close"
     risk: Optional[RiskBody] = None  # None: the strategies alone, without portfolio safety rules
+    # How often every strategy rebalances; overrides the one in `risk`, so it also applies without rules.
+    rebalance_frequency: Optional[Literal["daily", "weekly", "monthly"]] = None
     window_months: int = 12
     train_months: int = 24
     cost_multipliers: List[float] = [0.0, 1.0, 2.0, 4.0]
     sensitivity: bool = True
 
     def spec(self, settings: Settings) -> EvaluationSpec:
-        extra = {"risk": self.risk.limits()} if self.risk is not None else {}
+        risk = self.risk.limits() if self.risk is not None else STRATEGY_ONLY
+        if self.rebalance_frequency:
+            risk = replace(risk, rebalance_frequency=self.rebalance_frequency)
+        extra = {"risk": risk} if risk != STRATEGY_ONLY else {}
         return EvaluationSpec(
             strategies=tuple(StrategySpec(s.strategy, dict(s.params), s.label) for s in self.strategies),
             start=self.start, end=self.end, tickers=tuple(self.tickers or settings.tickers),
@@ -444,6 +452,7 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         held_prices = adjusted[[s for s in config.tickers if s in adjusted]].dropna()
         return {"realised": realised_risk(curve, benchmark),
                 "expected": expected_risk(weights, held_prices, ASSET_CLASSES, equity_now),
+                "trading": trading_activity(curve, store.fill_totals(portfolio_id), positions, config.initial_cash),
                 "limits": config.risk.__dict__}
 
     # ----- strategies, universe, backtests -----

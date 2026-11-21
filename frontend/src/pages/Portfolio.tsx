@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
@@ -126,6 +126,8 @@ function RiskTab({ id }: { id: string }) {
               <Stat k="Best day" v={pct(realised.best_day, 2)} cls="good" />
               <Stat k="Beta to SPY" v={num(realised.beta)} />
               <Stat k="Correlation to SPY" v={num(realised.correlation_to_benchmark)} />
+              <Stat k="Tracking error vs SPY" v={pct(realised.tracking_error)} />
+              <Stat k="Information ratio" v={num(realised.information_ratio)} />
             </div>
           )}
           <p className="small muted" style={{ marginTop: 10 }}>VaR: the one-day loss exceeded on 5% of days. CVaR: the
@@ -172,6 +174,43 @@ function RiskTab({ id }: { id: string }) {
 
 function TradesTab({ id }: { id: string }) {
   const orders = useQuery({ queryKey: ["orders", id], queryFn: () => api.orders(id) });
+  const risk = useQuery({ queryKey: ["risk", id], queryFn: () => api.risk(id) });
+  const t = risk.data?.trading;
+  return (
+    <div className="stack">
+      {t && t.days > 0 && (
+        <div className="grid cols-2">
+          <Panel title="Trading and costs" extra={`${t.days} days, from the ledger`}>
+            <div className="stats">
+              <Stat k="Turnover / year" v={t.turnover_per_year == null ? "–" : `${num(t.turnover_per_year, 1)}×`} />
+              <Stat k="Traded" v={money(t.traded)} />
+              <Stat k="Commission" v={money(t.commission)} />
+              <Stat k="Slippage" v={money(t.slippage)} />
+              <Stat k="Cost drag / year" v={pct(t.cost_drag_per_year, 2)} />
+            </div>
+            <p className="small muted" style={{ marginTop: 10 }}>Turnover: value traded per year as a multiple of
+              average equity. Cost drag: commission and slippage per year as a share of average equity.</p>
+          </Panel>
+          <Panel title="Profit by asset" extra="since the start">
+            <Table rows={t.by_asset} empty="No trades yet." columns={[
+              { key: "symbol", label: "Asset" },
+              { key: "profit", label: "Profit", right: true,
+                render: (r) => <span className={tone(r.profit)}>{money(r.profit)}</span> },
+              { key: "return_contribution", label: "Of starting cash", right: true,
+                render: (r) => <span className={tone(r.return_contribution)}>{signedPct(r.return_contribution, 2)}</span> },
+              { key: "value_now", label: "Held now", right: true, render: (r) => money(r.value_now) },
+            ]} />
+            <p className="small muted">Value now minus net cash paid, after slippage. These minus commission
+              ({money(t.commission)}) add up to the profit ({money(t.profit)}). Dividends are not yet credited.</p>
+          </Panel>
+        </div>
+      )}
+      <TradesTable orders={orders} />
+    </div>
+  );
+}
+
+function TradesTable({ orders }: { orders: UseQueryResult<Awaited<ReturnType<typeof api.orders>>> }) {
   return (
     <Panel title="Orders and fills" extra="market-on-close, simulated broker">
       <Table rows={orders.data} empty="No trades yet." columns={[

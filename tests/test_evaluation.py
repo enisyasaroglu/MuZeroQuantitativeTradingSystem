@@ -324,3 +324,13 @@ def test_api_reruns_an_evaluation_on_its_snapshot(client):
     assert second["report"]["provenance"]["snapshot"] == first["report"]["provenance"]["snapshot"]
     assert second["report"]["summary"][0]["sharpe"] == first["report"]["summary"][0]["sharpe"]
     assert api.post("/api/evaluations/999/rerun", headers=AUTH).status_code == 404
+
+
+def test_an_evaluation_can_rebalance_monthly_without_portfolio_rules():
+    from src.service.api import EvaluationBody
+
+    settings = Settings(database_url="sqlite://", tickers=TICKERS)
+    base = {"strategies": [{"strategy": "momentum"}], "start": "2024-01-02", "end": "2025-01-02"}
+    assert EvaluationBody(**base).spec(settings).risk == STRATEGY_ONLY
+    monthly = EvaluationBody(**base, rebalance_frequency="monthly").spec(settings).risk
+    assert monthly.rebalance_frequency == "monthly" and monthly.max_drawdown == STRATEGY_ONLY.max_drawdown
