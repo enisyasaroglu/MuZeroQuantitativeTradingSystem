@@ -34,6 +34,18 @@ export interface ParamSpec {
   min: number;
   max: number;
   integer: boolean;
+  help?: string;    // what the setting does and what changing it tends to do
+  source?: string;  // where the default comes from
+}
+
+/** A strategy's idea, trade-offs and sources, for the library. */
+export interface StrategyAbout {
+  principle: string;
+  strengths: string[];
+  weaknesses: string[];
+  suits: string;
+  in_practice: string;
+  references: string[];
 }
 
 /** A saved, named configuration of a built-in strategy. */
@@ -162,6 +174,7 @@ export interface Strategy {
   param_spec?: ParamSpec[];  // built-in strategies only
   code?: string | null;      // a built-in's logic as editor code; null for the learned agent
   required_tickers?: string[];  // a learned agent trades only the assets it was trained on
+  about?: StrategyAbout | null; // built-ins and the learned agent; null for your own code
   lookback_days: number | null;
   portfolios: string[];
 }

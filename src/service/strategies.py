@@ -19,7 +19,7 @@ and its current holdings. MuZero needs both because it was trained to
 observe its own portfolio. Risk limits stay hidden from every strategy.
 """
 
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Dict, Optional, Protocol, Tuple
 
 import numpy as np
@@ -29,6 +29,7 @@ from src.portfolio.constraints import PortfolioConstraints
 from src.portfolio.methods.risk_parity import RiskParityOptimizer
 from src.portfolio.portfolio import OptimizationInputs
 from src.service.market_data import PriceHistory
+from src.service.strategy_library import hrp, min_variance
 
 
 @dataclass(frozen=True)
@@ -56,17 +57,35 @@ def _require(prices: pd.DataFrame, rows: int, name: str):
 
 @dataclass(frozen=True)
 class Param:
-    """One setting of a built-in strategy: its default and allowed range."""
+    """One setting of a built-in strategy: its default and allowed range.
+
+    `help` says what the setting does and what changing it tends to do;
+    `source` says where the default comes from. No default is called
+    "recommended": none has been shown to work better out of sample here."""
 
     label: str
     default: float
     low: float
     high: float
     integer: bool = True
+    help: str = ""
+    source: str = ""
 
     def spec(self, name: str) -> dict:
         return {"name": name, "label": self.label, "default": self.default, "min": self.low,
-                "max": self.high, "integer": self.integer}
+                "max": self.high, "integer": self.integer, "help": self.help, "source": self.source}
+
+
+@dataclass(frozen=True)
+class About:
+    """What a strategy is, for the library: the idea, its trade-offs and where it comes from."""
+
+    principle: str              # the idea it relies on, and why it might work
+    strengths: Tuple[str, ...]
+    weaknesses: Tuple[str, ...]
+    suits: str                  # market conditions where it tends to do well, and badly
+    in_practice: str            # how professional investors use the same idea
+    references: Tuple[str, ...]  # published sources
 
 
 class BuiltIn:
@@ -79,6 +98,7 @@ class BuiltIn:
 
     name = "built_in"
     PARAMS: Dict[str, Param] = {}
+    ABOUT: Optional[About] = None
     # The same rule written for the strategy editor (function library in
     # strategy_library.py), with {setting} placeholders. Shown as the
     # strategy's logic and used as the starting point of a customised copy.
@@ -115,6 +135,19 @@ class EqualWeight(BuiltIn):
 
     name = "equal_weight"
     lookback = 1
+    ABOUT = About(
+        principle="Estimating which assets will do best, or how they move together, is so noisy that "
+                  "ignoring the estimates often beats using them. Equal weight makes no forecast at all.",
+        strengths=("No parameters, so nothing to overfit", "Fully diversified across the chosen assets",
+                   "A demanding benchmark: many optimised portfolios fail to beat it out of sample"),
+        weaknesses=("Ignores risk: a volatile asset gets the same money as a calm one, so it dominates the "
+                    "portfolio's swings", "Always fully invested, so it takes the whole of every crash"),
+        suits="Any market, as a baseline. It lags when one asset class leads for years, as US equities did "
+              "in the 2010s, and suffers fully in broad sell-offs.",
+        in_practice="Equal-weight index funds (for example on the S&P 500) and the usual benchmark for "
+                    "judging allocation research.",
+        references=("DeMiguel, Garlappi and Uppal (2009), Optimal versus naive diversification: how "
+                    "inefficient is the 1/N portfolio strategy?, Review of Financial Studies 22(5)",))
     CODE = """
 # Equal weight: the same share in every asset, rebalanced daily.
 def initialize(context):
@@ -138,7 +171,27 @@ class RiskParity(BuiltIn):
     """
 
     name = "risk_parity"
-    PARAMS = {"window": Param("Covariance window (days)", 60, 20, 252)}
+    PARAMS = {"window": Param(
+        "Covariance window (days)", 60, 20, 252,
+        help="Days of returns used to estimate volatility and correlation. Shorter reacts faster when risk "
+             "changes but is noisier and trades more; longer is steadier but slow after a shock.",
+        source="60 days: a common choice for daily data; not tuned here")}
+    ABOUT = About(
+        principle="Spread risk, not money: each asset contributes the same share of the portfolio's "
+                  "volatility, so no single asset class drives the result. It needs no return forecasts.",
+        strengths=("Balanced across asset classes; usually far smaller drawdowns than equal weight",
+                   "Uses only risk estimates, which are more reliable than return estimates"),
+        weaknesses=("Holds a lot of bonds, so it suffers when stocks and bonds fall together, as in 2022",
+                    "Without leverage its returns are modest; institutional versions borrow to scale up",
+                    "Correlations measured over a short window can change abruptly in a crisis"),
+        suits="Calm markets with falling or stable interest rates and low stock-bond correlation. Rising "
+              "rates and inflation shocks hurt it.",
+        in_practice="Bridgewater's All Weather approach and many 'risk parity' funds; typically leveraged to a "
+                    "volatility target.",
+        references=("Maillard, Roncalli and Teiletche (2010), The properties of equally weighted risk "
+                    "contribution portfolios, Journal of Portfolio Management 36(4)",
+                    "Asness, Frazzini and Pedersen (2012), Leverage aversion and risk parity, Financial "
+                    "Analysts Journal 68(1)"))
     CODE = """
 # Risk parity: every asset contributes the same share of portfolio risk,
 # estimated from the covariance of the last {window} days of returns.
@@ -174,7 +227,34 @@ class Momentum(BuiltIn):
     """
 
     name = "momentum"
-    PARAMS = {"k": Param("Assets held", 3, 1, 20), "window": Param("Momentum window (days)", 126, 21, 252)}
+    PARAMS = {
+        "k": Param("Assets held", 3, 1, 20,
+                   help="How many of the best performers to hold. Fewer is more concentrated: more return when "
+                        "the leaders keep leading, larger losses when they turn.",
+                   source="3: half of the six research ETFs; a convention, not tested evidence"),
+        "window": Param("Momentum window (days)", 126, 21, 252,
+                        help="How far back returns are ranked. Shorter windows react faster but chase noise "
+                             "and trade more; longer ones are steadier but late at turning points.",
+                        source="126 days (6 months): inside the 3-12 month range Jegadeesh and Titman (1993) "
+                               "found to work"),
+    }
+    ABOUT = About(
+        principle="Assets that rose most over the past months tend to keep rising for a while, probably "
+                  "because investors under-react to news and then pile in. Requiring a positive return adds "
+                  "an absolute trend filter.",
+        strengths=("One of the most widely documented return patterns, across countries and asset classes",
+                   "The positive-return rule moves to cash in long bear markets"),
+        weaknesses=("Momentum crashes: sharp reversals, often when a bear market ends, can erase years of gains",
+                    "High turnover, so costs matter", "Concentrated in a few assets at a time"),
+        suits="Persistent trends in either direction. It struggles in choppy, range-bound markets and at "
+              "sudden turning points.",
+        in_practice="Factor funds and indices (for example MSCI momentum indices and AQR's momentum funds), and "
+                    "as one of the standard equity factors.",
+        references=("Jegadeesh and Titman (1993), Returns to buying winners and selling losers, Journal of "
+                    "Finance 48(1)",
+                    "Asness, Moskowitz and Pedersen (2013), Value and momentum everywhere, Journal of Finance "
+                    "68(3)",
+                    "Daniel and Moskowitz (2016), Momentum crashes, Journal of Financial Economics 122(2)"))
     CODE = """
 # Momentum: rank assets by their return over the last {window} days and
 # take the best {k}. A pick whose return is negative leaves its slot in cash.
@@ -213,7 +293,28 @@ class TrendFilter(BuiltIn):
     """
 
     name = "trend_filter"
-    PARAMS = {"window": Param("Moving average (days)", 200, 20, 300)}
+    PARAMS = {"window": Param(
+        "Moving average (days)", 200, 20, 300,
+        help="Length of the average an asset must stay above. Longer: fewer false signals, but later exits "
+             "and re-entries. Shorter: quicker, but more whipsaws and costs.",
+        source="200 days: about Faber's ten-month average (2007)")}
+    ABOUT = About(
+        principle="Time-series momentum: an asset's own recent trend tends to persist, so holding it only "
+                  "while it trades above its long-run average sidesteps much of a prolonged decline.",
+        strengths=("Historically cut drawdowns in long bear markets (2000-02, 2008)", "Simple and transparent",
+                   "Each asset decided on its own, so it diversifies across trends"),
+        weaknesses=("Whipsaws: in sideways markets it sells low and buys back higher, repeatedly",
+                    "Late by design: it gives up the first part of every rebound",
+                    "Useless against one-day crashes such as October 1987 or March 2020's opening fall"),
+        suits="Long, persistent trends and slow bear markets. It does badly in volatile, trendless markets.",
+        in_practice="Trend following is the core of managed-futures funds (CTAs) such as Man AHL, Winton and "
+                    "AQR's managed futures strategies, applied with many more markets and leverage.",
+        references=("Faber (2007), A quantitative approach to tactical asset allocation, Journal of Wealth "
+                    "Management 9(4)",
+                    "Moskowitz, Ooi and Pedersen (2012), Time series momentum, Journal of Financial "
+                    "Economics 104(2)",
+                    "Hurst, Ooi and Pedersen (2017), A century of evidence on trend-following investing, "
+                    "Journal of Portfolio Management 44(1)"))
     CODE = """
 # Trend filter: hold an equal share of every asset whose price is above its
 # {window}-day average; the share of an asset below it stays in cash.
@@ -245,7 +346,24 @@ class InverseVolatility(BuiltIn):
     """
 
     name = "inverse_volatility"
-    PARAMS = {"window": Param("Volatility window (days)", 60, 20, 252)}
+    PARAMS = {"window": Param(
+        "Volatility window (days)", 60, 20, 252,
+        help="Days of returns used to measure each asset's volatility. Shorter reacts faster to calm or "
+             "stormy periods but trades more.",
+        source="60 days: a common choice for daily data; not tuned here")}
+    ABOUT = About(
+        principle="Give each asset money in inverse proportion to its volatility, so each contributes roughly "
+                  "the same risk. It equals risk parity when all assets are equally correlated.",
+        strengths=("Simpler and more stable than risk parity: no correlations to estimate",
+                   "Tilts away from assets whose volatility jumps, which often precedes losses"),
+        weaknesses=("Ignores correlation: two highly correlated assets are treated as independent",
+                    "Like risk parity, heavy in bonds, so exposed to rate shocks"),
+        suits="Markets where volatility clusters and persists. Sudden jumps from calm conditions catch it "
+              "fully invested in the 'calm' asset.",
+        in_practice="Volatility-weighted indices and a common first step of risk budgeting in multi-asset funds.",
+        references=("Kirby and Ostdiek (2012), It's all in the timing: simple active portfolio strategies that "
+                    "outperform naive diversification, Journal of Financial and Quantitative Analysis 47(2)",
+                    "Maillard, Roncalli and Teiletche (2010), Journal of Portfolio Management 36(4)"))
     CODE = """
 # Inverse volatility: weights proportional to 1 / volatility of the last
 # {window} days of returns, so calmer assets get more.
@@ -278,7 +396,28 @@ class MovingAverageCrossover(BuiltIn):
     """
 
     name = "ma_crossover"
-    PARAMS = {"fast": Param("Fast average (days)", 50, 5, 100), "slow": Param("Slow average (days)", 200, 20, 300)}
+    PARAMS = {
+        "fast": Param("Fast average (days)", 50, 5, 100,
+                      help="The short average. Shorter makes the rule quicker to react and to trade.",
+                      source="50 days: the traditional 'golden cross'"),
+        "slow": Param("Slow average (days)", 200, 20, 300,
+                      help="The long average that defines the trend. Longer means fewer, later signals.",
+                      source="200 days: the traditional 'golden cross'"),
+    }
+    ABOUT = About(
+        principle="When the short-term average climbs above the long-term one, the trend has turned up; the "
+                  "asset is held until the averages cross back.",
+        strengths=("Slower to flip than a price-versus-average rule, so fewer whipsaws",
+                   "Among the oldest documented technical rules"),
+        weaknesses=("Signals lag twice over (two averages), so exits come late",
+                    "Its historical edge on US stocks largely disappeared after the 1980s once tested "
+                    "honestly for data snooping"),
+        suits="Long trends; like every trend rule it loses in choppy markets.",
+        in_practice="Mostly a component or filter in broader trend-following systems, rarely used alone.",
+        references=("Brock, Lakonishok and LeBaron (1992), Simple technical trading rules and the stochastic "
+                    "properties of stock returns, Journal of Finance 47(5)",
+                    "Sullivan, Timmermann and White (1999), Data-snooping, technical trading rule performance, "
+                    "and the bootstrap, Journal of Finance 54(5)"))
     CODE = """
 # Moving-average crossover: hold an equal share of every asset whose
 # {fast}-day average is above its {slow}-day average.
@@ -306,9 +445,170 @@ def target_weights(context, data):
         return up.astype(float) / prices.shape[1]
 
 
+class HierarchicalRiskParity(BuiltIn):
+    """Diversify across clusters of similar assets, then within each cluster.
+
+    Groups assets by how closely their recent returns move together, then
+    splits the money down the tree in inverse proportion to each group's
+    variance (Lopez de Prado, 2016). It never inverts the full covariance
+    matrix, which makes it steadier than classic optimisers.
+    """
+
+    name = "hrp"
+    PARAMS = {"window": Param(
+        "Covariance window (days)", 60, 20, 252,
+        help="Days of returns used to estimate correlations and variances. Shorter reacts faster but the "
+             "clusters change more often.",
+        source="60 days: a common choice for daily data; not tuned here")}
+    ABOUT = About(
+        principle="Correlated assets are partly the same bet. Clustering them first and budgeting risk between "
+                  "clusters avoids double-counting, without the unstable matrix inversion of mean-variance.",
+        strengths=("Stable weights under estimation error; designed to do well out of sample",
+                   "Respects the structure of the market (stocks with stocks, bonds with bonds)"),
+        weaknesses=("The clustering can flip between days, changing weights", "Like risk parity, it leans "
+                    "towards calm assets such as bonds", "Few assets (six ETFs) give the tree little to work with"),
+        suits="Larger, varied universes with clear groups. With a handful of assets it behaves much like "
+              "inverse volatility.",
+        in_practice="Used in quantitative asset management as a robust alternative to mean-variance; it is "
+                    "available in common portfolio libraries.",
+        references=("Lopez de Prado (2016), Building diversified portfolios that outperform out of sample, "
+                    "Journal of Portfolio Management 42(4)",))
+    CODE = """
+# Hierarchical risk parity: cluster assets by the correlation of the last
+# {window} days of returns and split risk between and within clusters.
+def initialize(context):
+    context.lookback = {window} + 1
+
+def target_weights(context, data):
+    return hrp(data.history(), days={window})
+"""
+
+    @property
+    def lookback(self):
+        return self.window + 1
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        return pd.Series(hrp(prices.iloc[-self.lookback:], days=self.window)).reindex(prices.columns)
+
+
+class MinimumVariance(BuiltIn):
+    """The least volatile long-only mix of the assets, with a cap per asset.
+
+    Solves for the weights with the lowest expected volatility, from the
+    covariance of recent daily returns; no return forecasts are used.
+    """
+
+    name = "min_variance"
+    PARAMS = {
+        "window": Param("Covariance window (days)", 126, 20, 504,
+                        help="Days of returns used to estimate risk. Minimum variance relies heavily on these "
+                             "estimates, so longer windows give steadier weights; shorter ones react faster.",
+                        source="126 days (6 months): a convention; not tuned here"),
+        "max_weight": Param("Maximum per asset", 0.4, 0.1, 1.0, integer=False,
+                            help="Cap on any one asset. Without it the optimiser often puts nearly everything "
+                                 "in the calmest asset (usually bonds).",
+                            source="40%: the default per-asset limit of new portfolios"),
+    }
+    ABOUT = About(
+        principle="The 'low-volatility anomaly': calmer portfolios have historically earned about as much as "
+                  "riskier ones, so minimising risk improves risk-adjusted return. It needs no forecasts of "
+                  "returns, only of risk.",
+        strengths=("Lowest volatility and usually the smallest drawdowns of the risk-based methods",
+                   "Uses only risk estimates, which are more reliable than return estimates"),
+        weaknesses=("Concentrates in a few calm assets, so it depends on the cap", "Very sensitive to errors in "
+                    "the covariance estimate", "Lags strong bull markets in risky assets"),
+        suits="Falling or volatile markets. It trails in strong rallies led by volatile assets.",
+        in_practice="Minimum-volatility index funds (for example on MSCI minimum volatility indices) and "
+                    "low-risk equity strategies.",
+        references=("Clarke, de Silva and Thorley (2006), Minimum-variance portfolios in the U.S. equity "
+                    "market, Journal of Portfolio Management 33(1)",
+                    "Frazzini and Pedersen (2014), Betting against beta, Journal of Financial Economics "
+                    "111(1)"))
+    CODE = """
+# Minimum variance: the long-only weights with the lowest volatility over the
+# last {window} days of returns, at most {max_weight:g} in any asset.
+def initialize(context):
+    context.lookback = {window} + 1
+
+def target_weights(context, data):
+    return min_variance(data.history(), days={window}, max_weight={max_weight})
+"""
+
+    @property
+    def lookback(self):
+        return self.window + 1
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        return pd.Series(min_variance(prices.iloc[-self.lookback:], days=self.window, max_weight=self.max_weight)
+                         ).reindex(prices.columns)
+
+
+class ShortTermReversal(BuiltIn):
+    """Buy the recent losers: hold the k assets that fell most over the last few days.
+
+    Mean reversion: short-term moves often partly reverse as temporary
+    selling pressure fades (Lehmann, 1990; Jegadeesh, 1990). Equal share
+    in each of the k worst performers, rebalanced daily.
+    """
+
+    name = "reversal"
+    PARAMS = {
+        "k": Param("Assets held", 2, 1, 20,
+                   help="How many of the worst recent performers to hold. Fewer is more concentrated.",
+                   source="2: a convention for a six-asset universe; not tested evidence"),
+        "window": Param("Look-back (days)", 5, 1, 21,
+                        help="The period over which losers are measured. Reversal is a short-horizon effect; "
+                             "beyond about a month, momentum tends to take over.",
+                        source="5 days (one week): the horizon Lehmann (1990) studied"),
+    }
+    ABOUT = About(
+        principle="Prices overshoot in the short run when investors trade on liquidity needs or over-react; "
+                  "providing liquidity to them, by buying what just fell, earns the rebound.",
+        strengths=("Diversifies trend strategies: it tends to do well when they struggle in choppy markets",
+                   "Each position is held only briefly"),
+        weaknesses=("Very high turnover: costs can wipe out the effect, and for large, liquid assets it has "
+                    "weakened considerably", "Catches falling knives: a loser can keep falling in a real "
+                    "sell-off", "No cash filter: always fully invested"),
+        suits="Range-bound, liquid markets with no strong trend. It does badly in persistent declines and "
+              "momentum-driven markets.",
+        in_practice="Statistical-arbitrage and market-making desks trade short-term reversal across thousands "
+                    "of stocks, long and short, at low cost; that is very different from a six-ETF version.",
+        references=("Lehmann (1990), Fads, martingales, and market efficiency, Quarterly Journal of Economics "
+                    "105(1)",
+                    "Jegadeesh (1990), Evidence of predictable behavior of security returns, Journal of "
+                    "Finance 45(3)"))
+    CODE = """
+# Short-term reversal: hold an equal share of the {k} assets with the lowest
+# return over the last {window} days.
+def initialize(context):
+    context.lookback = {window} + 1
+
+def target_weights(context, data):
+    prices = data.history()
+    losers = bottom(returns(prices, days={window}), {k})
+    slots = min({k}, len(data.assets))
+    return {{a: 1.0 / slots for a in losers}}
+"""
+
+    @property
+    def lookback(self):
+        return self.window + 1
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        change = prices.iloc[-1] / prices.iloc[-1 - self.window] - 1.0
+        losers = change.sort_values(ascending=True).head(self.k).index
+        weights = pd.Series(0.0, index=prices.columns)
+        weights[losers] = 1.0 / min(self.k, prices.shape[1])
+        return weights
+
+
 BUILT_IN: Dict[str, type] = {
     cls.name: cls
-    for cls in (EqualWeight, RiskParity, Momentum, TrendFilter, InverseVolatility, MovingAverageCrossover)
+    for cls in (EqualWeight, RiskParity, Momentum, TrendFilter, InverseVolatility, MovingAverageCrossover,
+                HierarchicalRiskParity, MinimumVariance, ShortTermReversal)
 }
 # Names used before strategies had settings; existing portfolios still name them.
 ALIASES: Dict[str, Tuple[str, dict]] = {"momentum_top3": ("momentum", {"k": 3, "window": 126})}
@@ -346,6 +646,7 @@ def describe(strategy: Strategy) -> dict:
             "param_spec": [p.spec(k) for k, p in spec.items()],
             "code": strategy.editor_code() if hasattr(strategy, "editor_code") else None,
             "kind": getattr(strategy, "kind", "built-in"),
+            "about": asdict(strategy.ABOUT) if getattr(strategy, "ABOUT", None) else None,
             "required_tickers": list(getattr(strategy, "required_tickers", ()))}
 
 

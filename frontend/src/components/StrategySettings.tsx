@@ -10,8 +10,9 @@ export function useParamSpec(strategy: string): ParamSpec[] {
 }
 
 /** One number field per setting, limited to the range the server accepts. Empty means the default. */
-export function ParamFields({ spec, value, onChange }: {
+export function ParamFields({ spec, value, onChange, explain = false }: {
   spec: ParamSpec[]; value: StrategyParams; onChange: (v: StrategyParams) => void;
+  explain?: boolean;  // also say what each setting does and where its default comes from
 }) {
   return (
     <>
@@ -25,7 +26,9 @@ export function ParamFields({ spec, value, onChange }: {
               else next[p.name] = Number(e.target.value);
               onChange(next);
             }} />
-          <span className="hint">{p.min}–{p.max}, default {p.default}</span>
+          <span className="hint" title={explain ? undefined : p.help}>{p.min}–{p.max}, default {p.default}</span>
+          {explain && p.help && <span className="hint">{p.help}</span>}
+          {explain && p.source && <span className="hint">Default: {p.source}.</span>}
         </label>
       ))}
     </>

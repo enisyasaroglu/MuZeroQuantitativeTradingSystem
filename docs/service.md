@@ -93,8 +93,13 @@ The contract (`src/service/strategies.py`): adjusted prices up to the decision d
 | `trend_filter` | An equal share in each asset above its moving average, cash for the rest (Faber, 2007) | `window` 200 (20–300) |
 | `inverse_volatility` | Weights proportional to 1 / recent volatility | `window` 60 (20–252) |
 | `ma_crossover` | An equal share in each asset whose fast average is above its slow one | `fast` 50 (5–100), `slow` 200 (20–300), fast below slow |
+| `hrp` | Hierarchical risk parity: cluster assets by correlation, split risk between and within clusters (López de Prado, 2016) | `window` 60 (20–252) |
+| `min_variance` | The long-only weights with the lowest volatility from recent covariance, capped per asset | `window` 126 (20–504), `max_weight` 0.4 (0.1–1; raised to 1/N if lower) |
+| `reversal` | Short-term mean reversion: an equal share in each of the k assets with the lowest return over the window | `k` 2 (1–20), `window` 5 (1–21) |
 
 `momentum_top3`, the name used before strategies had settings, still works and means `momentum` with k 3 and window 126, so existing portfolios are unchanged.
+
+**Explanations.** Every built-in strategy and MuZero carry an `About` (in `strategies.py`): the principle, strengths, weaknesses, the market conditions it suits, how professional investors use the idea, and published references. Each setting has a `help` text (what it does, what changing it tends to do) and a `source` for its default. No default is called recommended: none has been shown here to work better out of sample. The Library shows all of it; `/api/strategies` returns it as `about` and in `param_spec`.
 
 **Settings.** Each built-in strategy declares its settings with a default and a range (`Param` in `strategies.py`); anything else (an unknown name, a value out of range, a fraction where a whole number is needed) is refused when a portfolio, backtest or configuration is created. A portfolio stores every setting, defaults included, and they are fixed at creation like the strategy itself, so a later change to a default never changes what a running portfolio trades. Saved backtests store them the same way.
 

@@ -160,6 +160,39 @@ def risk_parity(prices, days: int = 60):
     return dict(zip(prices.columns, weights / weights.sum()))
 
 
+def hrp(prices, days: int = 60):
+    """Hierarchical risk parity (Lopez de Prado, 2016): cluster assets by the
+    correlation of the last `days` daily returns, then split the money between
+    clusters in inverse proportion to their variance (adds up to 1)."""
+    from src.portfolio.constraints import PortfolioConstraints
+    from src.portfolio.methods.hierarchical_risk_parity import HierarchicalRiskParityOptimizer
+    from src.portfolio.portfolio import OptimizationInputs
+
+    window = prices.pct_change().iloc[-days:]
+    result = HierarchicalRiskParityOptimizer().optimize(OptimizationInputs(cov_matrix=window.cov().to_numpy()),
+                                                        PortfolioConstraints())
+    weights = np.clip(result.weights, 0.0, None)
+    return dict(zip(prices.columns, weights / weights.sum()))
+
+
+def min_variance(prices, days: int = 60, max_weight: float = 1.0):
+    """The long-only weights with the lowest volatility, from the covariance of the
+    last `days` daily returns, each at most `max_weight` (adds up to 1; a cap
+    below 1 / number of assets cannot add up to 1 and is raised to it)."""
+    from scipy.optimize import minimize
+
+    cov = prices.pct_change().iloc[-days:].cov().to_numpy() * TRADING_DAYS
+    n = cov.shape[0]
+    max_weight = max(max_weight, 1.0 / n)
+    cov = cov + np.eye(n) * 1e-10 * np.trace(cov)  # numerically safe when two assets move together
+    result = minimize(lambda w: w @ cov @ w, np.full(n, 1.0 / n), jac=lambda w: 2 * cov @ w, method="SLSQP",
+                      bounds=[(0.0, max_weight)] * n,
+                      constraints=[{"type": "eq", "fun": lambda w: w.sum() - 1.0}],
+                      options={"ftol": 1e-12, "maxiter": 500})
+    weights = np.clip(result.x, 0.0, None)
+    return dict(zip(prices.columns, weights / weights.sum()))
+
+
 def normalize(weights, total: float = 1.0):
     """Scale weights so they add up to `total`."""
     weights = dict(weights)
@@ -173,7 +206,8 @@ def cap(weights, max_weight: float):
 
 
 LIBRARY = {f.__name__: f for f in (returns, momentum, sma, ema, rsi, volatility, zscore, drawdown,
-                                   top, bottom, equal_weight, inverse_volatility, risk_parity, normalize, cap)}
+                                   top, bottom, equal_weight, inverse_volatility, risk_parity, hrp, min_variance,
+                                   normalize, cap)}
 
 
 def describe_library():

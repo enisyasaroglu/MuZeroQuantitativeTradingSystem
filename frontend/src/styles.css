@@ -305,3 +305,8 @@ button.icon { padding: 5px; }
 .watch-remove { opacity: 0; justify-self: end; }
 .watch-row:hover .watch-remove, .watch-row:focus-within .watch-remove, .watch-remove:focus { opacity: 1; }
 @media (hover: none) { .watch-remove { opacity: 1; } }
+
+/* Strategy library: about panel */
+.about-lists { margin: 6px 0 4px; gap: 16px; }
+.about-lists ul, .panel h3 + ul { margin: 4px 0 0; padding-left: 18px; }
+.about-lists li, .panel h3 + ul li { margin-bottom: 3px; }

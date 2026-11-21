@@ -38,7 +38,7 @@ from src.portfolio.constraints import PortfolioConstraints
 from src.portfolio.methods.risk_parity import RiskParityOptimizer
 from src.portfolio.portfolio import Portfolio
 from src.service.market_data import PriceHistory
-from src.service.strategies import InsufficientHistory, StrategyContext
+from src.service.strategies import About, InsufficientHistory, StrategyContext
 
 MODEL_DIR = os.environ.get("TRADING_MUZERO_MODEL", os.path.join("models", "muzero_multi_asset"))
 FEATURE_ROWS = 250  # days of bars the indicators are computed on
@@ -63,6 +63,28 @@ class MuZeroStrategy:
     name = "muzero"
     kind = "learned"
     uses_context = True
+    ABOUT = About(
+        principle="Model-based reinforcement learning: the agent learns its own model of how its inputs and "
+                  "rewards evolve, then plans by searching possible futures (Monte Carlo tree search) before "
+                  "each decision. The idea mastered Go, chess and Atari without being told the rules.",
+        strengths=("Shows a complete research pipeline: leakage-controlled data, pre-registration, several "
+                   "seeds and a held-out test", "Can in principle learn non-linear patterns no fixed rule "
+                   "describes"),
+        weaknesses=("Planning helps most when your actions change what happens next; a small trader's orders "
+                    "do not move prices, so the search plans over a noisy learned price model",
+                    "Results varied widely between training seeds; in the earlier SPY study the search never "
+                    "changed the network's own choice",
+                    "No readable rule, hours of training per configuration, and its training data ends in "
+                    "March 2021",
+                    "Out of sample (Nov 2023 to Nov 2026) its Sharpe over cash was 0.12, against 0.72 for equal "
+                    "weight and 1.11 for SPY (docs/evaluations)"),
+        suits="Unknown: the pre-registered evaluation found no edge over simple baselines in any period.",
+        in_practice="Reinforcement learning is used in trading mainly for order execution and market making, "
+                    "where actions move prices or inventory; daily asset allocation is usually done with "
+                    "forecasts plus optimisation instead.",
+        references=("Schrittwieser et al. (2020), Mastering Atari, Go, chess and shogi by planning with a "
+                    "learned model, Nature 588",
+                    "docs/preregistration.md and docs/results/ in this repository"))
 
     def __init__(self, model_dir: str = MODEL_DIR):
         self.model_dir = model_dir

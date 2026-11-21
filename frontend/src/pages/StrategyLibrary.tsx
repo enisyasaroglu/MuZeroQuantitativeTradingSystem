@@ -5,7 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { formatParams, ParamFields } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Table } from "../components/ui";
-import type { Preset, Strategy, StrategyParams } from "../types";
+import type { Preset, Strategy, StrategyAbout, StrategyParams } from "../types";
 
 const KIND_LABEL: Record<Strategy["kind"], string> = {
   learned: "Learned agent", "built-in": "Built-in", code: "Your code",
@@ -112,15 +112,19 @@ export default function StrategyLibrary() {
                   <span key={id}>{i > 0 && ", "}<Link to={`/portfolios/${id}`}>{id}</Link></span>))}</p>)}
             </Panel>
 
+            {selected.about && <About about={selected.about} />}
+
             <Logic strategy={selected} params={params} />
 
             <form className="panel tight" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
               <h3>Settings</h3>
               {selected.param_spec?.length ? (
                 <div className="fields">
-                  <ParamFields spec={selected.param_spec} value={params} onChange={setParams} />
+                  <ParamFields spec={selected.param_spec} value={params} onChange={setParams} explain />
                 </div>
               ) : <p className="small muted">This strategy has no settings to adjust.</p>}
+              {!!selected.param_spec?.length && <p className="small muted" style={{ marginTop: 10 }}>Defaults are starting points with the
+                source shown, not recommendations: none has been shown here to work better out of sample.</p>}
               <div className="row" style={{ marginTop: 12 }}>
                 <button type="button" onClick={() => open("/strategies/backtest")}>Backtest</button>
                 <button type="button" onClick={evaluate}>Evaluate</button>
@@ -169,6 +173,23 @@ export default function StrategyLibrary() {
         {remove.error && <ErrorBox error={remove.error} />}
       </Panel>
     </div>
+  );
+}
+
+/** The idea behind a strategy, its trade-offs, when it suits, and where it comes from. */
+function About({ about }: { about: StrategyAbout }) {
+  return (
+    <Panel title="About this strategy">
+      <p>{about.principle}</p>
+      <div className="grid cols-2 about-lists">
+        <div><h3>Strengths</h3><ul>{about.strengths.map((s) => <li key={s}>{s}</li>)}</ul></div>
+        <div><h3>Weaknesses</h3><ul>{about.weaknesses.map((s) => <li key={s}>{s}</li>)}</ul></div>
+      </div>
+      <h3>Market conditions</h3><p>{about.suits}</p>
+      <h3>In practice</h3><p>{about.in_practice}</p>
+      <h3>References</h3>
+      <ul className="small">{about.references.map((r) => <li key={r}>{r}</li>)}</ul>
+    </Panel>
   );
 }
 

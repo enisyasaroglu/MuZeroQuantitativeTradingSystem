@@ -145,8 +145,10 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     listed = {s["name"]: s for s in client.get("/api/strategies").json()}
     assert set(BUILT_IN) <= set(listed)
     assert listed["trend_filter"]["portfolios"] == ["slow_trend"]
-    assert listed["ma_crossover"]["param_spec"][0] == {"name": "fast", "label": "Fast average (days)",
-                                                        "default": 50, "min": 5, "max": 100, "integer": True}
+    fast = listed["ma_crossover"]["param_spec"][0]
+    assert {k: fast[k] for k in ("name", "label", "default", "min", "max", "integer")} == {
+        "name": "fast", "label": "Fast average (days)", "default": 50, "min": 5, "max": 100, "integer": True}
+    assert fast["help"] and fast["source"]
 
 
 @pytest.mark.parametrize("name, params", [
@@ -154,6 +156,8 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     ("momentum", {}), ("momentum", {"k": 2, "window": 63}), ("momentum", {"k": 9}),
     ("trend_filter", {}), ("trend_filter", {"window": 50}),
     ("inverse_volatility", {}), ("ma_crossover", {}), ("ma_crossover", {"fast": 10, "slow": 40}),
+    ("hrp", {}), ("hrp", {"window": 30}), ("min_variance", {}), ("min_variance", {"max_weight": 0.1}),
+    ("reversal", {}), ("reversal", {"k": 3, "window": 10}),
 ])
 def test_the_editor_copy_of_a_built_in_gives_the_same_weights(name, params):
     """The code shown as a strategy's logic, and copied into the editor, is the
@@ -180,3 +184,32 @@ def test_api_renders_a_built_in_as_code(client):
     assert client.get("/api/strategies/momentum/code", params={"params": '{"k": 0}'}).status_code == 422
     listed = {s["name"]: s for s in client.get("/api/strategies").json()}
     assert "def target_weights" in listed["trend_filter"]["code"] and listed["muzero"]["code"] is None
+
+
+@pytest.mark.parametrize("name", sorted(BUILT_IN))
+def test_every_built_in_explains_itself_and_its_settings(name):
+    info = describe(get_strategy(name))
+    about = info["about"]
+    assert about["principle"] and about["strengths"] and about["weaknesses"] and about["references"]
+    assert about["suits"] and about["in_practice"]
+    assert all(p["help"] and p["source"] for p in info["param_spec"])
+
+
+def test_minimum_variance_prefers_calm_assets_within_its_cap():
+    rng = np.random.default_rng(0)
+    index = pd.bdate_range("2024-01-01", periods=200)
+    vols = np.array([0.02, 0.02, 0.02, 0.02, 0.005, 0.005])[:len(TICKERS)]
+    prices = pd.DataFrame(100 * np.exp(np.cumsum(rng.normal(0, vols, (200, len(TICKERS))), axis=0)),
+                          index=index, columns=TICKERS)
+    weights = get_strategy("min_variance", params={"max_weight": 0.4}).target_weights(prices)
+    assert weights.sum() == pytest.approx(1.0) and weights.max() <= 0.4 + 1e-6
+    calm = [t for t, v in zip(TICKERS, vols) if v < 0.01]
+    assert weights[calm].sum() > 0.6
+    assert get_strategy("min_variance", params={"max_weight": 0.1}).target_weights(prices).max() <= (
+        1 / len(TICKERS) + 1e-6)  # an impossible cap is raised to 1/N: equal weight
+
+
+def test_reversal_holds_the_recent_losers():
+    prices = trending(up=("SPY", "GLD"), days=30)
+    weights = get_strategy("reversal", params={"k": 2, "window": 5}).target_weights(prices)
+    assert weights[["SPY", "GLD"]].sum() == 0 and weights.sum() == pytest.approx(1.0)
