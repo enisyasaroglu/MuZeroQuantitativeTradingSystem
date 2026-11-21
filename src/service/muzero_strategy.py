@@ -76,7 +76,7 @@ class MuZeroStrategy:
                     "changed the network's own choice",
                     "No readable rule, hours of training per configuration, and its training data ends in "
                     "March 2021",
-                    "Out of sample (Nov 2023 to Nov 2026) its Sharpe over cash was 0.12, against 0.72 for equal "
+                    "Out of sample (Nov 2023 to Nov 2026) its Sharpe over cash was 0.40, against 0.95 for equal "
                     "weight and 1.11 for SPY (docs/evaluations)"),
         suits="Unknown: the pre-registered evaluation found no edge over simple baselines in any period.",
         in_practice="Reinforcement learning is used in trading mainly for order execution and market making, "
