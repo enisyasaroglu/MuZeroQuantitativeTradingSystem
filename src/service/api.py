@@ -452,7 +452,8 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         held_prices = adjusted[[s for s in config.tickers if s in adjusted]].dropna()
         return {"realised": realised_risk(curve, benchmark),
                 "expected": expected_risk(weights, held_prices, ASSET_CLASSES, equity_now),
-                "trading": trading_activity(curve, store.fill_totals(portfolio_id), positions, config.initial_cash),
+                "trading": trading_activity(curve, store.fill_totals(portfolio_id), positions, config.initial_cash,
+                                            store.income_totals(portfolio_id)),
                 "limits": config.risk.__dict__}
 
     # ----- strategies, universe, backtests -----

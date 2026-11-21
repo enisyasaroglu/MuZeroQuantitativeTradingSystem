@@ -241,8 +241,9 @@ def test_sharpe_is_measured_over_the_t_bill_rate(market, tmp_path):
     zero = evaluate(quick, store, market)
     paid = evaluate(quick, store, market, risk_free=flat_rate(5.0))
     for a, b in zip(zero["summary"], paid["summary"]):
-        assert b["total_return"] == a["total_return"]  # returns are unchanged...
-        assert b["sharpe"] < a["sharpe"]               # ...but cash now earns 5%
+        if b["strategy"] != "benchmark":
+            assert b["total_return"] > a["total_return"]  # idle cash earns the 5%...
+        assert b["sharpe"] < a["sharpe"]                  # ...and Sharpe is measured over it
     assert paid["provenance"]["risk_free_average"] == pytest.approx(0.05, rel=1e-6)
     assert any("0%" in w for w in zero["warnings"]) and not any("0%" in w for w in paid["warnings"])
 

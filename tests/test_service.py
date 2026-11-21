@@ -576,12 +576,68 @@ def test_profit_by_asset_adds_up_to_the_portfolio_profit(settings):
 
     store = Store(settings.database_url)
     prices = synthetic_prices(320)
-    config = PortfolioConfig(strategy="momentum", tickers=TICKERS, risk=RiskLimits(max_weight=1.0))
+    paid = pd.DataFrame(0.0, index=prices.close.index, columns=TICKERS)
+    paid.iloc[-40::20] = 0.5  # every asset pays $0.50 twice
+    prices = replace(prices, dividends=paid, cash_rate=pd.Series(0.04, index=prices.close.index))
+    config = PortfolioConfig(strategy="momentum", tickers=TICKERS, risk=RiskLimits(max_weight=0.3))
     store.create_portfolio("attributed", config)
     for day in prices.close.index[-80:]:
         trade_portfolio_day(store, "attributed", prices.up_to(day.date()), "backfill")
     activity = trading_activity(store.equity_curve("attributed"), store.fill_totals("attributed"),
-                                store.latest_positions("attributed"), config.initial_cash)
-    assert sum(r["profit"] for r in activity["by_asset"]) - activity["commission"] == pytest.approx(
-        activity["profit"], abs=1e-6)
+                                store.latest_positions("attributed"), config.initial_cash,
+                                store.income_totals("attributed"))
+    assert activity["dividends"] > 0 and activity["interest"] > 0
+    assert (sum(r["profit"] for r in activity["by_asset"]) + activity["interest"] - activity["commission"]
+            == pytest.approx(activity["profit"], abs=1e-6))
     assert activity["turnover_per_year"] > 0 and activity["cost_drag_per_year"] > 0
+
+
+def test_dividends_go_to_holders_at_the_previous_close_and_cash_earns_interest():
+    from src.service.daily import income_for_day
+
+    index = pd.bdate_range("2025-03-03", periods=5)
+    close = pd.DataFrame(100.0, index=index, columns=["SPY", "TLT"])
+    paid = pd.DataFrame(0.0, index=index, columns=["SPY", "TLT"])
+    paid.loc[index[3], "TLT"] = 0.3
+    history = PriceHistory(close, close, dividends=paid, cash_rate=pd.Series(0.0504, index=index))
+    today = history.up_to(index[3].date())
+    found = income_for_day(today, index[2].date().isoformat(), {"TLT": 10.0, "SPY": 5.0}, 1000.0)
+    assert ("dividend", "TLT", pytest.approx(3.0)) in found
+    assert not any(k == "dividend" and s == "SPY" for k, s, _ in found)
+    assert ("interest", None, pytest.approx(1000 * 0.0504 / 252)) in found
+    assert income_for_day(today, None, {"TLT": 10.0}, 1000.0) == []  # first day: nothing held before
+    # A portfolio paused since index[0] is paid everything it missed when it resumes.
+    caught_up = dict(((k, s), a) for k, s, a in income_for_day(today, index[0].date().isoformat(),
+                                                                {"TLT": 10.0}, 1000.0))
+    assert caught_up[("dividend", "TLT")] == pytest.approx(3.0)
+    assert caught_up[("interest", None)] == pytest.approx(3 * 1000 * 0.0504 / 252)
+
+
+def test_a_dividend_on_a_dropped_day_is_paid_on_the_next_kept_day():
+    index = pd.bdate_range("2025-03-03", periods=4)
+    close = pd.DataFrame({"SPY": [100.0, 101.0, 102.0, 103.0]}, index=index)
+    incomplete = close.copy()
+    incomplete.iloc[1] = np.nan  # day 2 never got a close
+    paid = pd.DataFrame({"SPY": [0.0, 1.5, 0.0, 2.0]}, index=index)
+    cleaned = clean_history(PriceHistory(incomplete, incomplete, dividends=paid), ["SPY"], index[2].date())
+    assert list(cleaned.dividends["SPY"]) == [0.0, 1.5]  # moved to day 3; day 4 is after the cutoff
+
+
+def test_a_version_6_database_gains_the_dividend_column_and_cached_days_are_downloaded_again(tmp_path):
+    import sqlite3
+
+    from src.service.backtest import load_history
+
+    path = tmp_path / "old.db"
+    Store(f"sqlite:///{path}")  # current schema, then made to look like version 6
+    with sqlite3.connect(path) as db:
+        db.execute("ALTER TABLE prices DROP COLUMN dividend")
+        db.execute("DROP TABLE income")
+        db.execute("UPDATE schema_info SET version = 6")
+        days = pd.bdate_range("2024-01-01", periods=120)
+        db.executemany("INSERT INTO prices (symbol, date, adj_close, close) VALUES (?, ?, ?, ?)",
+                       [(t, d.date().isoformat(), 100.0, 100.0) for t in ("SPY", "TLT") for d in days])
+    store = Store(f"sqlite:///{path}")
+    assert store.load_dividends(["SPY"], "2024-01-01", "2024-12-31")["SPY"].isna().all()
+    with pytest.raises(Exception, match="Not enough cached"):  # unknown dividends: not used without a download
+        load_history(store, None, ["SPY", "TLT"], days[80].date(), days[-1].date(), 20)

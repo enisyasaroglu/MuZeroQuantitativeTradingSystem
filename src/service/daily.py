@@ -3,6 +3,7 @@ The daily trading run: one decision per portfolio per finished session.
 
 For each active portfolio, after the close of day d:
 
+    dividends going ex on d (to holders at d-1's close) and interest on cash -> credited
     orders decided on the previous session -> filled at d's close (next_close)
     prices up to d -> strategy -> target weights
                    -> risk engine -> approved weights (or no trade)
@@ -31,7 +32,7 @@ portfolios created before the option existed. See docs/service.md.
 import logging
 from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
-from typing import List, Optional, Tuple
+from typing import Callable, List, Optional, Tuple
 
 import pandas as pd
 
@@ -77,6 +78,29 @@ def risk_context(store: Store, portfolio_id: str, config: PortfolioConfig, histo
     current = {s: q * float(prices[s]) / equity_now for s, q in positions.items()} if equity_now > 0 else {}
     return RiskContext(covariance=covariance, asset_classes=ASSET_CLASSES,
                        stop_triggers=triggers, cooling_down=cooling, current_weights=current)
+
+
+def income_for_day(history: PriceHistory, since: Optional[str], positions: dict, cash: float) -> list:
+    """Dividends and interest earned since the last recorded day `since`, as
+    (kind, symbol, amount). Holdings and cash are those at that day's close:
+    an asset held then is paid every dividend going ex after it, up to today,
+    and idle cash earns the T-bill rate for each session in between (a paused
+    portfolio catches up when it resumes)."""
+    if since is None:  # the first day: nothing was held
+        return []
+    index = history.close.index
+    sessions = index[index > pd.Timestamp(since)]
+    found = []
+    if history.dividends is not None:
+        paid = history.dividends.reindex(index=sessions, columns=list(positions)).fillna(0.0).sum()
+        found += [("dividend", s, float(q * paid[s])) for s, q in sorted(positions.items())
+                  if q > 0 and paid.get(s, 0.0) > 0]
+    if history.cash_rate is not None and cash > 0:
+        rate = history.cash_rate.reindex(sessions).fillna(0.0)
+        interest = float(cash * (rate / 252.0).sum())
+        if interest > 0:
+            found.append(("interest", None, interest))
+    return found
 
 
 def is_rebalance_day(frequency: str, day: pd.Timestamp, previous: Optional[pd.Timestamp]) -> bool:
@@ -133,6 +157,10 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
     prices = history.close.iloc[-1]
     broker = SimulatedBroker(state.cash, CostModel(fee_rate=config.fee_rate, slippage=config.slippage),
                              state.positions)
+
+    # Income first: it belongs to what was held at the last recorded close.
+    income = income_for_day(history, state.date, state.positions, state.cash)
+    broker.cash += sum(amount for _, _, amount in income)
 
     # Orders decided on the previous session are filled first, at today's close.
     previous_session = history.close.index[-2].date().isoformat() if len(history.close) > 1 else None
@@ -191,7 +219,7 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         approved_weights=None if decision.weights is None else {s: float(w) for s, w in decision.weights.items()},
         risk_events=decision.events, orders=planned, fills=fills,
         engage_kill_switch=decision.events[0].detail if decision.engage_kill_switch else None,
-        order_status="pending" if next_close else "filled", settled=settled,
+        order_status="pending" if next_close else "filled", settled=settled, income=income,
     ))
     placed = f"{len(planned)} orders for the next close" if next_close else f"{len(planned)} orders"
     return DayResult(portfolio_id, day, "completed",
@@ -219,7 +247,7 @@ class CachedMarketData:
     def history(self, tickers, start, end):
         raw = self.source.history(tickers, start, end)
         complete = raw.adjusted.notna().all(axis=1) & raw.close.notna().all(axis=1)
-        self.store.save_prices(raw.adjusted[complete], raw.close[complete], raw.bars)
+        self.store.save_prices(raw.adjusted[complete], raw.close[complete], raw.bars, raw.dividends)
         return raw
 
 
@@ -244,21 +272,36 @@ def _download(store, settings, market_data, tickers, start, cutoff) -> PriceHist
     return clean_history(raw, tickers, cutoff)
 
 
+def with_cash_rate(history: PriceHistory, rates: Optional[Callable]) -> PriceHistory:
+    """Attach the T-bill rate (the rate known at each previous close) for interest on cash.
+    Without a rate source, or if it fails, cash earns nothing and a warning is logged."""
+    from src.service.analytics import TRADING_DAYS, risk_free_daily
+
+    if rates is None:
+        return history
+    daily, note = risk_free_daily(rates, history.close.index)
+    if note:
+        log.warning("no interest on cash today: %s", note)
+        return history
+    return history.with_cash_rate(daily * TRADING_DAYS)
+
+
 def run_daily(store: Store, settings: Settings, market_data: MarketData,
-              now: Optional[datetime] = None) -> List[DayResult]:
-    """Trade every active portfolio on the latest finished session, if not done yet."""
+              now: Optional[datetime] = None, rates: Optional[Callable] = None) -> List[DayResult]:
+    """Trade every active portfolio on the latest finished session, if not done yet.
+    `rates` fetches a FRED series (alternative.fred_fetcher) for interest on cash."""
     ids = _active(store, settings)
     cutoff = last_finished_session(now or datetime.now(timezone.utc))
     if all(store.has_day(pid, cutoff.isoformat()) for pid in ids):
         return [DayResult(pid, cutoff.isoformat(), "skipped", "already recorded") for pid in ids]
     tickers = _universe(store, ids)
     start = cutoff - timedelta(days=calendar_days_for(settings.history_days))
-    history = _download(store, settings, market_data, tickers, start, cutoff)
+    history = with_cash_rate(_download(store, settings, market_data, tickers, start, cutoff), rates)
     return [_safe_trade(store, pid, history, "live") for pid in ids]
 
 
 def backfill(store: Store, settings: Settings, market_data: MarketData, start: date,
-             now: Optional[datetime] = None) -> List[DayResult]:
+             now: Optional[datetime] = None, rates: Optional[Callable] = None) -> List[DayResult]:
     """Replay every past session from `start` as if the service had been running.
 
     Each day only sees prices up to that day, so this is an honest
@@ -268,8 +311,9 @@ def backfill(store: Store, settings: Settings, market_data: MarketData, start: d
     ids = _active(store, settings)
     cutoff = last_finished_session(now or datetime.now(timezone.utc))
     tickers = _universe(store, ids)
-    history = _download(store, settings, market_data, tickers,
-                        start - timedelta(days=calendar_days_for(settings.history_days)), cutoff)
+    history = with_cash_rate(_download(store, settings, market_data, tickers,
+                                       start - timedelta(days=calendar_days_for(settings.history_days)), cutoff),
+                             rates)
     results = []
     for stamp in history.close.index[history.close.index >= str(start)]:
         window = history.up_to(stamp.date())

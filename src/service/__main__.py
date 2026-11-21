@@ -66,14 +66,14 @@ def _report(results) -> int:
     return 1 if failed else 0
 
 
-def scheduler_loop(store, settings, market_data, interval: int):
+def scheduler_loop(store, settings, market_data, interval: int, rates=None):
     """Poll and trade. Simple and robust: run_daily is idempotent and never
     trades an unfinished session, so polling often is safe, and the service
     catches up by itself after downtime."""
     log.info("scheduler started; checking every %ss", interval)
     while True:
         try:
-            run_daily(store, settings, market_data)
+            run_daily(store, settings, market_data, rates=rates)
         except Exception:
             log.exception("daily run failed; will retry in %ss", interval)
         time.sleep(interval)
@@ -106,9 +106,11 @@ def main(argv=None) -> int:
     market_data = YahooMarketData()
 
     if args.command == "run-daily":
-        return _report(run_daily(store, settings, market_data))
+        from src.service.alternative import fred_fetcher
+        return _report(run_daily(store, settings, market_data, rates=fred_fetcher()))
     if args.command == "backfill":
-        return _report(backfill(store, settings, market_data, args.start))
+        from src.service.alternative import fred_fetcher
+        return _report(backfill(store, settings, market_data, args.start, rates=fred_fetcher()))
     if args.command == "serve":
         import uvicorn
 
@@ -119,7 +121,8 @@ def main(argv=None) -> int:
         uvicorn.run(app, host=args.host, port=args.port)
         return 0
     if args.command == "scheduler":
-        scheduler_loop(store, settings, market_data, args.interval)
+        from src.service.alternative import fred_fetcher
+        scheduler_loop(store, settings, market_data, args.interval, rates=fred_fetcher())
     if args.command == "evaluate":
         from src.service.alternative import fred_fetcher
         return run_evaluation_file(store, market_data, args.spec, args.out, fred_fetcher(), args.snapshot)

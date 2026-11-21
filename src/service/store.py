@@ -40,12 +40,14 @@ import sqlalchemy as sa
 from src.execution.orders import Order, Side
 from src.service.config import PORTFOLIO_ID, PortfolioConfig, RiskLimits
 
-SCHEMA_VERSION = 6
-# Migrations from an older version. Each is additive (new tables only),
-# which metadata.create_all handles; a change to an existing column would
-# need a real migration tool (Alembic).
+SCHEMA_VERSION = 7
+# Migrations from an older version. Each is additive (new tables, which
+# metadata.create_all handles, plus the nullable columns in ADDED_COLUMNS);
+# anything more would need a real migration tool (Alembic).
 ADDITIVE_MIGRATIONS = {2: "add code_strategies and strategy_versions", 3: "add bars",
-                       4: "add strategy_presets", 5: "add evaluations"}
+                       4: "add strategy_presets", 5: "add evaluations", 6: "add prices.dividend and income"}
+# Columns added to existing tables, as (table, column, SQL type); added when missing.
+ADDED_COLUMNS = (("prices", "dividend", "FLOAT"),)
 metadata = sa.MetaData()
 
 schema_info = sa.Table("schema_info", metadata, sa.Column("version", sa.Integer, primary_key=True))
@@ -143,6 +145,18 @@ prices = sa.Table(
     sa.Column("date", sa.String(10), primary_key=True),
     sa.Column("adj_close", sa.Float, nullable=False),
     sa.Column("close", sa.Float, nullable=False),
+    # Cash dividend per share going ex on this date (0 if none). NULL: not
+    # known (cached before dividends were recorded), so the day is downloaded again.
+    sa.Column("dividend", sa.Float, nullable=True),
+)
+income = sa.Table(  # dividends and interest on cash credited to a portfolio
+    "income", metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("portfolio_id", sa.ForeignKey("portfolios.portfolio_id"), nullable=False, index=True),
+    sa.Column("date", sa.String(10), nullable=False),
+    sa.Column("kind", sa.String(16), nullable=False),  # dividend / interest
+    sa.Column("symbol", sa.String(16)),               # the paying asset; NULL for interest
+    sa.Column("amount", sa.Float, nullable=False),
 )
 bars = sa.Table(
     "bars", metadata,
@@ -232,6 +246,7 @@ class DayRecord:
     engage_kill_switch: Optional[str] = None  # reason, if risk engaged it today
     order_status: str = "filled"  # of today's new orders: "filled" (same close) or "pending" (next close)
     settled: Dict[str, str] = field(default_factory=dict)  # earlier pending orders -> filled/partial/cancelled
+    income: list = field(default_factory=list)  # (kind, symbol or None, amount) credited today
 
 
 class SchemaMismatch(RuntimeError):
@@ -272,6 +287,9 @@ class Store:
                 version = conn.execute(sa.select(sa.func.max(schema_info.c.version))).scalar()
         if version in ADDITIVE_MIGRATIONS:
             with self.engine.begin() as conn:
+                for table, column, kind in ADDED_COLUMNS:
+                    if table in tables and column not in {c["name"] for c in inspector.get_columns(table)}:
+                        conn.execute(sa.text(f"ALTER TABLE {table} ADD COLUMN {column} {kind}"))
                 metadata.create_all(conn)
                 conn.execute(schema_info.delete())
                 conn.execute(schema_info.insert().values(version=SCHEMA_VERSION))
@@ -436,6 +454,8 @@ class Store:
             insert(fills, [dict(order_id=f.order_id, date=f.date, symbol=f.symbol, quantity=f.signed_quantity,
                                 price=f.price, commission=f.commission, slippage_cost=f.slippage_cost)
                            for f in rec.fills])
+            insert(income, [dict(portfolio_id=pid, date=day, kind=kind, symbol=symbol, amount=amount)
+                            for kind, symbol, amount in rec.income])
             if rec.engage_kill_switch:
                 self.set_kill_switch(rec.portfolio_id, True, rec.engage_kill_switch, conn=conn)
             conn.execute(run_log.insert().values(
@@ -450,16 +470,20 @@ class Store:
     # ---------- prices ----------
 
     def save_prices(self, adjusted: pd.DataFrame, close: pd.DataFrame,
-                    day_bars: Optional[Dict[str, pd.DataFrame]] = None):
+                    day_bars: Optional[Dict[str, pd.DataFrame]] = None,
+                    dividends: Optional[pd.DataFrame] = None):
         """Store complete daily prices, replacing what is there for those days
         (Yahoo revises adjusted prices when dividends are paid). `day_bars`
-        (raw open, high, low, volume) are stored where all four are known."""
+        (raw open, high, low, volume) are stored where all four are known.
+        `dividends`: cash per share on each ex-date; without it none are assumed."""
         if adjusted.empty:
             return
         symbols = list(adjusted.columns)
         days = [d.date().isoformat() for d in adjusted.index]
+        paid = (dividends.reindex(index=adjusted.index, columns=symbols).fillna(0.0) if dividends is not None
+                else pd.DataFrame(0.0, index=adjusted.index, columns=symbols))
         rows = [{"symbol": symbol, "date": day, "adj_close": float(adjusted.at[stamp, symbol]),
-                 "close": float(close.at[stamp, symbol])}
+                 "close": float(close.at[stamp, symbol]), "dividend": float(paid.at[stamp, symbol])}
                 for stamp, day in zip(adjusted.index, days) for symbol in symbols]
         bar_rows = []
         if day_bars is not None:
@@ -501,6 +525,23 @@ class Store:
         adjusted = frame.pivot(index="date", columns="symbol", values="adj_close").reindex(columns=list(tickers))
         close = frame.pivot(index="date", columns="symbol", values="close").reindex(columns=list(tickers))
         return adjusted.sort_index(), close.sort_index()
+
+    def load_dividends(self, tickers: Sequence[str], start: str, end: str) -> pd.DataFrame:
+        """Cash dividend per share on each cached day; NaN where not known."""
+        rows = self._rows(sa.select(prices.c.symbol, prices.c.date, prices.c.dividend)
+                          .where(prices.c.symbol.in_(list(tickers)) & prices.c.date.between(start, end)))
+        if not rows:
+            return pd.DataFrame(columns=list(tickers))
+        frame = pd.DataFrame(rows)
+        frame["date"] = pd.to_datetime(frame["date"])
+        wide = frame.pivot(index="date", columns="symbol", values="dividend")
+        return wide.reindex(columns=list(tickers)).sort_index()
+
+    def income_totals(self, portfolio_id: str) -> List[dict]:
+        """Dividends per asset and interest (symbol NULL) credited over the portfolio's life."""
+        return self._rows(sa.select(income.c.kind, income.c.symbol, sa.func.sum(income.c.amount).label("amount"))
+                          .where(income.c.portfolio_id == portfolio_id)
+                          .group_by(income.c.kind, income.c.symbol))
 
     def price_range(self):
         with self.engine.connect() as conn:

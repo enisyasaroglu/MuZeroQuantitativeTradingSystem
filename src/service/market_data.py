@@ -13,7 +13,7 @@ a close; Yahoo sometimes shows a bar with a missing close for hours after
 the close, and that bar is ignored until it is complete.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, datetime, time, timedelta
 from typing import Dict, Optional, Protocol, Sequence
 from zoneinfo import ZoneInfo
@@ -42,12 +42,20 @@ class PriceHistory:
     # Raw (unadjusted) open, high, low and volume, same shape as `close`.
     # Optional: only strategies built on daily bars (MuZero) need them.
     bars: Optional[Dict[str, pd.DataFrame]] = None
+    # Cash dividend per share on each ex-date, same shape as `close` (0 on other
+    # days). Paid to whoever held the asset at the previous close. None: none paid.
+    dividends: Optional[pd.DataFrame] = None
+    # Interest rate on idle cash, annual fraction, by date (the 3-month T-bill).
+    # None: cash earns nothing.
+    cash_rate: Optional[pd.Series] = None
 
     def up_to(self, day: date) -> "PriceHistory":
         """Only the rows on or before `day`: what was known at that close."""
         stamp = pd.Timestamp(day)
         bars = None if self.bars is None else {k: v.loc[:stamp] for k, v in self.bars.items()}
-        return PriceHistory(self.adjusted.loc[:stamp], self.close.loc[:stamp], bars)
+        return PriceHistory(self.adjusted.loc[:stamp], self.close.loc[:stamp], bars,
+                            None if self.dividends is None else self.dividends.loc[:stamp],
+                            None if self.cash_rate is None else self.cash_rate.loc[:stamp])
 
     def select(self, tickers: Sequence[str]) -> "PriceHistory":
         """The same history for `tickers` only."""
@@ -55,7 +63,11 @@ class PriceHistory:
         if list(self.close.columns) == tickers:
             return self
         bars = None if self.bars is None else {k: v[tickers] for k, v in self.bars.items()}
-        return PriceHistory(self.adjusted[tickers], self.close[tickers], bars)
+        dividends = None if self.dividends is None else self.dividends.reindex(columns=tickers)
+        return PriceHistory(self.adjusted[tickers], self.close[tickers], bars, dividends, self.cash_rate)
+
+    def with_cash_rate(self, rate: Optional[pd.Series]) -> "PriceHistory":
+        return replace(self, cash_rate=rate)
 
     @property
     def last_date(self) -> date:
@@ -74,11 +86,15 @@ class YahooMarketData:
 
         raw = yf.download(list(tickers), start=start.isoformat(),
                           end=(end + timedelta(days=1)).isoformat(),  # Yahoo's end is exclusive
-                          auto_adjust=False, progress=False, threads=False)
+                          auto_adjust=False, actions=True, progress=False, threads=False)
         if raw is None or raw.empty:
             raise DataError(f"Yahoo returned no data for {list(tickers)} {start}..{end}")
         bars = {name: raw[name.capitalize()][list(tickers)] for name in BAR_FIELDS}
-        return PriceHistory(adjusted=raw["Adj Close"][list(tickers)], close=raw["Close"][list(tickers)], bars=bars)
+        # Dividends per share on their ex-dates, consistent with the (split-adjusted) closes.
+        dividends = (raw["Dividends"].reindex(columns=list(tickers)).fillna(0.0) if "Dividends" in raw
+                     else pd.DataFrame(0.0, index=raw.index, columns=list(tickers)))
+        return PriceHistory(adjusted=raw["Adj Close"][list(tickers)], close=raw["Close"][list(tickers)], bars=bars,
+                            dividends=dividends)
 
 
 def last_finished_session(now: datetime) -> date:
@@ -124,7 +140,14 @@ def clean_history(history: PriceHistory, tickers: Sequence[str], cutoff: date) -
     bars = None
     if history.bars is not None:
         bars = {k: v.reindex(index=adjusted.index, columns=list(tickers)) for k, v in history.bars.items()}
-    cleaned = PriceHistory(adjusted, close, bars)
+    dividends = pd.DataFrame(0.0, index=adjusted.index, columns=list(tickers))  # a source without them: none
+    if history.dividends is not None:
+        # A dividend going ex on a dropped (incomplete) day is paid on the next kept day.
+        paid = history.dividends.reindex(columns=list(tickers)).fillna(0.0).sort_index()
+        paid = paid.loc[adjusted.index[0]:adjusted.index[-1]]
+        paid = paid.groupby(adjusted.index[adjusted.index.searchsorted(paid.index)]).sum()
+        dividends = paid.reindex(adjusted.index).fillna(0.0)
+    cleaned = PriceHistory(adjusted, close, bars, dividends, history.cash_rate)
     if (cutoff - cleaned.last_date).days > MAX_STALENESS_DAYS:
         raise DataError(f"Newest complete bar is {cleaned.last_date}, more than "
                         f"{MAX_STALENESS_DAYS} days before {cutoff}: the feed looks stale")

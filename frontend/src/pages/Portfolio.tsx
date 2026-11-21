@@ -187,6 +187,8 @@ function TradesTab({ id }: { id: string }) {
               <Stat k="Commission" v={money(t.commission)} />
               <Stat k="Slippage" v={money(t.slippage)} />
               <Stat k="Cost drag / year" v={pct(t.cost_drag_per_year, 2)} />
+              <Stat k="Dividends received" v={money(t.dividends)} />
+              <Stat k="Interest on cash" v={money(t.interest)} />
             </div>
             <p className="small muted" style={{ marginTop: 10 }}>Turnover: value traded per year as a multiple of
               average equity. Cost drag: commission and slippage per year as a share of average equity.</p>
@@ -196,12 +198,14 @@ function TradesTab({ id }: { id: string }) {
               { key: "symbol", label: "Asset" },
               { key: "profit", label: "Profit", right: true,
                 render: (r) => <span className={tone(r.profit)}>{money(r.profit)}</span> },
+              { key: "dividends", label: "Of which dividends", right: true, render: (r) => money(r.dividends) },
               { key: "return_contribution", label: "Of starting cash", right: true,
                 render: (r) => <span className={tone(r.return_contribution)}>{signedPct(r.return_contribution, 2)}</span> },
               { key: "value_now", label: "Held now", right: true, render: (r) => money(r.value_now) },
             ]} />
-            <p className="small muted">Value now minus net cash paid, after slippage. These minus commission
-              ({money(t.commission)}) add up to the profit ({money(t.profit)}). Dividends are not yet credited.</p>
+            <p className="small muted">Value now minus net cash paid, after slippage, plus dividends. These plus
+              interest on cash ({money(t.interest)}) minus commission ({money(t.commission)}) add up to the profit
+              ({money(t.profit)}). Days recorded before this version of the service credited no income.</p>
           </Panel>
         </div>
       )}

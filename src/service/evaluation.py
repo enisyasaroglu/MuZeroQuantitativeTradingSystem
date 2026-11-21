@@ -308,7 +308,8 @@ def trials_tried(store: Store, current: List[str]) -> int:
 
 def save_snapshot(history: PriceHistory, rf: pd.Series, name: str, folder: Optional[str] = None) -> str:
     """Save the prices and rates an evaluation used, so it can be rerun on exactly the same data."""
-    frames = {"adjusted": history.adjusted, "close": history.close, **(history.bars or {})}
+    frames = {"adjusted": history.adjusted, "close": history.close, **(history.bars or {}),
+              **({"dividend": history.dividends} if history.dividends is not None else {})}
     table = pd.concat({k: v for k, v in frames.items()}, axis=1)
     table.columns = [f"{field}|{ticker}" for field, ticker in table.columns]
     table["risk_free|"] = rf.reindex(table.index)
@@ -331,8 +332,8 @@ def load_snapshot(name: str, folder: Optional[str] = None) -> Tuple[PriceHistory
         field_name, ticker = column.split("|", 1)
         if ticker:
             fields.setdefault(field_name, pd.DataFrame(index=table.index))[ticker] = table[column]
-    bars = {k: v for k, v in fields.items() if k not in ("adjusted", "close")} or None
-    return PriceHistory(fields["adjusted"], fields["close"], bars), table["risk_free|"]
+    bars = {k: v for k, v in fields.items() if k not in ("adjusted", "close", "dividend")} or None
+    return PriceHistory(fields["adjusted"], fields["close"], bars, fields.get("dividend")), table["risk_free|"]
 
 
 def full_metrics(sim: Simulation, returns: pd.Series, bench: pd.Series, rf: pd.Series, initial_cash: float) -> dict:
@@ -410,7 +411,8 @@ def code_version() -> str:
 def data_fingerprint(history: PriceHistory) -> str:
     """SHA-256 of the prices the evaluation used, so a rerun can check it saw the same data."""
     digest = hashlib.sha256()
-    frames = [history.adjusted, history.close] + (list(history.bars.values()) if history.bars else [])
+    frames = ([history.adjusted, history.close] + (list(history.bars.values()) if history.bars else [])
+              + ([history.dividends] if history.dividends is not None else []))
     for frame in frames:  # values, dates and tickers only, whatever the source labelled them
         frame = frame.sort_index(axis=1)
         digest.update(",".join(frame.columns).encode())
@@ -468,6 +470,12 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
         raise BacktestError(f"not enough price history before {spec.start} for the strategies' lookbacks")
     if len(days) < MIN_WINDOW_DAYS * 3:
         raise BacktestError("the period needs at least 60 trading days")
+    # The T-bill rate: what Sharpe is measured over, and what idle cash earns in the runs.
+    if snapshot:
+        rf, rf_note = saved_rf.reindex(days).fillna(0.0), None
+    else:
+        rf, rf_note = risk_free_daily(risk_free, days)
+    history = history.with_cash_rate(rf * TRADING_DAYS)
 
     runs: Dict[Tuple[str, float, str], Simulation] = {}
     for i, plan in enumerate(plans):
@@ -479,10 +487,6 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
         runs[(item.label, multiplier, json.dumps(params, sort_keys=True))] = simulate(
             config, history, days, store, strategies[id(plan)])
     progress(0.92, "analysing")
-    if snapshot:
-        rf, rf_note = saved_rf.reindex(days).fillna(0.0), None
-    else:
-        rf, rf_note = risk_free_daily(risk_free, days)
     fingerprint = data_fingerprint(history)
     snapshot_id = snapshot or save_snapshot(history, rf, hashlib.sha256(
         (fingerprint + RISK_FREE_SERIES).encode() + np.round(rf.to_numpy(), 12).tobytes()).hexdigest())

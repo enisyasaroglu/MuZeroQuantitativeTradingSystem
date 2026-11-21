@@ -53,6 +53,9 @@ after 16:15 New York time, for the newest complete session d, for each active po
 
   prices up to d (Yahoo, cached in the database) ── checks: all assets, no gaps, positive, fresh
         │
+  income ── dividends going ex on d, paid on what was held at d-1's close; interest on idle cash
+            at the 3-month T-bill rate (FRED DTB3); a resumed portfolio is paid for the days it missed
+        │
   pending orders from session d-1 ── filled at d's close (next_close portfolios)
         │
   strategy ── target weights (sees prices up to d only)
@@ -188,7 +191,8 @@ Choices that keep it honest:
 
 - **Strategy-only risk by default.** With the portfolio defaults, a 15% drawdown engages the kill switch and the strategy holds cash for the rest of the period, so the comparison mostly shows which strategy hit -15% first. Evaluations therefore default to no kill switch, daily-loss freeze or per-asset cap; any rules can be applied, to every strategy alike, and a kill switch that fires is reported.
 - **The same rebalancing for every strategy.** Every session by default, or weekly or monthly (`rebalance_frequency` in the request, the Rebalance field in Compare), with or without portfolio risk rules.
-- **Sharpe over cash.** Sharpe, Sortino and alpha are measured over the 3-month Treasury bill rate (FRED `DTB3`, the rate known at the previous close), in evaluations and backtests alike. If FRED cannot be reached the rate is 0% and the report says so. (Portfolio pages and the dashboard still use 0%.)
+- **Sharpe over cash, and cash that earns it.** Sharpe, Sortino and alpha are measured over the 3-month Treasury bill rate (FRED `DTB3`, the rate known at the previous close), in evaluations and backtests alike, and idle cash earns that rate in the runs. If FRED cannot be reached the rate is 0% and the report says so. (Portfolio pages and the dashboard still use 0% for Sharpe.)
+- **Dividends included, as for the benchmark.** Holdings are valued at real closing prices and dividends are paid in cash on each ex-date, so a strategy's return includes its income just as SPY's dividend-adjusted benchmark does.
 - **Deflated Sharpe for the search.** Trying many strategies and settings makes the best one look better than it is. Every report counts the distinct configurations (strategy, settings, assets) ever tested in this database, from saved backtests and evaluations including their sensitivity variants; neither can be deleted, so the count only grows. For each strategy it reports the deflated Sharpe ratio (Bailey and López de Prado, 2014): the probability that its Sharpe beats the expected best Sharpe of that many strategies with no skill, allowing for skew and fat tails. The no-skill strategies' Sharpe estimates are assumed to vary by about 1/√days, the noise of the estimate itself.
 - **Warnings in every report:** in-sample settings, MuZero before the end of its validation data (2023-10-30), survivorship bias with stocks, short periods, a missing risk-free rate.
 - **Reproducible.** The report stores the full request with every setting written out, the git commit (marked `+local-changes` if the code was edited), a SHA-256 of the prices used, and the bootstrap seed. The prices and rates it used are saved as a snapshot (Parquet, in `data/service/snapshots/`, or `TRADING_SNAPSHOT_DIR`), because Yahoo recomputes adjusted prices after every dividend and the same history changes over time. **Rerun on the same data** (or `evaluate --snapshot <id>`) repeats the request on that snapshot with the current code and gives the same results (tested); only the trial count can differ.
@@ -219,7 +223,7 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 
 ## Data model
 
-`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `strategy_presets`, `evaluations`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `prices` and `bars` (cache: adjusted and raw close; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
+`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `strategy_presets`, `evaluations`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `income` (dividends per asset and interest on cash, per day), `prices` and `bars` (cache: adjusted and raw close, the cash dividend going ex that day, NULL where not known so the day is downloaded again; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
 
 ## Known limitations
 
@@ -227,7 +231,9 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 - **Yahoo Finance** is free and unofficial; fine for paper trading, not for real money. The `MarketData` protocol is where a paid feed plugs in.
 - **Backfilled days are a simulation**, with strategies chosen in hindsight. The app marks where live trading starts.
 - **No exchange calendar.** Holidays are handled by the data (no bar, nothing to trade).
-- **Simple schema migrations only.** Adding tables migrates automatically (version 2 to 3 did); changing existing columns needs a fresh database until Alembic is added.
+- **Simple schema migrations only.** Adding tables and nullable columns migrates automatically (version 6 to 7 added `prices.dividend`); any other change needs a fresh database until Alembic is added.
+- **Income is simplified.** Dividends are credited on the ex-date (in reality they are paid weeks later) and capital-gain distributions are ignored; idle cash earns the full T-bill rate, as a money-market sweep roughly would. Days recorded before version 7 have no income.
+- **Stock splits are not applied to held shares.** Yahoo's closes are split-adjusted, so a backtest is right, but a live portfolio holding a stock through a split would show a false loss. Only the stocks in the universe can split; the ETFs the default portfolios trade have not.
 - **Read endpoints are unauthenticated.** The API binds to localhost; put it behind a login proxy before exposing it.
 - **Only MuZero of the research agents is traded**, and none has shown an edge over simple baselines (see above).
 

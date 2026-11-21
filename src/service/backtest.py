@@ -44,9 +44,11 @@ def load_history(store: Store, market_data: Optional[MarketData], tickers, start
     adjusted, close = store.load_prices(tickers, padded.isoformat(), end.isoformat())
     adjusted, close = adjusted.dropna(), close.dropna()
     cached_bars = store.load_bars(tickers, padded.isoformat(), end.isoformat())
-    cached = PriceHistory(adjusted, close, cached_bars)
+    dividends = store.load_dividends(tickers, padded.isoformat(), end.isoformat()).reindex(close.index)
+    cached = PriceHistory(adjusted, close, cached_bars, dividends)
+    # Days cached before dividends were recorded (NULL) are downloaded again.
     enough = (not cached.close.empty and len(cached.close.loc[:pd.Timestamp(start)]) >= warmup
-              and (end - cached.last_date).days <= 4)
+              and (end - cached.last_date).days <= 4 and not dividends.isna().any().any())
     if enough and need_bars:
         enough = all(not frame.reindex(close.index).isna().any().any() for frame in cached_bars.values())
     if not enough:
@@ -119,7 +121,8 @@ def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
     if len(days) < 2:
         raise BacktestError("fewer than two trading days in the period")
 
-    sim = simulate(config, history, days, store, strategy)
+    rf, rf_note = risk_free_daily(risk_free, days)  # Sharpe is measured over it; idle cash earns it
+    sim = simulate(config, history.with_cash_rate(rf * 252), days, store, strategy)
     curve, orders, events = sim.curve, sim.orders, sim.events
     values = [config.initial_cash] + [row["equity"] for row in curve]
     bench = history.adjusted[BENCHMARK].loc[days]
@@ -129,7 +132,6 @@ def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
 
     traded = sum(abs(o["quantity"]) * (o["price"] or 0) for o in orders)
     rules = pd.Series([e["rule"] for e in events], dtype=object).value_counts().to_dict() if events else {}
-    rf, rf_note = risk_free_daily(risk_free, days)
     summary = {
         **performance(values, rf.to_numpy() * 252),
         "risk_free": rf_note or f"FRED {RISK_FREE_SERIES} (3-month T-bill)",

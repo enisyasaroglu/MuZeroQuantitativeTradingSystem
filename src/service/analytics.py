@@ -91,12 +91,14 @@ def realised_risk(curve: List[dict], benchmark: Optional[pd.Series]) -> dict:
     return result
 
 
-def trading_activity(curve: List[dict], totals: List[dict], positions: List[dict], initial_cash: float) -> dict:
+def trading_activity(curve: List[dict], totals: List[dict], positions: List[dict], initial_cash: float,
+                     income: Optional[List[dict]] = None) -> dict:
     """Turnover, costs and where the profit came from, from the ledger itself.
 
     Each asset's profit is its value now minus the net cash paid for it
-    (fill prices include slippage); with commissions subtracted these add
-    up exactly to the portfolio's profit since it started in cash.
+    (fill prices include slippage) plus the dividends it paid. With interest
+    on cash added and commissions subtracted, these add up exactly to the
+    portfolio's profit since it started in cash.
     """
     if not curve:
         return {"days": 0}
@@ -108,19 +110,22 @@ def trading_activity(curve: List[dict], totals: List[dict], positions: List[dict
     slippage = float(sum(t["slippage"] or 0.0 for t in totals))
     traded = float(sum(t["traded"] or 0.0 for t in totals))
     profit = equity[-1] - initial_cash
+    dividends = {r["symbol"]: float(r["amount"]) for r in income or [] if r["kind"] == "dividend"}
+    interest = float(sum(r["amount"] for r in income or [] if r["kind"] == "interest"))
     by_asset = []
-    for symbol in sorted(set(value_now) | {t["symbol"] for t in totals}):
+    for symbol in sorted(set(value_now) | {t["symbol"] for t in totals} | set(dividends)):
         net_paid = next((float(t["net_paid"] or 0.0) for t in totals if t["symbol"] == symbol), 0.0)
-        gain = value_now.get(symbol, 0.0) - net_paid
+        gain = value_now.get(symbol, 0.0) - net_paid + dividends.get(symbol, 0.0)
         by_asset.append({"symbol": symbol, "profit": gain, "return_contribution": gain / initial_cash,
-                         "value_now": value_now.get(symbol, 0.0)})
+                         "dividends": dividends.get(symbol, 0.0), "value_now": value_now.get(symbol, 0.0)})
     by_asset.sort(key=lambda r: r["profit"], reverse=True)
     return {
         "days": len(curve), "profit": profit, "traded": traded,
         "turnover_per_year": traded / mean_equity / years if years else None,
-        "commission": commission, "slippage": slippage,
+        "commission": commission, "slippage": slippage, "interest": interest,
+        "dividends": float(sum(dividends.values())),
         "cost_drag_per_year": (commission + slippage) / mean_equity / years if years else None,
-        "by_asset": by_asset,  # profits here minus commission = profit
+        "by_asset": by_asset,  # profits here + interest - commission = profit
     }
 
 

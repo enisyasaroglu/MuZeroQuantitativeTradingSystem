@@ -167,7 +167,8 @@ export interface RiskReport {
     risk_contribution?: Record<string, number>;
     correlation?: { symbols: string[]; matrix: number[][] };
   };
-  /** From the ledger: turnover, costs, and each asset's profit (these minus commission = profit). */
+  /** From the ledger: turnover, costs, income, and each asset's profit
+   * (these plus interest minus commission = profit). */
   trading: {
     days: number;
     profit?: number;
@@ -175,8 +176,10 @@ export interface RiskReport {
     turnover_per_year?: number | null;
     commission?: number;
     slippage?: number;
+    interest?: number;
+    dividends?: number;
     cost_drag_per_year?: number | null;
-    by_asset?: { symbol: string; profit: number; return_contribution: number; value_now: number }[];
+    by_asset?: { symbol: string; profit: number; return_contribution: number; dividends: number; value_now: number }[];
   };
   limits: RiskLimits;
 }
