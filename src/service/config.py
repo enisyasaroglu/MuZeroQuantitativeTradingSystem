@@ -115,9 +115,9 @@ class PortfolioConfig:
         """The same config with every built-in setting written out, defaults
         included, so a later change to a default never changes what an
         existing portfolio or saved backtest trades."""
-        from src.service.strategies import BUILT_IN, canonical_name, get_strategy
+        from src.service.strategies import BUILT_IN, canonical_name, get_strategy, learned_strategies
 
-        if canonical_name(self.strategy) not in BUILT_IN:
+        if canonical_name(self.strategy) not in BUILT_IN and self.strategy not in learned_strategies():
             return self
         return replace(self, strategy_params=get_strategy(self.strategy, store, self.strategy_params).params)
 

@@ -113,7 +113,12 @@ Universe (`src/service/universe.py`): the six ETFs (SPY, EFA, EEM, IEF, TLT, GLD
 
 ## MuZero, the learned agent
 
-`src/service/muzero_strategy.py` trades the multi-asset MuZero model in `models/muzero_multi_asset/` (seed 1 at episode 500, chosen as the seed with the best validation Sharpe at baseline costs, without looking at the test split; another model folder can be set with `TRADING_MUZERO_MODEL`).
+`src/service/muzero_strategy.py` trades the multi-asset MuZero models in `models/muzero_multi_asset/seed_<k>/`: the final (episode 500) model of each of the three pre-registered training seeds. Another folder of seed folders can be set with `TRADING_MUZERO_MODEL`. Two settings, validated and pinned like a built-in strategy's:
+
+- **seed** (1-3, default 1): which training run to trade. Seed 1 is the default because it had the best validation Sharpe at baseline costs, chosen without looking at the test split.
+- **simulations** (0-400, default 150, the value used in training): searches per decision. 0 skips the search and takes the network's most likely action before any search, the ablation that shows what planning adds.
+
+Portfolios created before these settings existed trade seed 1 with 150 searches, as before.
 
 - **Same inputs as in training.** Every day it rebuilds the agent's observation from daily bars: fully adjusted open, high, low and close (as Yahoo's auto-adjust, which the training data used), volume, the same eight indicators, z-scored with each ETF's training-split statistics saved in the model config, plus its current weights. Tested against the processed dataset: the largest difference is under 0.001 standard deviations.
 - **Deterministic.** Tree search with temperature 0 and no exploration noise; indicators are computed on a fixed 250-day window, so live, backfill and backtest give identical decisions (tested).
@@ -121,6 +126,7 @@ Universe (`src/service/universe.py`): the six ETFs (SPY, EFA, EEM, IEF, TLT, GLD
 - **Daily bars.** It needs open, high, low and volume, which the price cache now stores (`bars` table). A backtest downloads them when the cache lacks them.
 - **Risk rules still apply.** Its "all in one ETF" actions are cut by the per-asset cap (40% by default), with the rest in cash. Raise `max_weight` for that portfolio to let it hold one ETF fully.
 - **No demonstrated edge.** In the pre-registered evaluation (`docs/results/`) the multi-asset MuZero seeds did not beat equal weight, and they rarely changed position. Its training data ends on 2021-03-12. It is traded as an experiment, not because it is expected to make money.
+- **The search adds nothing measurable** (`docs/evaluations/muzero_search_2023_2026`, Nov 2023 to Nov 2026, unseen by every seed; same costs, income and fills for all). Seed 1: Sharpe 0.40 with search, 0.39 without; holdings differed on 22% of days and the paired 95% interval for the difference is -0.37 to +0.40. Seed 2: identical with and without search, because it picks risk parity every day (its results equal the risk-parity strategy's). Seed 3: without search the network always holds cash (+14.0%, the T-bill interest); with search it takes some exposure and ends at +10.7%. Two of three seeds collapsed to one fixed portfolio, so what a MuZero portfolio does depends mainly on which training run it uses, not on planning. Equal weight (Sharpe 0.95) beat every variant.
 
 ## Strategies written in the Strategy Builder
 

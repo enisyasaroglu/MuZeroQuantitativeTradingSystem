@@ -614,16 +614,30 @@ BUILT_IN: Dict[str, type] = {
 ALIASES: Dict[str, Tuple[str, dict]] = {"momentum_top3": ("momentum", {"k": 3, "window": 126})}
 STRATEGIES: Dict[str, Strategy] = {name: cls() for name, cls in BUILT_IN.items()}  # with default settings
 _LEARNED: Optional[Dict[str, Strategy]] = None
+_LEARNED_VARIANTS: Dict[Tuple[str, str], Strategy] = {}  # one loaded network per (agent, settings)
 
 
 def learned_strategies() -> Dict[str, Strategy]:
-    """Trained agents whose model files are present (loaded on first use)."""
+    """Trained agents whose model files are present, with default settings (loaded on first use)."""
     global _LEARNED
     if _LEARNED is None:
         from src.service.muzero_strategy import MuZeroStrategy, has_model
 
         _LEARNED = {"muzero": MuZeroStrategy()} if has_model() else {}
     return _LEARNED
+
+
+def learned_with(name: str, params: dict) -> Strategy:
+    """A trained agent with these settings, checked; the same object for the same settings,
+    so its network is loaded once however many days or runs use it."""
+    default = learned_strategies()[name]
+    checked = type(default)(**params).params if params else default.params
+    if checked == default.params:
+        return default
+    key = (name, repr(sorted(checked.items())))
+    if key not in _LEARNED_VARIANTS:
+        _LEARNED_VARIANTS[key] = type(default)(**checked)
+    return _LEARNED_VARIANTS[key]
 
 
 def all_strategies() -> Dict[str, Strategy]:
@@ -647,13 +661,14 @@ def describe(strategy: Strategy) -> dict:
             "code": strategy.editor_code() if hasattr(strategy, "editor_code") else None,
             "kind": getattr(strategy, "kind", "built-in"),
             "about": asdict(strategy.ABOUT) if getattr(strategy, "ABOUT", None) else None,
+            "model": getattr(strategy, "model_info", None),  # a trained agent: what was trained, on what
             "required_tickers": list(getattr(strategy, "required_tickers", ()))}
 
 
 def get_strategy(name: str, store=None, params: Optional[dict] = None) -> Strategy:
-    """A strategy by name with its settings: built-in (settings checked against
-    its PARAMS), the learned agent, or a saved code strategy
-    "user:<name>@<version>" (these two take no settings)."""
+    """A strategy by name with its settings: built-in or the learned agent (settings
+    checked against its PARAMS), or a saved code strategy "user:<name>@<version>"
+    (no settings)."""
     from src.service.code_strategy import CodeStrategy, parse_reference
 
     params = dict(params or {})
@@ -662,10 +677,10 @@ def get_strategy(name: str, store=None, params: Optional[dict] = None) -> Strate
         params = {**fixed, **params}
     if name in BUILT_IN:
         return BUILT_IN[name](**params)
+    if name in learned_strategies():
+        return learned_with(name, params)
     if params:
         raise ValueError(f"{name} takes no settings, got {sorted(params)}")
-    if name in learned_strategies():
-        return learned_strategies()[name]
     parsed = parse_reference(name)
     if parsed and store is not None:
         saved = store.code_strategy(*parsed)

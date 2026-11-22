@@ -142,5 +142,38 @@ def test_it_is_listed_first_and_described(muzero):
     assert next(iter(all_strategies())) == "muzero"
     info = describe(muzero)
     assert info["kind"] == "learned" and info["required_tickers"] == sorted(TICKERS)
-    assert info["params"]["trained_until"] == "2021-03-12"
+    assert info["model"]["trained_until"] == "2021-03-12"
+    assert info["params"] == {"seed": 1, "simulations": 150}
+    assert {p["name"] for p in info["param_spec"]} == {"seed", "simulations"}
     assert PortfolioConfig(strategy="muzero", tickers=TICKERS).validate()
+
+
+def test_settings_are_checked_pinned_and_each_loaded_once():
+    with pytest.raises(ValueError, match="between"):
+        get_strategy("muzero", params={"seed": 9})
+    with pytest.raises(ValueError, match="whole number"):
+        get_strategy("muzero", params={"simulations": 2.5})
+    # An existing portfolio that named "muzero" without settings trades seed 1 with 150 searches.
+    pinned = PortfolioConfig(strategy="muzero", tickers=TICKERS).pinned()
+    assert pinned.strategy_params == {"seed": 1, "simulations": 150}
+    assert get_strategy("muzero", params={"seed": 1, "simulations": 150}) is get_strategy("muzero")
+    seed2 = get_strategy("muzero", params={"seed": 2})
+    assert seed2 is get_strategy("muzero", params={"seed": 2, "simulations": 150})
+    assert seed2.model_dir.endswith("seed_2")
+
+
+def test_seeds_are_different_networks_and_no_search_takes_the_networks_first_choice():
+    import torch
+
+    history = synthetic_prices(300)
+    obs_history, held = history.up_to(history.close.index[-1].date()), holdings()
+    nets = [get_strategy("muzero", params={"seed": k})._load_agent().network for k in (1, 2, 3)]
+    first = [next(n.parameters()).detach() for n in nets]
+    assert not torch.equal(first[0], first[1]) and not torch.equal(first[1], first[2])
+
+    plain = get_strategy("muzero", params={"simulations": 0})
+    agent = plain._load_agent()
+    obs = torch.FloatTensor(plain.observation(obs_history, held)).unsqueeze(0)
+    with torch.no_grad():
+        logits, _ = agent.network.prediction(agent.network.representation(obs))
+    assert plain.decide(obs_history, held) == int(logits.argmax())

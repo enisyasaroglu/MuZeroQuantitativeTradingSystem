@@ -38,31 +38,56 @@ from src.portfolio.constraints import PortfolioConstraints
 from src.portfolio.methods.risk_parity import RiskParityOptimizer
 from src.portfolio.portfolio import Portfolio
 from src.service.market_data import PriceHistory
-from src.service.strategies import About, InsufficientHistory, StrategyContext
+from src.service.strategies import About, BuiltIn, InsufficientHistory, Param, StrategyContext
 
+# One folder per training seed (seed_1, seed_2, ...), each with muzero.pth and config.json.
 MODEL_DIR = os.environ.get("TRADING_MUZERO_MODEL", os.path.join("models", "muzero_multi_asset"))
 FEATURE_ROWS = 250  # days of bars the indicators are computed on
 OPTIMIZER_LOOKBACK = 60  # days of returns behind the risk-parity action, as in training
 EPSILON = 1e-8
 
 
+def seed_dir(seed: int, model_dir: str = MODEL_DIR) -> str:
+    return os.path.join(model_dir, f"seed_{seed}")
+
+
+def available_seeds(model_dir: str = MODEL_DIR) -> list:
+    if not os.path.isdir(model_dir):
+        return []
+    found = [int(name[5:]) for name in os.listdir(model_dir)
+             if name.startswith("seed_") and name[5:].isdigit()
+             and os.path.exists(os.path.join(model_dir, name, "config.json"))]
+    return sorted(found)
+
+
 def has_model(model_dir: str = MODEL_DIR) -> bool:
-    return os.path.exists(os.path.join(model_dir, "config.json"))
+    return 1 in available_seeds(model_dir)
 
 
-class MuZeroStrategy:
+class MuZeroStrategy(BuiltIn):
     """MuZero: plans with a learned model of the market and picks one of nine portfolios.
 
     Every day it encodes the last 60 days of indicators for the six ETFs
-    plus its current holdings, searches 150 imagined futures with its
-    learned dynamics model, and picks cash, equal weight, one ETF, or risk
-    parity. Pre-registered evaluation found no edge over equal weight;
-    treat it as an experiment.
+    plus its current holdings, searches imagined futures with its learned
+    dynamics model (150 by default; 0 takes the network's own choice), and
+    picks cash, equal weight, one ETF, or risk parity. It showed no edge
+    over equal weight, and its search adds nothing measurable; treat it as
+    an experiment.
     """
 
     name = "muzero"
     kind = "learned"
     uses_context = True
+    PARAMS = {
+        "seed": Param("Training seed", 1, 1, 3,
+                      help="Which of the three training runs to trade. They differ only in their random seed, "
+                           "so the spread between them shows how much of a result is luck of training.",
+                      source="seed 1: the best validation Sharpe at baseline costs (docs/results)"),
+        "simulations": Param("Search simulations", 150, 0, 400,
+                             help="Imagined futures searched before each decision. 0 skips the search and takes "
+                                  "the network's own first choice: comparing the two shows what planning adds.",
+                             source="150: the setting the models were trained with"),
+    }
     ABOUT = About(
         principle="Model-based reinforcement learning: the agent learns its own model of how its inputs and "
                   "rewards evolve, then plans by searching possible futures (Monte Carlo tree search) before "
@@ -72,8 +97,11 @@ class MuZeroStrategy:
                    "describes"),
         weaknesses=("Planning helps most when your actions change what happens next; a small trader's orders "
                     "do not move prices, so the search plans over a noisy learned price model",
-                    "Results varied widely between training seeds; in the earlier SPY study the search never "
-                    "changed the network's own choice",
+                    "Out of sample, the search made no detectable difference: seed 2 picks risk parity every "
+                    "day with or without it, seed 3's network alone always holds cash, and seed 1's Sharpe "
+                    "moved from 0.39 to 0.40 (docs/evaluations/muzero_search_2023_2026)",
+                    "Two of three training seeds collapsed to a single fixed portfolio, so results depend on "
+                    "the luck of training far more than on planning",
                     "No readable rule, hours of training per configuration, and its training data ends in "
                     "March 2021",
                     "Out of sample (Nov 2023 to Nov 2026) its Sharpe over cash was 0.40, against 0.95 for equal "
@@ -86,9 +114,13 @@ class MuZeroStrategy:
                     "learned model, Nature 588",
                     "docs/preregistration.md and docs/results/ in this repository"))
 
-    def __init__(self, model_dir: str = MODEL_DIR):
-        self.model_dir = model_dir
-        with open(os.path.join(model_dir, "config.json"), encoding="utf-8") as handle:
+    def __init__(self, model_dir: str = MODEL_DIR, **params):
+        super().__init__(**params)
+        if self.seed not in available_seeds(model_dir):
+            raise ValueError(f"muzero: no trained model for seed {self.seed} in {model_dir}; "
+                             f"available: {available_seeds(model_dir)}")
+        self.model_dir = seed_dir(self.seed, model_dir)
+        with open(os.path.join(self.model_dir, "config.json"), encoding="utf-8") as handle:
             saved = json.load(handle)
         self._saved = saved
         self.feature_cols = list(saved["feature_cols"])
@@ -99,13 +131,17 @@ class MuZeroStrategy:
         self.action_names = (["Cash", "EqualWeight"] + [f"All-{t}" for t in self.required_tickers]
                              + ["RiskParity"])
         train_end = next(iter(self.stats.values()))["train_end"][:10]
-        self.params = {"model": os.path.basename(model_dir), "seed": saved.get("seed"),
-                       "episodes": saved.get("episode"), "simulations": saved["num_simulations"],
-                       "trained_until": train_end, "assets": list(self.required_tickers)}
+        # What the model is, as opposed to its settings (self.params).
+        self.model_info = {"model": os.path.basename(model_dir), "episodes": saved.get("episode"),
+                           "trained_with_simulations": saved["num_simulations"],
+                           "trained_until": train_end, "assets": list(self.required_tickers)}
         # Training ended at train_end and the seed was chosen on the validation
         # split, which ended on 2023-10-30 (docs/results); later data is unseen.
         self.out_of_sample_from = "2023-10-31"
         self._agent = None
+
+    def editor_code(self):
+        return None  # a trained network has no rule to show as code
 
     # ---------- model ----------
 
@@ -120,7 +156,8 @@ class MuZeroStrategy:
             from src.agents.muzero.muzero_agent import MuZeroAgent
 
             known = {f.name for f in fields(MuZeroConfig)}
-            cfg = MuZeroConfig(**{k: v for k, v in self._saved.items() if k in known})
+            cfg = MuZeroConfig(**{**{k: v for k, v in self._saved.items() if k in known},
+                                  "num_simulations": self.simulations})
             n_assets = len(self.required_tickers)
             agent = MuZeroAgent(cfg, (self.window, n_assets * len(self.feature_cols) + n_assets))
             state = torch.load(os.path.join(self.model_dir, "muzero.pth"), map_location="cpu", weights_only=True)
@@ -193,9 +230,19 @@ class MuZeroStrategy:
         return np.asarray(portfolio.propose_weights(len(log_returns), log_returns), dtype=np.float64)
 
     def decide(self, history: PriceHistory, holdings: pd.Series) -> int:
-        """The action the agent picks with these prices and holdings."""
+        """The action the agent picks with these prices and holdings: the most visited
+        after `simulations` searches, or with 0, the network's own most likely action
+        (its policy before any search)."""
         obs = self.observation(history, holdings)
-        action, _, _ = self._load_agent().select_action(obs, temperature=0.0, add_exploration_noise=False)
+        agent = self._load_agent()
+        if self.simulations == 0:
+            import torch
+
+            with torch.no_grad():
+                state = agent.network.representation(torch.FloatTensor(obs).unsqueeze(0).to(agent.device))
+                policy_logits, _ = agent.network.prediction(state)
+            return int(torch.argmax(policy_logits, dim=1).item())
+        action, _, _ = agent.select_action(obs, temperature=0.0, add_exploration_noise=False)
         return int(action)
 
     def target_weights(self, prices: pd.DataFrame, context: Optional[StrategyContext] = None) -> pd.Series:

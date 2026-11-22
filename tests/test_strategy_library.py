@@ -49,8 +49,8 @@ def test_rules_between_settings_and_strategies_without_settings():
         MovingAverageCrossover(fast=100, slow=100)
     with pytest.raises(ValueError, match="no setting"):
         get_strategy("equal_weight", params={"window": 10})
-    with pytest.raises(ValueError, match="takes no settings"):
-        get_strategy("muzero", params={"k": 1})
+    with pytest.raises(ValueError, match="no setting"):
+        get_strategy("muzero", params={"k": 1})  # its settings are seed and simulations
 
 
 def test_the_old_momentum_name_still_means_top_three_over_six_months():

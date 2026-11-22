@@ -104,9 +104,10 @@ export default function StrategyLibrary() {
               {selected.details && <p className="muted">{selected.details}</p>}
               {!!selected.required_tickers?.length && (
                 <p className="small">Trades exactly: <b>{selected.required_tickers.join(", ")}</b></p>)}
-              {selected.kind === "learned" && (
-                <p className="small muted">Settings of the trained model: {Object.entries(selected.params)
-                  .map(([k, v]) => `${k} ${Array.isArray(v) ? v.join("/") : String(v)}`).join(" · ")}</p>)}
+              {selected.model && (
+                <p className="small muted">Trained model: {Object.entries(selected.model)
+                  .map(([k, v]) => `${k.replace(/_/g, " ")} ${Array.isArray(v) ? v.join("/") : String(v)}`)
+                  .join(" · ")}</p>)}
               {!!selected.portfolios.length && (
                 <p className="small">Used by: {selected.portfolios.map((id, i) => (
                   <span key={id}>{i > 0 && ", "}<Link to={`/portfolios/${id}`}>{id}</Link></span>))}</p>)}
@@ -209,9 +210,10 @@ function Logic({ strategy, params }: { strategy: Strategy; params: StrategyParam
         <ol className="steps">
           <li>Rebuild the inputs it was trained on: 60 days of eight technical indicators per ETF, each scaled with
             its training-period mean and spread, plus the current holdings.</li>
-          <li>Encode them into a hidden state, then search 150 imagined futures with its learned model of how
-            prices and rewards evolve (Monte Carlo tree search).</li>
-          <li>Pick the most visited of nine portfolios: cash, equal weight, all in one ETF, or risk parity.</li>
+          <li>Encode them into a hidden state, then search imagined futures with its learned model of how
+            prices and rewards evolve (Monte Carlo tree search; 150 searches by default).</li>
+          <li>Pick the most visited of nine portfolios: cash, equal weight, all in one ETF, or risk parity. With
+            0 searches it takes the network's own first choice instead, which shows what planning adds.</li>
           <li>The risk rules then size the trade like any other strategy's. Same inputs always give the same choice.</li>
         </ol>
         <p className="small muted">Source: <code>src/service/muzero_strategy.py</code>. A trained network has no

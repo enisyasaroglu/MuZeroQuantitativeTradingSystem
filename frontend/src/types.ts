@@ -194,6 +194,7 @@ export interface Strategy {
   code?: string | null;      // a built-in's logic as editor code; null for the learned agent
   required_tickers?: string[];  // a learned agent trades only the assets it was trained on
   about?: StrategyAbout | null; // built-ins and the learned agent; null for your own code
+  model?: Record<string, unknown> | null;  // a learned agent: what was trained, on what data
   lookback_days: number | null;
   portfolios: string[];
 }
