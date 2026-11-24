@@ -49,6 +49,7 @@ import logging
 import os
 import re
 import threading
+import time
 from dataclasses import replace
 from datetime import date, datetime, timezone
 from typing import Callable, Dict, List, Literal, Optional
@@ -59,7 +60,8 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from src.service.analytics import expected_risk, performance, realised_risk, trading_activity
+from src.service.analytics import (TRADING_DAYS, expected_risk, performance, realised_risk, risk_free_daily,
+                                   trading_activity)
 from src.service.alternative import macro_snapshot
 from src.service.backtest import BacktestError, load_history, run_backtest
 from src.service.evaluation import (STRATEGY_ONLY, EvaluationSpec, StrategySpec, evaluate, prepare,
@@ -234,8 +236,14 @@ def period_returns_of(curve: list, initial: float) -> Dict[str, Optional[float]]
     return out
 
 
-def summarise(portfolio: dict, curve: list) -> dict:
+def summarise(portfolio: dict, curve: list, rates: Optional[Callable] = None) -> dict:
+    """`rates` fetches a FRED series; Sharpe and Sortino are then measured over the
+    T-bill rate, as in backtests and evaluations (0% without it)."""
     values = [portfolio["initial_cash"]] + [row["equity"] for row in curve]
+    risk_free = 0.0
+    if rates is not None and curve:
+        daily, _ = risk_free_daily(rates, pd.DatetimeIndex([row["date"] for row in curve]))
+        risk_free = daily.to_numpy() * TRADING_DAYS
     live = [row for row in curve if row["source"] == "live"]
     return {
         "portfolio_id": portfolio["portfolio_id"],
@@ -253,7 +261,7 @@ def summarise(portfolio: dict, curve: list) -> dict:
         "cash": curve[-1]["cash"] if curve else portfolio["initial_cash"],
         "drawdown": curve[-1]["drawdown"] if curve else 0.0,
         "returns": period_returns_of(curve, portfolio["initial_cash"]),
-        **performance(values),
+        **performance(values, risk_free),
     }
 
 
@@ -368,9 +376,31 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
 
     # ----- portfolios -----
 
+    rate_cache = TTLCache()
+    rate_failure = {"at": None, "error": ""}
+
+    def tbill(series_id: str, start: str, end: str) -> pd.Series:
+        """The whole T-bill history, fetched at most every 6 hours, then cut to the range asked for.
+        A failed download is remembered for 10 minutes, so an outage does not make every page
+        retry it (Sharpe then falls back to 0%)."""
+        if fred is None:
+            raise RuntimeError("no FRED source configured")
+        if rate_failure["at"] is not None and time.monotonic() - rate_failure["at"] < 600:
+            raise RuntimeError(rate_failure["error"])
+        try:
+            full = rate_cache.get("tbill", 6 * 3600,
+                                  lambda: fred(series_id, "2000-01-01", date.today().isoformat()))
+        except Exception as exc:
+            rate_failure.update(at=time.monotonic(), error=f"T-bill download failed: {exc}")
+            raise
+        rate_failure["at"] = None
+        return full.loc[start:end]
+
+    rates = tbill if fred is not None else None
+
     @app.get("/api/portfolios")
     def list_portfolios():
-        return [summarise(p, store.equity_curve(p["portfolio_id"])) for p in store.list_portfolios()]
+        return [summarise(p, store.equity_curve(p["portfolio_id"]), rates) for p in store.list_portfolios()]
 
     @app.post("/api/portfolios", status_code=201, dependencies=[Depends(require_token)])
     def create_portfolio(body: PortfolioBody):
@@ -382,7 +412,7 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
 
     @app.get("/api/portfolios/{portfolio_id}")
     def get_portfolio(portfolio_id: str):
-        return summarise(portfolio_or_404(portfolio_id), store.equity_curve(portfolio_id))
+        return summarise(portfolio_or_404(portfolio_id), store.equity_curve(portfolio_id), rates)
 
     @app.put("/api/portfolios/{portfolio_id}/risk", dependencies=[Depends(require_token)])
     def update_risk(portfolio_id: str, body: RiskUpdate):
@@ -617,10 +647,13 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
             invalid(exc)
         return start_evaluation(body.name, spec)
 
+    starting = threading.Lock()
+
     def start_evaluation(name: str, spec: EvaluationSpec, snapshot: Optional[str] = None) -> dict:
-        if any(e["status"] == "running" for e in store.list_evaluations(limit=20)):
-            raise HTTPException(409, "An evaluation is already running; wait for it to finish")
-        evaluation_id = store.create_evaluation(name, spec.to_dict())
+        with starting:  # the check and the create together, so two requests cannot both pass
+            if any(e["status"] == "running" for e in store.list_evaluations(limit=20)):
+                raise HTTPException(409, "An evaluation is already running; wait for it to finish")
+            evaluation_id = store.create_evaluation(name, spec.to_dict())
         threading.Thread(target=run_evaluation, args=(evaluation_id, spec, snapshot), daemon=True,
                          name=f"evaluation-{evaluation_id}").start()
         return store.get_evaluation(evaluation_id)

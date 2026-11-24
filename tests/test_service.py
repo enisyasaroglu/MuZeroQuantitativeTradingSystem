@@ -641,3 +641,120 @@ def test_a_version_6_database_gains_the_dividend_column_and_cached_days_are_down
     assert store.load_dividends(["SPY"], "2024-01-01", "2024-12-31")["SPY"].isna().all()
     with pytest.raises(Exception, match="Not enough cached"):  # unknown dividends: not used without a download
         load_history(store, None, ["SPY", "TLT"], days[80].date(), days[-1].date(), 20)
+
+
+def test_a_stock_split_keeps_the_value_held_and_rescales_pending_orders(settings):
+    store = Store(settings.database_url)
+    prices = synthetic_prices(260)
+    store.create_portfolio("splitter", PortfolioConfig(strategy="equal_weight", tickers=TICKERS,
+                                                       risk=RiskLimits(max_weight=1.0)))
+    days = prices.close.index
+    trade_portfolio_day(store, "splitter", prices.up_to(days[-3].date()), "live")   # buys, pending
+    trade_portfolio_day(store, "splitter", prices.up_to(days[-2].date()), "live")   # fills
+    before = store.state("splitter")
+    value_before = before.positions["SPY"] * prices.close["SPY"].iloc[-2]
+
+    # A 10-for-1 split of SPY goes ex on the last day: the source rescales every earlier close.
+    split_close, split_adjusted = prices.close.copy(), prices.adjusted.copy()
+    split_close["SPY"] /= 10
+    split_adjusted["SPY"] /= 10
+    after_split = replace(prices, close=split_close, adjusted=split_adjusted)
+    trade_portfolio_day(store, "splitter", after_split, "live")
+    after = store.state("splitter")
+    assert after.positions["SPY"] == pytest.approx(before.positions["SPY"] * 10, rel=0.05)
+    assert after.equity == pytest.approx(before.equity * prices.close.iloc[-1].mean() / prices.close.iloc[-2].mean(),
+                                         rel=0.05)  # no fake 90% loss
+    assert value_before > 0
+    assert any(e["rule"] == "split" and e["symbol"] == "SPY" for e in store.recent_risk_events("splitter"))
+
+
+def test_a_backtest_on_one_consistent_download_sees_no_split(settings):
+    from src.service.daily import split_factors
+
+    store = Store(settings.database_url)
+    prices = synthetic_prices(260)
+    store.create_portfolio("plain", PortfolioConfig(strategy="equal_weight", tickers=TICKERS))
+    for day in prices.close.index[-5:]:
+        trade_portfolio_day(store, "plain", prices.up_to(day.date()), "backfill")
+    assert split_factors(store, "plain", store.state("plain").date, prices) == {}
+
+
+def test_a_download_with_a_split_drops_older_cached_closes(settings):
+    from src.service.daily import CachedMarketData
+
+    store = Store(settings.database_url)
+    prices = synthetic_prices(260)
+    store.save_prices(prices.adjusted, prices.close)
+    recent = prices.up_to(prices.close.index[-1].date())
+    close, adjusted = recent.close.iloc[-20:].copy(), recent.adjusted.iloc[-20:].copy()
+    close["GLD"] /= 4  # a 4-for-1 split inside the window: the source rescales GLD's earlier closes
+    adjusted["GLD"] /= 4
+    window = replace(recent, adjusted=adjusted, close=close, bars=None, dividends=None,
+                     splits=pd.DataFrame(0.0, index=close.index, columns=TICKERS))
+    window.splits.iloc[-5, list(TICKERS).index("GLD")] = 4.0
+
+    class OneDownload:
+        def history(self, tickers, start, end):
+            return window
+
+    first = window.adjusted.index[0].date().isoformat()
+    CachedMarketData(store, OneDownload()).history(list(TICKERS), None, None)
+    adjusted, _ = store.load_prices(["GLD", "SPY"], "2000-01-01", "2100-01-01")
+    assert adjusted["GLD"].dropna().index[0].date().isoformat() == first       # older GLD rows dropped
+    assert adjusted["SPY"].dropna().index[0] < window.adjusted.index[0]       # other assets kept
+    # The cache is now on the new basis: the same split in a later download drops nothing more.
+    store.save_prices(prices.adjusted.iloc[:-20].assign(GLD=prices.adjusted["GLD"].iloc[:-20] / 4),
+                      prices.close.iloc[:-20].assign(GLD=prices.close["GLD"].iloc[:-20] / 4))
+    CachedMarketData(store, OneDownload()).history(list(TICKERS), None, None)
+    again, _ = store.load_prices(["GLD"], "2000-01-01", "2100-01-01")
+    assert again["GLD"].dropna().index[0] < window.adjusted.index[0]
+
+
+def test_portfolio_sharpe_is_measured_over_the_t_bill_rate():
+    from src.service.api import summarise
+
+    days = pd.bdate_range("2025-01-02", periods=60)
+    curve = [{"date": d.date().isoformat(), "equity": 100_000 * (1.0004 ** i) * (1 + 0.002 * (-1) ** i),
+              "cash": 0.0, "drawdown": 0.0, "source": "live"} for i, d in enumerate(days)]
+    portfolio = {"portfolio_id": "p1", "strategy": "equal_weight", "active": True, "kill_switch": False,
+                 "kill_reason": None, "initial_cash": 100_000.0, "config": "{}"}
+
+    def five_percent(series_id, start, end):
+        return pd.Series(5.0, index=pd.bdate_range(start, end))
+    assert summarise(portfolio, curve, five_percent)["sharpe"] < summarise(portfolio, curve)["sharpe"]
+
+
+def test_a_five_for_four_split_is_detected(settings):
+    from src.service.daily import split_factors
+
+    store = Store(settings.database_url)
+    prices = synthetic_prices(260)
+    store.create_portfolio("small_split", PortfolioConfig(strategy="equal_weight", tickers=TICKERS,
+                                                          execution="same_close"))
+    trade_portfolio_day(store, "small_split", prices.up_to(prices.close.index[-2].date()), "live")
+    rescaled = prices.close.copy()
+    rescaled["EFA"] /= 1.25
+    factors = split_factors(store, "small_split", store.state("small_split").date, replace(prices, close=rescaled))
+    assert factors == {"EFA": pytest.approx(1.25)}
+
+
+def test_an_unreachable_fred_is_not_retried_on_every_page(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from src.service.api import create_app
+
+    calls = []
+
+    def down(*_):
+        calls.append(1)
+        raise RuntimeError("FRED unreachable")
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'trading.db'}", tickers=TICKERS,
+                        strategies=("equal_weight", "risk_parity"))
+    store = Store(settings.database_url)
+    backfill(store, settings, FakeMarket(synthetic_prices(260)), synthetic_prices(260).close.index[-10].date(),
+             now=after_close(synthetic_prices(260).close.index[-1]))
+    api = TestClient(create_app(store, settings, FakeMarket(synthetic_prices(260)), research_root=str(tmp_path),
+                                ui_dir=str(tmp_path), fred=down))
+    for _ in range(3):
+        assert all("sharpe" in p for p in api.get("/api/portfolios").json())
+    assert len(calls) == 1  # remembered for 10 minutes

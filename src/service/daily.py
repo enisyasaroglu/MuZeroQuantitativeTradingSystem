@@ -80,6 +80,35 @@ def risk_context(store: Store, portfolio_id: str, config: PortfolioConfig, histo
                        stop_triggers=triggers, cooling_down=cooling, current_weights=current)
 
 
+# A recorded close and the same day's close in today's data differing by more than
+# this (either way) can only be a stock split or reverse split: Yahoo rescales every
+# earlier close after one. Ordinary data revisions are far smaller; the smallest
+# splits in practice are 6-for-5 (1.2) and 5-for-4 (1.25).
+SPLIT_THRESHOLD = 1.09
+
+
+def split_factors(store: Store, portfolio_id: str, since: Optional[str], history: PriceHistory) -> dict:
+    """Per held symbol, the factor that puts its shares on today's price basis.
+
+    The ledger recorded each position's close on day `since`; today's data
+    holds the same day's close. If a split happened in between, Yahoo has
+    rescaled that close (a 10-for-1 split divides it by 10), so the recorded
+    shares are multiplied by recorded / current. A backtest that downloaded
+    the whole period at once sees the same close twice, and nothing changes.
+    """
+    if since is None or pd.Timestamp(since) not in history.close.index:
+        return {}
+    now = history.close.loc[pd.Timestamp(since)]
+    factors = {}
+    for row in store.latest_positions(portfolio_id):
+        symbol = row["symbol"]
+        if symbol in now.index and now[symbol] > 0 and row["quantity"] > 0:
+            factor = float(row["price"]) / float(now[symbol])
+            if factor > SPLIT_THRESHOLD or factor < 1 / SPLIT_THRESHOLD:
+                factors[symbol] = factor
+    return factors
+
+
 def income_for_day(history: PriceHistory, since: Optional[str], positions: dict, cash: float) -> list:
     """Dividends and interest earned since the last recorded day `since`, as
     (kind, symbol, amount). Holdings and cash are those at that day's close:
@@ -155,17 +184,23 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
     tickers = list(config.tickers)
     history = history.select(tickers)
     prices = history.close.iloc[-1]
-    broker = SimulatedBroker(state.cash, CostModel(fee_rate=config.fee_rate, slippage=config.slippage),
-                             state.positions)
+    # Stock splits since the last recorded day: hold the same value in more (or fewer) shares.
+    splits = split_factors(store, portfolio_id, state.date, history)
+    held = {s: q * splits.get(s, 1.0) for s, q in state.positions.items()}
+    split_events = [RiskEvent("split", f"{s}: shares x{f:g} to match a stock split since {state.date}", s)
+                    for s, f in sorted(splits.items())]
+    broker = SimulatedBroker(state.cash, CostModel(fee_rate=config.fee_rate, slippage=config.slippage), held)
 
     # Income first: it belongs to what was held at the last recorded close.
-    income = income_for_day(history, state.date, state.positions, state.cash)
+    income = income_for_day(history, state.date, held, state.cash)
     broker.cash += sum(amount for _, _, amount in income)
 
     # Orders decided on the previous session are filled first, at today's close.
     previous_session = history.close.index[-2].date().isoformat() if len(history.close) > 1 else None
     settled, fills = {}, []
     for order in store.pending_orders(portfolio_id):
+        if order.symbol in splits:  # sized before the split
+            order = replace(order, quantity=order.quantity * splits[order.symbol])
         status, fill = settle_pending(order, broker, float(prices[order.symbol]), day, previous_session,
                                       bool(portfolio["kill_switch"]))
         settled[order.order_id] = status
@@ -184,6 +219,7 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         wanted = strategy.target_weights(history.adjusted)
     context = risk_context(store, portfolio_id, config, history, broker.positions, equity_before)
     decision = apply_risk(wanted, risk_state, config.risk, context)
+    decision.events.extend(split_events)
 
     trade = decision.weights is not None
     index = history.close.index
@@ -247,8 +283,32 @@ class CachedMarketData:
     def history(self, tickers, start, end):
         raw = self.source.history(tickers, start, end)
         complete = raw.adjusted.notna().all(axis=1) & raw.close.notna().all(axis=1)
+        stale = self._split_since_cached(raw, complete)
         self.store.save_prices(raw.adjusted[complete], raw.close[complete], raw.bars, raw.dividends)
+        if stale:
+            # Cached closes before this download are on the pre-split basis: drop them so
+            # the next backtest downloads the whole period again, consistently.
+            self.store.forget_prices(stale, before=raw.adjusted.index[complete][0].date().isoformat())
         return raw
+
+    def _split_since_cached(self, raw: PriceHistory, complete: pd.Series) -> list:
+        """Symbols that split inside this download and whose cached close on its first day
+        is on another basis. Once the cache has been refreshed, later downloads that
+        contain the same split find the cache on the new basis and leave it alone."""
+        if raw.splits is None or not complete.any():
+            return []
+        split = raw.splits.fillna(0.0).ne(0.0).any()
+        symbols = [s for s in split.index if split[s]]
+        if not symbols:
+            return []
+        first = raw.close.index[complete][0]
+        _, cached = self.store.load_prices(symbols, first.date().isoformat(), first.date().isoformat())
+        stale = []
+        for symbol in symbols:
+            known = cached[symbol].dropna() if symbol in cached else pd.Series(dtype=float)
+            if known.empty or abs(float(known.iloc[0]) / float(raw.close.at[first, symbol]) - 1) > 0.01:
+                stale.append(symbol)
+        return stale
 
 
 def calendar_days_for(trading_days: int) -> int:

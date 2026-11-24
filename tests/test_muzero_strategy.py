@@ -177,3 +177,15 @@ def test_seeds_are_different_networks_and_no_search_takes_the_networks_first_cho
     with torch.no_grad():
         logits, _ = agent.network.prediction(agent.network.representation(obs))
     assert plain.decide(obs_history, held) == int(logits.argmax())
+
+
+def test_a_model_folder_in_the_old_flat_layout_still_loads_as_seed_1(tmp_path):
+    import shutil
+
+    from src.service.muzero_strategy import MODEL_DIR, available_seeds
+
+    for name in ("config.json", "muzero.pth"):
+        shutil.copy(os.path.join(MODEL_DIR, "seed_1", name), tmp_path / name)
+    assert available_seeds(str(tmp_path)) == [1] and has_model(str(tmp_path))
+    flat = MuZeroStrategy(str(tmp_path))
+    assert flat.model_dir == str(tmp_path) and flat.params == {"seed": 1, "simulations": 150}

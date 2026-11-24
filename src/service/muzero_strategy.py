@@ -47,13 +47,20 @@ OPTIMIZER_LOOKBACK = 60  # days of returns behind the risk-parity action, as in 
 EPSILON = 1e-8
 
 
+def _flat(model_dir: str) -> bool:
+    """The layout before seed folders: one model, config.json and muzero.pth at the root."""
+    return os.path.exists(os.path.join(model_dir, "config.json"))
+
+
 def seed_dir(seed: int, model_dir: str = MODEL_DIR) -> str:
-    return os.path.join(model_dir, f"seed_{seed}")
+    return model_dir if _flat(model_dir) else os.path.join(model_dir, f"seed_{seed}")
 
 
 def available_seeds(model_dir: str = MODEL_DIR) -> list:
     if not os.path.isdir(model_dir):
         return []
+    if _flat(model_dir):
+        return [1]  # a single model is traded as seed 1
     found = [int(name[5:]) for name in os.listdir(model_dir)
              if name.startswith("seed_") and name[5:].isdigit()
              and os.path.exists(os.path.join(model_dir, name, "config.json"))]

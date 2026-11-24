@@ -502,6 +502,15 @@ class Store:
                                                  & bars.c.date.between(min(days), max(days))))
                 conn.execute(bars.insert(), bar_rows)
 
+    def forget_prices(self, symbols: Sequence[str], before: str):
+        """Remove cached prices and bars of `symbols` dated before `before` (a split
+        has changed their basis); they are downloaded again when next needed."""
+        if not symbols:
+            return
+        with self.engine.begin() as conn:
+            conn.execute(prices.delete().where(prices.c.symbol.in_(list(symbols)) & (prices.c.date < before)))
+            conn.execute(bars.delete().where(bars.c.symbol.in_(list(symbols)) & (bars.c.date < before)))
+
     def load_bars(self, tickers: Sequence[str], start: str, end: str) -> Dict[str, pd.DataFrame]:
         """Raw open, high, low and volume as wide frames (empty if none cached)."""
         rows = self._rows(sa.select(bars).where(bars.c.symbol.in_(list(tickers))

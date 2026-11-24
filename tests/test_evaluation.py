@@ -279,12 +279,15 @@ def test_trials_count_every_configuration_ever_tested(result, market, tmp_path):
 
     store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
     quick = spec(sensitivity=False, cost_multipliers=(1.0,))
-    store.create_evaluation("earlier", prepare(spec(strategies=(StrategySpec("trend_filter"),),
-                                                    sensitivity=False)).to_dict())
+    earlier = store.create_evaluation("earlier", prepare(spec(strategies=(StrategySpec("trend_filter"),),
+                                                              sensitivity=False)).to_dict())
+    store.update_evaluation(earlier, status="completed")
+    store.create_evaluation("failed", prepare(spec(strategies=(StrategySpec("reversal"),),
+                                                   sensitivity=False)).to_dict())  # never completed: not a trial
     store.create_evaluation("unfinished", {"strategies": [{"strategy": "momentum", "params": {}}]})
     first = evaluate(quick, store, market)["provenance"]["trials"]
     assert first == 3  # the earlier evaluation's trend filter counts too
-    store.create_evaluation("same again", prepare(quick).to_dict())
+    store.update_evaluation(store.create_evaluation("same again", prepare(quick).to_dict()), status="completed")
     assert evaluate(quick, store, market)["provenance"]["trials"] == first  # repeating is not a new trial
 
 

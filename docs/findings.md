@@ -1,8 +1,28 @@
 # Findings
 
-Status: October 2026. One training run per agent. Results below are validation results only. The test split (January 2024 to December 2025) has not been evaluated.
+Status: November 2026. The pre-registered test split has been evaluated once (three seeds per agent; `docs/results/`), and the trained multi-asset agent has been tested again inside the trading service on later, unseen data (`docs/evaluations/`). The sections after "Final results" describe the earlier single-asset validation study of October 2026 and are kept as its record.
 
-## Summary
+## Final results (November 2026)
+
+Test split, 2024-04-25 to 2025-12-31, baseline costs, three seeds per agent, 95% block-bootstrap intervals on the seed-averaged daily returns:
+
+| Dataset | Benchmark | MuZero Sharpe (seed range) | MuZero vs benchmark, Sharpe difference | Reading |
+|---|---|---|---|---|
+| SPY, base features | Buy and hold | 1.20 (1.20 to 1.20) | 0.00 to 0.00 | Every seed held SPY long on every day: it learned buy-and-hold |
+| SPY, extended features | Buy and hold | 0.36 (0.00 to 1.02) | -2.88 to +0.94 | No detectable difference; seeds disagree widely |
+| Six ETFs | Equal weight | 0.93 (0.41 to 1.73) | -1.18 to -0.20 | Worse than equal weight, beyond noise |
+
+PPO did no better than the benchmarks either (six ETFs: -0.89 to +0.42 against equal weight).
+
+Inside the trading service, with next-day fills, dividends, interest on cash and Sharpe over the T-bill rate, the six-ETF agent was tested on 2023-11-01 to 2026-11-13, after its training and validation data (`docs/evaluations/`):
+
+- Seed 1, the one traded: Sharpe 0.40, against 0.95 for equal weight and 1.11 for SPY.
+- The tree search adds nothing measurable. Seed 1 with and without search: Sharpe 0.40 and 0.39 (paired difference -0.37 to +0.40). Seed 2 picks risk parity on every day either way. Seed 3's network alone always holds cash; with search it does slightly worse.
+- What a MuZero portfolio does depends on which training run it uses, not on planning: two of the three seeds collapsed to a single fixed portfolio.
+
+Conclusion: in these settings MuZero learned either a fixed allocation or nothing useful, and its planning did not change that. The platform keeps it as a documented experiment and as one strategy among several, not as a source of edge.
+
+## Summary of the October 2026 validation study
 
 - The learning code works. On synthetic sine-wave prices with a known pattern, both a PPO agent and a MuZero-style agent learned to trade profitably, while buy-and-hold earned about nothing.
 - MuZero needed its rewards rescaled to learn. At raw scale (daily returns near 0.01) the reward loss stayed flat and the policy locked onto a single action. Multiplying rewards by 100 fixed this on the sine data.

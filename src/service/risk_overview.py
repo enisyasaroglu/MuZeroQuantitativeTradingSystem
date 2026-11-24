@@ -149,7 +149,8 @@ def overview(store, today: Optional[str] = None) -> dict:
         pid = p["portfolio_id"]
         curve = store.equity_curve(pid)
         cutoff = (pd.Timestamp(curve[-1]["date"]) - pd.Timedelta(days=30)).date().isoformat() if curve else ""
-        events = [e for e in store.recent_risk_events(pid, limit=500) if e["date"] >= cutoff]
+        events = [e for e in store.recent_risk_events(pid, limit=500)
+                  if e["date"] >= cutoff and e["rule"] != "split"]  # a split is bookkeeping, not a rule
         rows.append(portfolio_risk(p, store.portfolio_config(pid), curve, store.latest_positions(pid),
                                    adjusted, events))
     total = sum(r["equity"] for r in rows)
@@ -162,6 +163,6 @@ def overview(store, today: Optional[str] = None) -> dict:
                    "warnings": sum(r["status"] == "warn" for r in rows),
                    "kill_switches": sum(r["kill_switch"] for r in rows),
                    "paused": sum(not r["active"] for r in rows)},
-        "events": store.recent_risk_events_all(limit=100),
+        "events": [e for e in store.recent_risk_events_all(limit=100) if e["rule"] != "split"],
         "warn_at": WARN_AT,
     }

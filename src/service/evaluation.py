@@ -288,14 +288,16 @@ def trial_key(strategy: str, params: dict, tickers) -> str:
 
 def trials_tried(store: Store, current: List[str]) -> int:
     """How many different strategy configurations (strategy, settings, assets) have been
-    tested in this database: saved backtests and evaluations, each evaluation with the
-    settings variants it ran, plus `current`. Backtests and evaluations are never deleted,
-    so the count only grows."""
+    tested in this database: saved backtests and completed evaluations, each evaluation
+    with the settings variants it ran, plus `current`. Backtests and evaluations are never
+    deleted, so the count only grows."""
     keys = set(current)
     for row in store.list_backtests(limit=100_000):
         config = row["config"]
         keys.add(trial_key(config["strategy"], config.get("strategy_params") or {}, config.get("tickers") or ()))
     for row in store.list_evaluations(limit=100_000):
+        if row["status"] != "completed":  # failed before testing anything, or this one (in `current`)
+            continue
         try:
             spec = EvaluationSpec.from_dict(row["spec"])
             for item in spec.strategies:

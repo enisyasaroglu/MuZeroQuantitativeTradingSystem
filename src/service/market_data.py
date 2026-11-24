@@ -48,6 +48,9 @@ class PriceHistory:
     # Interest rate on idle cash, annual fraction, by date (the 3-month T-bill).
     # None: cash earns nothing.
     cash_rate: Optional[pd.Series] = None
+    # Stock split ratios on their dates (0 or NaN: none), as downloaded. Used only
+    # when caching: closes before a split are rescaled by the source afterwards.
+    splits: Optional[pd.DataFrame] = None
 
     def up_to(self, day: date) -> "PriceHistory":
         """Only the rows on or before `day`: what was known at that close."""
@@ -93,8 +96,9 @@ class YahooMarketData:
         # Dividends per share on their ex-dates, consistent with the (split-adjusted) closes.
         dividends = (raw["Dividends"].reindex(columns=list(tickers)).fillna(0.0) if "Dividends" in raw
                      else pd.DataFrame(0.0, index=raw.index, columns=list(tickers)))
+        splits = raw["Stock Splits"].reindex(columns=list(tickers)) if "Stock Splits" in raw else None
         return PriceHistory(adjusted=raw["Adj Close"][list(tickers)], close=raw["Close"][list(tickers)], bars=bars,
-                            dividends=dividends)
+                            dividends=dividends, splits=splits)
 
 
 def last_finished_session(now: datetime) -> date:
