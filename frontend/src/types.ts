@@ -25,6 +25,38 @@ export interface PortfolioConfig {
   risk: RiskLimits;
   execution: Execution;
   strategy_params?: StrategyParams;  // missing on portfolios created before strategies had settings
+  broker?: Broker;                   // missing on portfolios created before brokers could be chosen
+}
+
+/** Where a portfolio's orders go: the service's simulator or Alpaca's paper account. */
+export type Broker = "simulated" | "alpaca_paper";
+
+/** The Settings page: automatic trading, and what a new portfolio starts with. */
+export interface AppSettings {
+  auto_trading: boolean;
+  check_minutes: number;
+  initial_cash: number;
+  fee_rate: number;
+  slippage: number;
+  execution: Execution;
+  risk: RiskLimits;
+}
+
+export interface DayResult { portfolio_id: string; date: string | null; status: string; message: string }
+
+export interface SettingsResponse {
+  settings: AppSettings;
+  auto_trader_available: boolean;  // false when the server was not started with `serve`
+  auto_trader: { running: boolean; last_check: string | null; last_results: DayResult[]; last_error: string | null } | null;
+}
+
+export interface BrokerStatus {
+  configured: boolean;
+  portfolio: string | null;  // the portfolio linked to the paper account
+  account: { cash: number; equity: number; status: string; trading_blocked: boolean; currency: string } | null;
+  error: string | null;
+  order_window_open: boolean;
+  keys: string[];  // the environment variables that hold the keys
 }
 
 /** A built-in strategy's settings, e.g. {k: 3, window: 126}. */
@@ -39,6 +71,7 @@ export interface ParamSpec {
   integer: boolean;
   help?: string;    // what the setting does and what changing it tends to do
   source?: string;  // where the default comes from
+  switch?: boolean; // an on/off setting (1 on, 0 off), shown as a toggle
 }
 
 /** A strategy's idea, trade-offs and sources, for the library. */
@@ -191,6 +224,7 @@ export interface Strategy {
   details: string;
   params: Record<string, unknown>;
   param_spec?: ParamSpec[];  // built-in strategies only
+  recommended_rebalance?: RebalanceFrequency;  // the schedule a new portfolio starts with
   code?: string | null;      // a built-in's logic as editor code; null for the learned agent
   required_tickers?: string[];  // a learned agent trades only the assets it was trained on
   about?: StrategyAbout | null; // built-ins and the learned agent; null for your own code

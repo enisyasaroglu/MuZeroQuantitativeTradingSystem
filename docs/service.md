@@ -16,7 +16,8 @@ pip install -e ".[service]"
 export TRADING_API_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
 python -m src.service backfill --start 2025-01-02   # replay past sessions as a simulation
 python -m src.service serve                         # http://127.0.0.1:8000 (app), /docs (API)
-python -m src.service run-daily                     # trade the latest finished session
+                                                    # Settings > Trading > "Trade automatically" makes it paper-trade
+python -m src.service run-daily                     # or trade the latest finished session once, from cron
 python -m src.service evaluate docs/evaluations/etf_strategies_2023_2026.json --out docs/evaluations
                                                     # compare strategies; JSON and Markdown report
 ```
@@ -44,7 +45,7 @@ The sidebar has six sections: **Dashboard**, **Portfolios**, **Risk**, **Strateg
 | Risk | Every portfolio at once: how much of each limit is used (loss limits flagged from 75%; allocation limits, enforced before each trade, only if holdings drift past them), VaR and volatility, exposure by asset class, today's holdings under shocks and past crises, all risk events, pause and kill switch with a reason, and an emergency stop for all portfolios |
 | Strategies | **Library**: every strategy with what it does and its logic (built-ins as editor code, MuZero's decision steps, your code), settings and saved configurations; **Editor**: write a strategy in Python, from scratch, a template or a copy of a built-in (tested to give the built-in's weights), with versions; **Backtest**: one strategy over past prices; **Compare**: evaluate one or several strategies under identical conditions; **Agent research**: pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals, and training progress of every run |
 | Data sources | Data and broker providers: Yahoo and FRED active; others listed with the keys they need |
-| Settings | **System**: health, data freshness and every job run; **Access**: the API token for changes, kept in this browser |
+| Settings | **System**: health, data freshness and every job run; **Trading**: automatic daily trading (on/off, how often, last result, "Run now"), the Alpaca paper account's status, and the defaults a new portfolio starts with (cash, costs, fills, risk limits); **Access**: the API token for changes, kept in this browser |
 
 ## How a day is processed
 
@@ -100,12 +101,16 @@ The contract (`src/service/strategies.py`): adjusted prices up to the decision d
 | `hrp` | Hierarchical risk parity: cluster assets by correlation, split risk between and within clusters (López de Prado, 2016) | `window` 60 (20–252) |
 | `min_variance` | The long-only weights with the lowest volatility from recent covariance, capped per asset | `window` 126 (20–504), `max_weight` 0.4 (0.1–1; raised to 1/N if lower) |
 | `reversal` | Short-term mean reversion: an equal share in each of the k assets with the lowest return over the window | `k` 2 (1–20), `window` 5 (1–21) |
+| `stock_ranker` | Score = momentum weight x rank on 12-1 momentum + low-volatility weight x rank on low volatility; with the trend rule on, only assets above their trend average; an equal share in the best k. Starts on monthly rebalancing | `k` 10 (1–50), `momentum_weight` 1 (0–1), `lowvol_weight` 0 (0–1), `trend` on (switch), `window` 252 (63–252), `vol_days` 63 (21–252), `trend_days` 200 (20–300) |
+| `vol_trend` | Volatility-scaled trend following (Moskowitz, Ooi and Pedersen, 2012), long-only: each asset with a positive return over the window gets target volatility / N / its volatility, capped per asset, scaled down if over 100%. Starts on monthly rebalancing | `window` 252 (21–252), `vol_days` 63 (20–252), `target_vol` 0.10 (0.02–0.4), `max_weight` 0.4 (0.05–1) |
 
 `momentum_top3`, the name used before strategies had settings, still works and means `momentum` with k 3 and window 126, so existing portfolios are unchanged.
 
 **Explanations.** Every built-in strategy and MuZero carry an `About` (in `strategies.py`): the principle, strengths, weaknesses, the market conditions it suits, how professional investors use the idea, and published references. Each setting has a `help` text (what it does, what changing it tends to do) and a `source` for its default. No default is called recommended: none has been shown here to work better out of sample. The Library shows all of it; `/api/strategies` returns it as `about` and in `param_spec`.
 
 **Settings.** Each built-in strategy declares its settings with a default and a range (`Param` in `strategies.py`); anything else (an unknown name, a value out of range, a fraction where a whole number is needed) is refused when a portfolio, backtest or configuration is created. A portfolio stores every setting, defaults included, and they are fixed at creation like the strategy itself, so a later change to a default never changes what a running portfolio trades. Saved backtests store them the same way.
+
+**Switches and schedules.** A setting declared with `switch=True` (the stock ranker's trend rule) is an on/off toggle in the app, stored as 1 or 0. A strategy that should not trade daily declares `REBALANCE = "monthly"`; the new-portfolio form then starts it on that schedule (it can be changed). Ranked daily, the stock ranker turned its portfolio over about 56 times a year and fees took most of its return (docs/findings.md).
 
 **Saved configurations.** A named set of settings for a built-in strategy (`strategy_presets` table), created, replaced and deleted in the Strategy Library or through the API. Forms can load one; the portfolio copies the settings, so changing or deleting a configuration does not affect portfolios made from it.
 
@@ -173,7 +178,21 @@ Each portfolio and backtest has an `execution` setting, fixed at creation:
 | `next_close` (default) | after day d's close, on prices up to d | at day d+1's close | Realistic: an order decided after the close can only reach the market the next session |
 | `same_close` | after day d's close | at day d's own close | Optimistic: it trades at a price that is already gone by the time the decision is made. Portfolios and saved backtests created before the option existed use it, so their ledgers stay as they were |
 
+A portfolio can instead send its orders to **Alpaca's paper-trading account** (`broker: alpaca_paper`, chosen at creation; see below). Its orders fill at the next session's open, at Alpaca's prices.
+
 With `next_close`, an order is stored as `pending` and settled at the next session before the new decision: sells first, buys cut to the cash available if prices rose (`partial`). It is `cancelled` if the next recorded day is not the next session (the portfolio was paused, so the decision is stale) and, for buys, if the kill switch is engaged. Protective sales (drawdown, stops) therefore also happen a day later, as they would in reality. The Trades tab shows the decision day and each order's status.
+
+## Automatic trading and the Alpaca paper account
+
+**Automatic trading.** With "Trade automatically" on (Settings › Trading, stored in the `app_settings` table), `serve` runs the daily trade in a background thread every `check_minutes` (5 to 1440, default 30); "Run now" runs it at once. One run at a time; a session is only traded once, so frequent checks are safe. In Docker the `scheduler` container does the same job: leave the setting off there so only one process trades. `run-daily` from cron or EventBridge remains the alternative.
+
+**Alpaca paper account** (`src/service/alpaca.py`). Set `TRADING_ALPACA_KEY_ID` and `TRADING_ALPACA_SECRET_KEY` (from a free Alpaca paper account) in the server's environment and restart; then create a portfolio with broker "Alpaca paper account". Only the paper endpoint (`paper-api.alpaca.markets`) is ever called; there is no setting for live trading. Rules:
+
+- One active portfolio per paper account, created only when the account is flat; its starting cash is the account's equity.
+- Decided after day d's close as usual, but only inside Alpaca's window for opening-auction orders, 7pm to 9:28am ET (orders sent between 9:28am and 7pm are rejected); until then the portfolio shows "waiting for Alpaca's order window".
+- Orders are whole-share market orders for the next opening auction (`time_in_force: opg`; the auction takes no fractions). Buys are sized on 97% of equity so a higher open does not need margin.
+- At the next decision each order's fill (quantity and average price) is read back by its id; orders Alpaca did not fill, or that failed to send, are recorded as `cancelled`, and open ones are withdrawn. Cash and positions are then taken from the account, which applies dividends and splits itself; any difference from what the ledger expected is recorded as a `reconcile` event.
+- Backfills skip it: Alpaca can only trade live sessions.
 
 ## Backtests
 
@@ -226,25 +245,29 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 | `POST /api/evaluations/{id}/rerun` | The same request on the evaluation's data snapshot (202) |
 | `GET /api/research`, `/api/research/{dataset}/{cost}/{split}`, `/api/research/training` | Research results and training progress |
 | `GET /health`, `/api/runs` | Health and job runs (Settings › System) |
+| `GET /api/settings`, `PUT /api/settings` | Automatic trading and new-portfolio defaults, with the auto-trader's last result |
+| `POST /api/run-daily` | Trade the latest finished session now (409 if a run is going, or the server was not started with `serve`) |
+| `GET /api/broker` | The Alpaca paper account: configured, account cash and equity, linked portfolio, whether the order window is open |
 
 ## Data model
 
-`portfolios` (configuration as JSON, active flag, kill switch), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `strategy_presets`, `evaluations`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `income` (dividends per asset and interest on cash, per day), `prices` and `bars` (cache: adjusted and raw close, the cash dividend going ex that day, NULL where not known so the day is downloaded again; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
+`portfolios` (configuration as JSON, including its broker; active flag, kill switch), `app_settings` (the Settings page), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `strategy_presets`, `evaluations`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `income` (dividends per asset and interest on cash, per day), `prices` and `bars` (cache: adjusted and raw close, the cash dividend going ex that day, NULL where not known so the day is downloaded again; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
 
 ## Known limitations
 
-- **Fills are at a close.** `next_close` fills at the next session's closing price with a fixed slippage; there is no partial liquidity, market impact or opening-price option. `same_close` remains for older portfolios and is optimistic.
+- **Simulated fills are at a close.** `next_close` fills at the next session's closing price with a fixed slippage; there is no partial liquidity or market impact. `same_close` remains for older portfolios and is optimistic. The Alpaca paper account fills at the next open, at its simulator's prices.
+- **The Alpaca adapter is tested against a fake account**, not end to end: the first live paper session should be watched (Settings › Trading shows each run's result). Exchange holidays are not modelled: an order sent before one is rejected or queued by Alpaca, and the next run records what happened.
 - **Yahoo Finance** is free and unofficial; fine for paper trading, not for real money. The `MarketData` protocol is where a paid feed plugs in.
 - **Backfilled days are a simulation**, with strategies chosen in hindsight. The app marks where live trading starts.
 - **No exchange calendar.** Holidays are handled by the data (no bar, nothing to trade).
-- **Simple schema migrations only.** Adding tables and nullable columns migrates automatically (version 6 to 7 added `prices.dividend`); any other change needs a fresh database until Alembic is added.
+- **Simple schema migrations only.** Adding tables and nullable columns migrates automatically (version 6 to 7 added `prices.dividend`, 7 to 8 `app_settings`); any other change needs a fresh database until Alembic is added.
 - **Income is simplified.** Dividends are credited on the ex-date (in reality they are paid weeks later) and capital-gain distributions are ignored; idle cash earns the full T-bill rate, as a money-market sweep roughly would. Days recorded before version 7 have no income.
-- **Stock splits are detected from prices.** Each day the ledger compares the close it recorded on its last day with that day's close in the new data; Yahoo rescales earlier closes after a split, so a gap of more than 25% either way is taken as a split and the shares (and any pending order) are rescaled to keep the same value, with a `split` event. A download that contains a split drops that stock's older cached closes so they are fetched again on the new basis.
+- **Stock splits are detected from prices.** Each day the ledger compares the close it recorded on its last day with that day's close in the new data; Yahoo rescales earlier closes after a split, so a gap of more than 9% either way is taken as a split and the shares (and any pending order) are rescaled to keep the same value, with a `split` event. A download that contains a split drops that stock's older cached closes so they are fetched again on the new basis.
 - **Read endpoints are unauthenticated.** The API binds to localhost; put it behind a login proxy before exposing it.
 - **Only MuZero of the research agents is traded**, and none has shown an edge over simple baselines (see above).
 
 ## Next steps
 
-1. A broker adapter for a paper-trading API (for example Alpaca), behind the existing `Broker` protocol, sending orders before the close.
+1. Train MuZero as an allocator over the stock ranker (`--dataset stock_allocator`; src/env/stock_allocator_env.py) and compare it with fixed top-k rules.
 2. Deploy to AWS: the API as an ECS service, `run-daily` as an EventBridge-scheduled ECS task, PostgreSQL on RDS, the token in Secrets Manager, alarms on failed runs.
-3. A stock universe and a cross-sectional ranking strategy, as the baseline for MuZero to beat.
+3. A point-in-time stock universe (without survivorship bias) before trusting any stock backtest.

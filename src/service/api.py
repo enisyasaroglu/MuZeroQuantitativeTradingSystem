@@ -39,6 +39,10 @@ Research (offline experiments: MuZero, PPO, SAC, baselines)
     GET    /api/research/training                learning curves of the training runs
 Operations
     GET    /health, /api/runs, /api/providers
+    GET    /api/settings                         Settings page values, automatic-trading status
+    PUT    /api/settings                         change them                                 (token)
+    POST   /api/run-daily                        trade the latest finished session now       (token)
+    GET    /api/broker                           the Alpaca paper account: configured, account, linked portfolio
 """
 
 import asyncio
@@ -73,7 +77,8 @@ from src.service.code_strategy import NAME as STRATEGY_NAME
 from src.service.code_strategy import StrategyCodeError, inspect_code, reference, run_sandbox
 from src.service.providers import provider_status
 from src.service.strategy_library import TEMPLATES, describe_library
-from src.service.config import PortfolioConfig, RiskLimits, Settings
+from src.service.alpaca import KEY_ENV, SECRET_ENV, AlpacaPaper, in_order_window
+from src.service.config import AppSettings, PortfolioConfig, RiskLimits, Settings
 from src.service.universe import ASSET_CLASSES, INSTRUMENTS
 from src.service.market_data import MAX_STALENESS_DAYS, MarketData, last_finished_session
 from src.service.risk_overview import overview as risk_overview
@@ -115,12 +120,26 @@ class PortfolioBody(BaseModel):
     risk: RiskBody = RiskBody()
     execution: Literal["next_close", "same_close"] = "next_close"
     strategy_params: Dict[str, float] = {}
+    broker: Literal["simulated", "alpaca_paper"] = "simulated"
 
     def config(self, settings: Settings) -> PortfolioConfig:
         return PortfolioConfig(strategy=self.strategy, initial_cash=self.initial_cash, fee_rate=self.fee_rate,
                                slippage=self.slippage, tickers=tuple(self.tickers or settings.tickers),
                                risk=self.risk.limits(), execution=self.execution,
-                               strategy_params=self.strategy_params)
+                               strategy_params=self.strategy_params, broker=self.broker)
+
+
+class AppSettingsBody(BaseModel):
+    auto_trading: bool = False
+    check_minutes: int = Field(30, ge=5, le=1440)
+    initial_cash: float = Field(100_000, gt=0)
+    fee_rate: float = Field(0.001, ge=0, lt=0.05)
+    slippage: float = Field(0.0002, ge=0, lt=0.05)
+    execution: Literal["next_close", "same_close"] = "next_close"
+    risk: RiskBody = RiskBody()
+
+    def values(self) -> AppSettings:
+        return AppSettings(**{**self.model_dump(exclude={"risk"}), "risk": self.risk.limits()}).validate()
 
 
 class RiskUpdate(BaseModel):
@@ -333,8 +352,21 @@ GROUPS = {"indices": [s for s, _ in INDICES], "sectors": [s for s, _ in SECTORS]
 
 def create_app(store: Store, settings: Settings, market_data: Optional[MarketData] = None,
                research_root: str = PROJECT_ROOT, ui_dir: str = UI_DIR, live: Optional[LiveSource] = None,
-               fred: Optional[Callable] = None) -> FastAPI:
-    app = FastAPI(title="Trading service", version="2.0",
+               fred: Optional[Callable] = None, alpaca: Optional[AlpacaPaper] = None,
+               autotrader=None) -> FastAPI:
+    """`alpaca`: the paper account, if its keys are set. `autotrader`: an AutoTrader to run
+    daily trading in a background thread while the server runs (serve passes one; tests don't)."""
+    from contextlib import asynccontextmanager
+
+    @asynccontextmanager
+    async def lifespan(_app):
+        if autotrader is not None:
+            autotrader.start()
+        yield
+        if autotrader is not None:
+            autotrader.stop()
+
+    app = FastAPI(title="Trading service", version="2.0", lifespan=lifespan,
                   description="Paper-trading portfolios, risk management, backtests and research results.")
 
     def portfolio_or_404(portfolio_id: str) -> dict:
@@ -369,6 +401,69 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     @app.get("/api/providers")
     def providers():
         return provider_status()
+
+    # ----- settings, automatic trading, broker -----
+
+    def alpaca_portfolio() -> Optional[str]:
+        linked = [p["portfolio_id"] for p in store.list_portfolios(active_only=True)
+                  if store.portfolio_config(p["portfolio_id"]).broker == "alpaca_paper"]
+        return linked[0] if linked else None
+
+    def alpaca_ready_for_new_portfolio() -> float:
+        """Check a portfolio can be linked to the paper account; return the account's equity,
+        which becomes the portfolio's starting cash. Raises ValueError (422) otherwise."""
+        if alpaca is None:
+            raise ValueError(f"The Alpaca paper account is not configured: set {KEY_ENV} and {SECRET_ENV} "
+                             "on the server and restart it")
+        if alpaca_portfolio() is not None:
+            raise ValueError(f"Portfolio {alpaca_portfolio()!r} already uses the paper account; pause it first")
+        try:
+            account, held = alpaca.account(), alpaca.positions()
+        except Exception as exc:
+            raise ValueError(str(exc)) from exc
+        if account["trading_blocked"]:
+            raise ValueError("The Alpaca paper account is blocked from trading")
+        if held:
+            raise ValueError(f"The paper account already holds {sorted(held)}; reset it on Alpaca's dashboard "
+                             "so the portfolio starts flat")
+        return account["equity"]
+
+    @app.get("/api/settings")
+    def get_settings():
+        return {"settings": store.app_settings().to_dict(),
+                "auto_trader": None if autotrader is None else autotrader.status,
+                "auto_trader_available": autotrader is not None}
+
+    @app.put("/api/settings", dependencies=[Depends(require_token)])
+    def put_settings(body: AppSettingsBody):
+        try:
+            store.save_app_settings(body.values())
+        except ValueError as exc:
+            invalid(exc)
+        return get_settings()
+
+    @app.post("/api/run-daily", dependencies=[Depends(require_token)])
+    def run_daily_now():
+        if autotrader is None:
+            raise HTTPException(409, "This server does not run trading; use `python -m src.service run-daily`")
+        try:
+            return [r.__dict__ for r in autotrader.run_once()]
+        except RuntimeError as exc:
+            raise HTTPException(409, str(exc))
+        except Exception as exc:
+            raise HTTPException(502, f"The daily run failed: {type(exc).__name__}: {exc}")
+
+    @app.get("/api/broker")
+    def broker_status():
+        status = {"configured": alpaca is not None, "portfolio": alpaca_portfolio(), "account": None,
+                  "error": None, "order_window_open": in_order_window(datetime.now(timezone.utc)),
+                  "keys": [KEY_ENV, SECRET_ENV]}
+        if alpaca is not None:
+            try:
+                status["account"] = alpaca.account()
+            except Exception as exc:
+                status["error"] = str(exc)
+        return status
 
     @app.get("/api/runs")
     def recent_runs(limit: int = 50):
@@ -405,7 +500,10 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     @app.post("/api/portfolios", status_code=201, dependencies=[Depends(require_token)])
     def create_portfolio(body: PortfolioBody):
         try:
-            store.create_portfolio(body.portfolio_id, body.config(settings))
+            config = body.config(settings)
+            if config.broker == "alpaca_paper":
+                config = replace(config, initial_cash=alpaca_ready_for_new_portfolio())
+            store.create_portfolio(body.portfolio_id, config)
         except ValueError as exc:
             invalid(exc)
         return summarise(portfolio_or_404(body.portfolio_id), [])
@@ -426,6 +524,10 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     @app.post("/api/portfolios/{portfolio_id}/active", dependencies=[Depends(require_token)])
     def set_active(portfolio_id: str, body: ActiveBody):
         portfolio_or_404(portfolio_id)
+        linked = alpaca_portfolio()
+        if (body.active and store.portfolio_config(portfolio_id).broker == "alpaca_paper"
+                and linked not in (None, portfolio_id)):
+            raise HTTPException(409, f"Portfolio {linked!r} already uses the paper account; pause it first")
         store.set_active(portfolio_id, body.active, body.reason)
         return get_portfolio(portfolio_id)
 

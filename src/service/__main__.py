@@ -66,14 +66,14 @@ def _report(results) -> int:
     return 1 if failed else 0
 
 
-def scheduler_loop(store, settings, market_data, interval: int, rates=None):
+def scheduler_loop(store, settings, market_data, interval: int, rates=None, alpaca=None):
     """Poll and trade. Simple and robust: run_daily is idempotent and never
     trades an unfinished session, so polling often is safe, and the service
     catches up by itself after downtime."""
     log.info("scheduler started; checking every %ss", interval)
     while True:
         try:
-            run_daily(store, settings, market_data, rates=rates)
+            run_daily(store, settings, market_data, rates=rates, alpaca=alpaca)
         except Exception:
             log.exception("daily run failed; will retry in %ss", interval)
         time.sleep(interval)
@@ -105,9 +105,11 @@ def main(argv=None) -> int:
     store = Store(settings.database_url)
     market_data = YahooMarketData()
 
+    from src.service.alpaca import AlpacaPaper
+    alpaca = AlpacaPaper.from_env()  # None unless both TRADING_ALPACA_* keys are set
     if args.command == "run-daily":
         from src.service.alternative import fred_fetcher
-        return _report(run_daily(store, settings, market_data, rates=fred_fetcher()))
+        return _report(run_daily(store, settings, market_data, rates=fred_fetcher(), alpaca=alpaca))
     if args.command == "backfill":
         from src.service.alternative import fred_fetcher
         return _report(backfill(store, settings, market_data, args.start, rates=fred_fetcher()))
@@ -116,13 +118,16 @@ def main(argv=None) -> int:
 
         from src.service.api import create_app
         from src.service.alternative import fred_fetcher
+        from src.service.autotrader import AutoTrader
         from src.service.market import YahooLive
-        app = create_app(store, settings, market_data, live=YahooLive(), fred=fred_fetcher())
+        fred = fred_fetcher()
+        trader = AutoTrader(store, settings, market_data, rates=fred, alpaca=alpaca)
+        app = create_app(store, settings, market_data, live=YahooLive(), fred=fred, alpaca=alpaca, autotrader=trader)
         uvicorn.run(app, host=args.host, port=args.port)
         return 0
     if args.command == "scheduler":
         from src.service.alternative import fred_fetcher
-        scheduler_loop(store, settings, market_data, args.interval, rates=fred_fetcher())
+        scheduler_loop(store, settings, market_data, args.interval, rates=fred_fetcher(), alpaca=alpaca)
     if args.command == "evaluate":
         from src.service.alternative import fred_fetcher
         return run_evaluation_file(store, market_data, args.spec, args.out, fred_fetcher(), args.snapshot)

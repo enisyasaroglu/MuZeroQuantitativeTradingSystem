@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { api } from "../api";
@@ -7,7 +7,7 @@ import { AssetPicker } from "../components/AssetPicker";
 import { DEFAULT_LIMITS, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { ErrorBox, Panel } from "../components/ui";
 import { ParamFields, paramsFromUrl, PresetSelect, useParamSpec } from "../components/StrategySettings";
-import type { Execution, RiskLimits, StrategyParams } from "../types";
+import type { Broker, Execution, RebalanceFrequency, RiskLimits, StrategyParams } from "../types";
 
 /** When orders are filled. Next close is realistic: an order decided after the close can only trade the next day. */
 export function ExecutionSelect({ value, onChange }: { value: Execution; onChange: (v: Execution) => void }) {
@@ -65,18 +65,46 @@ export default function NewPortfolio() {
   const [strategy, setStrategy] = useState(params.get("strategy") ?? "equal_weight");
   const [strategyParams, setStrategyParams] = useState<StrategyParams>(paramsFromUrl(params.get("params")));
   const spec = useParamSpec(strategy);
-  const pickStrategy = (name: string) => { setStrategy(name); setStrategyParams({}); };
   const [cash, setCash] = useState(100000);
   const [fee, setFee] = useState(0.1);
   const [slippage, setSlippage] = useState(0.02);
   const [tickers, setTickers] = useState<string[]>(params.get("tickers")?.split(",").filter(Boolean) ?? []);
   const [limits, setLimits] = useState<RiskLimits>(DEFAULT_LIMITS);
   const [execution, setExecution] = useState<Execution>("next_close");
+  const [broker, setBroker] = useState<Broker>("simulated");
+  const appSettings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
+  const brokerStatus = useQuery({ queryKey: ["broker"], queryFn: api.broker });
+  const strategies = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
+
+  // A strategy that should not trade daily (the stock ranker, trend following) starts on its own schedule.
+  const scheduleFor = (name: string, fallback: RebalanceFrequency): RebalanceFrequency => {
+    const recommended = strategies.data?.find((s) => s.name === name)?.recommended_rebalance;
+    return recommended && recommended !== "daily" ? recommended : fallback;
+  };
+  const pickStrategy = (name: string) => {
+    setStrategy(name);
+    setStrategyParams({});
+    setLimits((l) => ({ ...l, rebalance_frequency: scheduleFor(name, appSettings.data?.settings.risk.rebalance_frequency ?? "daily") }));
+  };
+  // Start from the defaults on the Settings page, once they and the strategy list have loaded.
+  const [defaulted, setDefaulted] = useState(false);
+  useEffect(() => {
+    if (defaulted || !appSettings.data || !strategies.data) return;
+    const d = appSettings.data.settings;
+    setCash(d.initial_cash);
+    setFee(d.fee_rate * 100);
+    setSlippage(d.slippage * 100);
+    setExecution(d.execution);
+    setLimits({ ...d.risk, rebalance_frequency: scheduleFor(strategy, d.risk.rebalance_frequency ?? "daily") });
+    setDefaulted(true);
+  }, [appSettings.data, strategies.data]);  // once: later edits are the user's
+  const alpacaAvailable = !!brokerStatus.data?.configured && !brokerStatus.data?.portfolio;
+  const onAlpaca = broker === "alpaca_paper";
 
   const create = useMutation({
     mutationFn: () => api.createPortfolio({
       portfolio_id: id, strategy, initial_cash: cash, fee_rate: fee / 100, slippage: slippage / 100, tickers, risk: limits,
-      execution, strategy_params: strategyParams,
+      execution: onAlpaca ? "next_close" : execution, strategy_params: strategyParams, broker,
     }),
     onSuccess: (p) => {
       client.invalidateQueries();
@@ -109,13 +137,30 @@ export default function NewPortfolio() {
             <span className="hint"><Link to="/library">what each one does</Link></span></label>
           <PresetSelect onLoad={(p) => { setStrategy(p.strategy); setStrategyParams(p.params); }} />
           <ParamFields spec={spec} value={strategyParams} onChange={setStrategyParams} />
+          <label className="field">Broker
+            <select value={broker} onChange={(e) => setBroker(e.target.value as Broker)}>
+              <option value="simulated">Built-in simulator</option>
+              <option value="alpaca_paper" disabled={!alpacaAvailable}>Alpaca paper account</option>
+            </select>
+            <span className="hint">{brokerStatus.data?.portfolio
+              ? `the paper account is used by ${brokerStatus.data.portfolio}`
+              : brokerStatus.data?.configured ? "orders go to Alpaca's paper simulator"
+                : <>Alpaca keys not set; see <Link to="/settings/trading">Settings</Link></>}</span>
+          </label>
           <label className="field">Starting cash ($)
-            <input type="number" min="1000" step="1000" value={cash} onChange={(e) => setCash(Number(e.target.value))} /></label>
-          <label className="field">Fee (% of traded value)
-            <input type="number" min="0" step="0.01" value={fee} onChange={(e) => setFee(Number(e.target.value))} /></label>
-          <label className="field">Slippage (%)
-            <input type="number" min="0" step="0.01" value={slippage} onChange={(e) => setSlippage(Number(e.target.value))} /></label>
-          <ExecutionSelect value={execution} onChange={setExecution} />
+            <input type="number" min="1000" step="1000" value={cash} disabled={onAlpaca}
+              onChange={(e) => setCash(Number(e.target.value))} />
+            {onAlpaca && <span className="hint">the paper account's equity</span>}</label>
+          {!onAlpaca && <>
+            <label className="field">Fee (% of traded value)
+              <input type="number" min="0" step="0.01" value={fee} onChange={(e) => setFee(Number(e.target.value))} /></label>
+            <label className="field">Slippage (%)
+              <input type="number" min="0" step="0.01" value={slippage} onChange={(e) => setSlippage(Number(e.target.value))} /></label>
+            <ExecutionSelect value={execution} onChange={setExecution} />
+          </>}
+          {onAlpaca && <p className="small muted" style={{ gridColumn: "1 / -1" }}>Orders are sent after 7pm ET as whole
+            shares for the next opening auction, and the ledger records Alpaca's actual fills. Start from a flat paper
+            account.</p>}
         </div>
         <h3 style={{ marginTop: 16 }}>Assets</h3>
         <AssetPicker value={tickers} onChange={setTickers} />

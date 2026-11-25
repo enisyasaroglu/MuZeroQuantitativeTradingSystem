@@ -70,10 +70,12 @@ class Param:
     integer: bool = True
     help: str = ""
     source: str = ""
+    switch: bool = False  # an on/off setting: 1 on, 0 off, shown as a toggle
 
     def spec(self, name: str) -> dict:
         return {"name": name, "label": self.label, "default": self.default, "min": self.low,
-                "max": self.high, "integer": self.integer, "help": self.help, "source": self.source}
+                "max": self.high, "integer": self.integer, "help": self.help, "source": self.source,
+                "switch": self.switch}
 
 
 @dataclass(frozen=True)
@@ -97,6 +99,7 @@ class BuiltIn:
     """
 
     name = "built_in"
+    REBALANCE = "daily"  # the rebalance schedule new portfolios start with; the user can change it
     PARAMS: Dict[str, Param] = {}
     ABOUT: Optional[About] = None
     # The same rule written for the strategy editor (function library in
@@ -605,10 +608,215 @@ def target_weights(context, data):
         return weights
 
 
+SKIP_DAYS = 21  # the most recent month, left out of 12-1 momentum
+
+
+class StockRanker(BuiltIn):
+    """Rank stocks on momentum (and optionally low volatility); hold the best k in an uptrend.
+
+    Each day every asset gets a score: its percentile rank on 12-1 momentum
+    (the return over the past year, skipping the latest month) times the
+    momentum weight, plus its percentile rank on low volatility times the
+    low-volatility weight. With the trend rule on, only assets trading above
+    their 200-day average are eligible. The k best eligible assets get an
+    equal share; a slot with no eligible asset stays in cash. Rebalance it
+    monthly: ranked daily, it turns over many times a year.
+    """
+
+    name = "stock_ranker"
+    REBALANCE = "monthly"
+    PARAMS = {
+        "k": Param("Stocks held", 10, 1, 50,
+                   help="How many of the best-ranked stocks to hold. Fewer is more concentrated: more exposed "
+                        "to each pick, right or wrong. More is closer to the market.",
+                   source="10: a common size for a concentrated factor portfolio; not tested evidence"),
+        "momentum_weight": Param("Momentum weight", 1.0, 0.0, 1.0, integer=False,
+                                 help="How much 12-1 momentum counts in the score. 0 leaves it out.",
+                                 source="1: momentum alone did best of the blends tried on 2005-2018 (training "
+                                        "years only; docs/findings.md)"),
+        "lowvol_weight": Param("Low-volatility weight", 0.0, 0.0, 1.0, integer=False,
+                               help="How much low volatility counts in the score. Raising it favours calm stocks: "
+                                    "smaller losses in sell-offs, usually lower returns in rallies.",
+                               source="0: on 2005-2018 adding it lowered both return and Sharpe in this universe "
+                                      "(training years only; docs/findings.md)"),
+        "trend": Param("Trend rule", 1, 0, 1, switch=True,
+                       help="On: a stock must trade above its trend average to be held, so slots move to cash in "
+                            "broad declines. Off: always fully invested in the top k.",
+                       source="On: Faber (2007); it cut drawdowns in long bear markets"),
+        "window": Param("Momentum window (days)", 252, 63, 252,
+                        help="The period whose return is ranked, of which the latest month is skipped. "
+                             "Shorter windows react faster but trade more.",
+                        source="252 days skipping 21 (12-1 momentum): the standard definition since "
+                               "Jegadeesh and Titman (1993) and Carhart (1997)"),
+        "vol_days": Param("Volatility window (days)", 63, 21, 252,
+                          help="The period over which daily volatility is measured for the low-volatility "
+                               "rank. Longer is steadier.",
+                          source="63 days (3 months): a common short estimation window; not tested evidence"),
+        "trend_days": Param("Trend average (days)", 200, 20, 300,
+                            help="A stock must trade above its average over this many days to be held. "
+                                 "Longer: fewer exits, later ones.",
+                            source="200 days: about Faber's ten-month average (2007)"),
+    }
+    ABOUT = About(
+        principle="Winners of the past year tend to keep outperforming for a while (momentum), probably because "
+                  "investors under-react to news. Calmer stocks have historically earned about as much as "
+                  "riskier ones with smaller losses (the low-volatility anomaly), and can be blended in. The "
+                  "trend rule moves a slot to cash when a stock falls below its long-run average.",
+        strengths=("Each signal is published, replicated across decades and countries, and simple to audit",
+                   "Every part can be switched and weighted, so its contribution can be tested",
+                   "The trend rule steps toward cash in broad declines"),
+        weaknesses=("The stock list is today's large caps, so a backtest is optimistic: companies that shrank "
+                    "or failed are missing (survivorship bias), and momentum is flattered most",
+                    "Momentum crashes at sharp market turns", "Concentrated in a few sectors at a time",
+                    "On 2005-2018 no blend beat an equal weight of the same stocks on Sharpe"),
+        suits="Markets with persistent leadership. It lags in sharp rebounds led by beaten-down stocks (2009, "
+              "late 2020).",
+        in_practice="Multi-factor equity funds and indices (for example MSCI's momentum and minimum-volatility "
+                    "indices and AQR's style funds) combine ranked signals like these, across thousands of "
+                    "stocks, rebalanced monthly or quarterly with sector and risk controls.",
+        references=("Jegadeesh and Titman (1993), Returns to buying winners and selling losers, Journal of "
+                    "Finance 48(1)",
+                    "Carhart (1997), On persistence in mutual fund performance, Journal of Finance 52(1)",
+                    "Ang, Hodrick, Xing and Zhang (2006), The cross-section of volatility and expected returns, "
+                    "Journal of Finance 61(1)",
+                    "Blitz and van Vliet (2007), The volatility effect, Journal of Portfolio Management 34(1)",
+                    "Faber (2007), A quantitative approach to tactical asset allocation, Journal of Wealth "
+                    "Management 9(4)"))
+    CODE = """
+# Stock ranker: score = {momentum_weight} x rank on 12-1 momentum + {lowvol_weight} x rank on
+# low volatility. With the trend rule on ({trend}), only assets above their
+# {trend_days}-day average count. Hold the best {k} in equal shares; an empty slot stays in cash.
+def initialize(context):
+    context.lookback = max({window} + 1, {vol_days} + 1, {trend_days})
+
+def target_weights(context, data):
+    prices = data.history()
+    trend = momentum(prices, days={window} - 21, skip=21)
+    calm = -volatility(prices, days={vol_days})
+    score = {momentum_weight} * trend.rank(pct=True) + {lowvol_weight} * calm.rank(pct=True)
+    if {trend}:
+        score = score[prices.iloc[-1] > sma(prices, {trend_days})]
+    picks = top(score.dropna(), {k})
+    slots = min({k}, len(data.assets))
+    return {{a: 1.0 / slots for a in picks}}
+"""
+
+    def check(self):
+        if self.momentum_weight + self.lowvol_weight <= 0:
+            raise ValueError("stock_ranker: the momentum and low-volatility weights cannot both be 0")
+
+    @property
+    def lookback(self):
+        return max(self.window + 1, self.vol_days + 1, self.trend_days)
+
+    def scores(self, prices: pd.DataFrame) -> pd.Series:
+        """Each eligible asset's score, best first; with the trend rule on, assets below
+        their trend average are left out."""
+        _require(prices, self.lookback, self.name)
+        trend = prices.iloc[-1 - SKIP_DAYS] / prices.iloc[-1 - self.window] - 1.0
+        calm = -prices.pct_change(fill_method=None).iloc[-self.vol_days:].std()
+        score = self.momentum_weight * trend.rank(pct=True) + self.lowvol_weight * calm.rank(pct=True)
+        if self.trend:
+            score = score[prices.iloc[-1] > prices.iloc[-self.trend_days:].mean()]
+        return score.dropna().sort_values(ascending=False)  # as top() in the editor
+
+    def target_weights(self, prices):
+        picks = self.scores(prices).head(self.k).index
+        weights = pd.Series(0.0, index=prices.columns)
+        weights[picks] = 1.0 / min(self.k, prices.shape[1])
+        return weights
+
+
+class VolatilityScaledTrend(BuiltIn):
+    """Trend following sized by risk: hold each asset in an uptrend, sized so each carries similar risk.
+
+    Time-series momentum as trend-following funds run it (Moskowitz, Ooi
+    and Pedersen, 2012), long-only: an asset whose return over the window
+    is positive gets a weight of target volatility / number of assets /
+    its own volatility, capped per asset. If the weights add up to more
+    than 100% they are scaled down: no leverage. Assets in a downtrend,
+    and any weight left over, stay in cash.
+    """
+
+    name = "vol_trend"
+    REBALANCE = "monthly"
+    PARAMS = {
+        "window": Param("Trend window (days)", 252, 21, 252,
+                        help="An asset is held while its return over this period is positive. Shorter reacts "
+                             "faster to turns but whipsaws more.",
+                        source="252 days (12 months): the main horizon in Moskowitz, Ooi and Pedersen (2012)"),
+        "vol_days": Param("Volatility window (days)", 63, 20, 252,
+                          help="The period over which each asset's volatility is measured for sizing. Shorter "
+                               "adapts faster to calm and stress.",
+                          source="63 days (3 months): a common estimation window; not tested evidence"),
+        "target_vol": Param("Target volatility (annual)", 0.10, 0.02, 0.40, integer=False,
+                            help="The portfolio risk the sizing aims at if all assets trend up and were "
+                                 "uncorrelated. Higher holds more and risks more; capped at 100% invested.",
+                            source="10%: about a balanced fund's risk; the paper uses 40% per asset with "
+                                   "leverage, which this long-only version does not allow"),
+        "max_weight": Param("Largest position", 0.40, 0.05, 1.0, integer=False,
+                            help="No asset gets more than this, however calm it is. Stops a very calm asset "
+                                 "(short bonds, say) from taking most of the money.",
+                            source="40%: the service's default risk limit; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="An asset's own past-year trend tends to persist, and sizing every position by its volatility "
+                  "makes each contribute similar risk, so calm and volatile assets can sit in one portfolio. "
+                  "Together they cut exposure as markets turn down and as they get more volatile.",
+        strengths=("The core method of managed-futures funds, documented over more than a century of data",
+                   "Cuts exposure automatically in volatile sell-offs", "Each asset decided on its own; "
+                   "readable and auditable"),
+        weaknesses=("Whipsaws in trendless markets, and late at turning points by design",
+                    "Long-only: it cannot profit from falling markets as the funds do",
+                    "Volatility measured on the past can be low just before a shock"),
+        suits="Long, persistent trends in either direction across varied assets. It does badly in choppy, "
+              "range-bound markets and sudden reversals.",
+        in_practice="Managed-futures (CTA) funds such as Man AHL, Winton and AQR's managed futures strategies, "
+                    "across about a hundred futures markets, long and short, with leverage.",
+        references=("Moskowitz, Ooi and Pedersen (2012), Time series momentum, Journal of Financial Economics "
+                    "104(2)",
+                    "Hurst, Ooi and Pedersen (2017), A century of evidence on trend-following investing, "
+                    "Journal of Portfolio Management 44(1)",
+                    "Harvey et al. (2018), The impact of volatility targeting, Journal of Portfolio Management "
+                    "45(1)"))
+    CODE = """
+# Volatility-scaled trend: hold each asset whose {window}-day return is positive, sized
+# {target_vol} / number of assets / its {vol_days}-day volatility, at most {max_weight} each,
+# scaled down if the total is over 100%. The rest stays in cash.
+def initialize(context):
+    context.lookback = max({window}, {vol_days}) + 1
+
+def target_weights(context, data):
+    prices = data.history()
+    up = returns(prices, days={window}) > 0
+    vol = volatility(prices, days={vol_days})
+    share = {target_vol} / len(data.assets)
+    weights = {{a: min(share / vol[a], {max_weight}) for a in data.assets if up[a] and vol[a] > 0}}
+    total = sum(weights.values())
+    if total > 1:
+        weights = {{a: w / total for a, w in weights.items()}}
+    return weights
+"""
+
+    @property
+    def lookback(self):
+        return max(self.window, self.vol_days) + 1
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        up = prices.iloc[-1] / prices.iloc[-1 - self.window] - 1.0 > 0
+        vol = prices.pct_change().iloc[-self.vol_days:].std() * np.sqrt(252)
+        held = up & (vol > 0)
+        weights = pd.Series(0.0, index=prices.columns)
+        weights[held] = np.minimum(self.target_vol / prices.shape[1] / vol[held], self.max_weight)
+        total = weights.sum()
+        return weights / total if total > 1 else weights
+
+
 BUILT_IN: Dict[str, type] = {
     cls.name: cls
     for cls in (EqualWeight, RiskParity, Momentum, TrendFilter, InverseVolatility, MovingAverageCrossover,
-                HierarchicalRiskParity, MinimumVariance, ShortTermReversal)
+                HierarchicalRiskParity, MinimumVariance, ShortTermReversal, StockRanker, VolatilityScaledTrend)
 }
 # Names used before strategies had settings; existing portfolios still name them.
 ALIASES: Dict[str, Tuple[str, dict]] = {"momentum_top3": ("momentum", {"k": 3, "window": 126})}
@@ -660,6 +868,7 @@ def describe(strategy: Strategy) -> dict:
             "param_spec": [p.spec(k) for k, p in spec.items()],
             "code": strategy.editor_code() if hasattr(strategy, "editor_code") else None,
             "kind": getattr(strategy, "kind", "built-in"),
+            "recommended_rebalance": getattr(strategy, "REBALANCE", "daily"),
             "about": asdict(strategy.ABOUT) if getattr(strategy, "ABOUT", None) else None,
             "model": getattr(strategy, "model_info", None),  # a trained agent: what was trained, on what
             "required_tickers": list(getattr(strategy, "required_tickers", ()))}

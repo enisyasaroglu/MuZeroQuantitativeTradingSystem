@@ -184,6 +184,8 @@ legend { font-size: 12px; font-weight: 650; color: var(--muted); padding: 0 6px;
 .checks { display: flex; flex-wrap: wrap; gap: 6px 14px; }
 .checks label { display: flex; gap: 6px; align-items: center; font-size: 13px; color: var(--text); }
 .checks input { width: auto; }
+.switch { display: flex; align-items: center; gap: 8px; min-height: 34px; }
+.switch input { width: auto; margin: 0; }
 .notice { padding: 10px 12px; border-radius: 8px; background: var(--panel-2); color: var(--muted); font-size: 13px; }
 .notice.bad { color: var(--bad); background: color-mix(in srgb, var(--bad) 8%, transparent); }
 .notice.good { color: var(--good); background: color-mix(in srgb, var(--good) 8%, transparent); }

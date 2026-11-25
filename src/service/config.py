@@ -38,6 +38,9 @@ EXECUTION_MODES = ("next_close", "same_close")
 # first session of each week or month. Forced changes (kill switch,
 # drawdown, stop-loss) trade on any day.
 REBALANCE_FREQUENCIES = ("daily", "weekly", "monthly")
+# Where orders go: the service's own simulator, or Alpaca's paper-trading
+# account (src/service/alpaca.py; at most one active portfolio).
+BROKERS = ("simulated", "alpaca_paper")
 
 
 @dataclass(frozen=True)
@@ -80,6 +83,45 @@ class RiskLimits:
 
 
 @dataclass(frozen=True)
+class AppSettings:
+    """Settings changed from the dashboard's Settings page, stored in the database.
+
+    `auto_trading` runs the daily trade inside the API server (`serve`)
+    every `check_minutes`; the rest are what a new portfolio starts with.
+    Changing them never changes an existing portfolio."""
+
+    auto_trading: bool = False
+    check_minutes: int = 30
+    initial_cash: float = 100_000.0
+    fee_rate: float = 0.001
+    slippage: float = 0.0002
+    execution: str = "next_close"
+    risk: RiskLimits = RiskLimits()
+
+    def validate(self) -> "AppSettings":
+        if not 5 <= self.check_minutes <= 1440:
+            raise ValueError("check_minutes must be between 5 and 1440")
+        if self.initial_cash <= 0:
+            raise ValueError("initial_cash must be positive")
+        if not 0 <= self.fee_rate < 0.05 or not 0 <= self.slippage < 0.05:
+            raise ValueError("fee_rate and slippage must be between 0 and 5%")
+        if self.execution not in EXECUTION_MODES:
+            raise ValueError(f"execution must be one of {EXECUTION_MODES}, got {self.execution!r}")
+        self.risk.validate()
+        return self
+
+    def to_dict(self) -> dict:
+        return asdict(self)
+
+    @classmethod
+    def from_dict(cls, record: dict) -> "AppSettings":
+        known = {f.name for f in fields(cls)} - {"risk"}
+        risk_fields = {f.name for f in fields(RiskLimits)}
+        risk = RiskLimits(**{k: v for k, v in (record.get("risk") or {}).items() if k in risk_fields})
+        return cls(**{k: v for k, v in record.items() if k in known}, risk=risk)
+
+
+@dataclass(frozen=True)
 class PortfolioConfig:
     """How one portfolio trades. Strategy, money and costs are fixed at creation;
     risk limits can be changed later (each change is recorded)."""
@@ -92,8 +134,10 @@ class PortfolioConfig:
     risk: RiskLimits = RiskLimits()
     execution: str = "next_close"
     strategy_params: Dict[str, float] = field(default_factory=dict)  # a built-in strategy's settings
+    broker: str = "simulated"
 
-    FIXED = ("strategy", "strategy_params", "initial_cash", "fee_rate", "slippage", "tickers", "execution")
+    FIXED = ("strategy", "strategy_params", "initial_cash", "fee_rate", "slippage", "tickers", "execution",
+             "broker")
 
     def to_dict(self) -> dict:
         record = asdict(self)
@@ -109,7 +153,8 @@ class PortfolioConfig:
                    tickers=tuple(record["tickers"]), risk=risk,
                    # Records written before the option existed were filled at the same close.
                    execution=record.get("execution", "same_close"),
-                   strategy_params=dict(record.get("strategy_params") or {}))
+                   strategy_params=dict(record.get("strategy_params") or {}),
+                   broker=record.get("broker", "simulated"))
 
     def pinned(self, store=None) -> "PortfolioConfig":
         """The same config with every built-in setting written out, defaults
@@ -141,6 +186,10 @@ class PortfolioConfig:
             raise ValueError("a portfolio needs at least one ticker")
         if self.execution not in EXECUTION_MODES:
             raise ValueError(f"execution must be one of {EXECUTION_MODES}, got {self.execution!r}")
+        if self.broker not in BROKERS:
+            raise ValueError(f"broker must be one of {BROKERS}, got {self.broker!r}")
+        if self.broker == "alpaca_paper" and self.execution != "next_close":
+            raise ValueError("an Alpaca paper portfolio fills its orders on the next session (execution next_close)")
         self.risk.validate()
         return self
 

@@ -16,7 +16,18 @@ export function ParamFields({ spec, value, onChange, explain = false }: {
 }) {
   return (
     <>
-      {spec.map((p) => (
+      {spec.map((p) => p.switch ? (
+        <label key={p.name} className="field">{p.label}
+          <span className="switch">
+            <input type="checkbox" checked={(value[p.name] ?? p.default) === 1}
+              onChange={(e) => onChange({ ...value, [p.name]: e.target.checked ? 1 : 0 })} />
+            <span className="small">{(value[p.name] ?? p.default) === 1 ? "on" : "off"}</span>
+          </span>
+          <span className="hint" title={explain ? undefined : p.help}>default {p.default === 1 ? "on" : "off"}</span>
+          {explain && p.help && <span className="hint">{p.help}</span>}
+          {explain && p.source && <span className="hint">Default: {p.source}.</span>}
+        </label>
+      ) : (
         <label key={p.name} className="field">{p.label}
           <input type="number" min={p.min} max={p.max} step={p.integer ? 1 : 0.01} placeholder={String(p.default)}
             value={value[p.name] ?? ""}

@@ -22,6 +22,15 @@ Inside the trading service, with next-day fills, dividends, interest on cash and
 
 Conclusion: in these settings MuZero learned either a fixed allocation or nothing useful, and its planning did not change that. The platform keeps it as a documented experiment and as one strategy among several, not as a source of edge.
 
+## The stock ranker (November 2026)
+
+Before training MuZero to choose how much to hold of a stock ranker's picks, the ranker itself was tested on the 102 large caps of `src/service/universe.py` (prices from Yahoo, 0.1% fees, decisions on 2005-2018 only unless stated). The universe is today's large caps, so every figure is optimistic, and momentum most.
+
+- **Re-ranking daily destroys it.** Top 10 turned over 56 times a year; fees took its return from +257% to +63%. Rebalanced monthly (on the first session of each month), turnover fell to about 10 times a year.
+- **Low volatility was the drag.** Monthly, top 10: momentum + low volatility + trend rule +180% (Sharpe 0.49); momentum + low volatility +290% (0.65); momentum + trend rule +1066% (0.75); momentum alone +1315% (0.78); low volatility alone +228% (0.65). An equal weight of all the stocks made +677% (0.77). Sharpe here is not over T-bills.
+- **No blend beat equal weight on Sharpe.** Momentum earned more for more risk. The stock ranker's defaults are therefore momentum with the trend rule (which steps to cash in long declines), low volatility switched off; every part is a setting.
+- The fixed menu (cash, half top 10, top 5, top 10, top 20) was also run once on the validation (2019 to Oct 2023) and test (from 31 Oct 2023) periods while checking the environment, with the original blend; those periods are therefore not untouched for the ranker's design, and any report will say so.
+
 ## Summary of the October 2026 validation study
 
 - The learning code works. On synthetic sine-wave prices with a known pattern, both a PPO agent and a MuZero-style agent learned to trade profitably, while buy-and-hold earned about nothing.

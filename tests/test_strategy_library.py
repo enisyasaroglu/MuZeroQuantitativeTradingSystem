@@ -158,6 +158,9 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     ("inverse_volatility", {}), ("ma_crossover", {}), ("ma_crossover", {"fast": 10, "slow": 40}),
     ("hrp", {}), ("hrp", {"window": 30}), ("min_variance", {}), ("min_variance", {"max_weight": 0.1}),
     ("reversal", {}), ("reversal", {"k": 3, "window": 10}),
+    ("stock_ranker", {}), ("stock_ranker", {"k": 2, "window": 126, "vol_days": 21, "trend_days": 50}),
+    ("stock_ranker", {"k": 3, "momentum_weight": 0.5, "lowvol_weight": 1.0, "trend": 0}),
+    ("vol_trend", {}), ("vol_trend", {"window": 63, "vol_days": 20, "target_vol": 0.4, "max_weight": 0.3}),
 ])
 def test_the_editor_copy_of_a_built_in_gives_the_same_weights(name, params):
     """The code shown as a strategy's logic, and copied into the editor, is the
@@ -213,3 +216,62 @@ def test_reversal_holds_the_recent_losers():
     prices = trending(up=("SPY", "GLD"), days=30)
     weights = get_strategy("reversal", params={"k": 2, "window": 5}).target_weights(prices)
     assert weights[["SPY", "GLD"]].sum() == 0 and weights.sum() == pytest.approx(1.0)
+
+
+def test_stock_ranker_holds_calm_winners_in_an_uptrend_and_leaves_losers_out():
+    """Steady drifts set the momentum ranks and a fixed zigzag the volatility ranks.
+    EFA has the best momentum but is volatile; SPY and EEM rise and are calm."""
+    days = 300
+    index = pd.bdate_range("2024-01-01", periods=days)
+    drift = {"SPY": 0.001, "EFA": 0.0015, "EEM": 0.0009, "IEF": -0.001, "TLT": -0.001, "GLD": 0.0005}
+    zigzag = {"SPY": 0.002, "EFA": 0.02, "EEM": 0.003, "IEF": 0.004, "TLT": 0.005, "GLD": 0.03}
+    sign = np.where(np.arange(days) % 2 == 0, 1.0, -1.0)
+    steps = np.column_stack([drift[t] + zigzag[t] * sign for t in TICKERS])
+    prices = pd.DataFrame(100 * np.exp(np.cumsum(steps, axis=0)), index=index, columns=TICKERS)
+    ranker = get_strategy("stock_ranker", params={"k": 2, "lowvol_weight": 1.0})
+    scores = ranker.scores(prices)
+    assert "IEF" not in scores and "TLT" not in scores  # falling: below their trend average
+    assert list(scores.index[:3]) == ["SPY", "EEM", "EFA"]
+    weights = ranker.target_weights(prices)
+    assert weights[["SPY", "EEM"]].tolist() == [0.5, 0.5] and weights.sum() == pytest.approx(1.0)
+    falling = pd.DataFrame(np.outer(np.exp(-0.001 * np.arange(days)), np.full(len(TICKERS), 100.0)),
+                           index=index, columns=TICKERS)  # every asset falls
+    assert falling.notna().all().all() and ranker.target_weights(falling).sum() == 0  # all cash
+
+
+def test_stock_ranker_switches_change_what_it_holds():
+    days = 300
+    index = pd.bdate_range("2024-01-01", periods=days)
+    drift = {"SPY": 0.001, "EFA": 0.0015, "EEM": 0.0009, "IEF": -0.001, "TLT": -0.001, "GLD": 0.0005}
+    zigzag = {"SPY": 0.002, "EFA": 0.02, "EEM": 0.003, "IEF": 0.004, "TLT": 0.005, "GLD": 0.03}
+    sign = np.where(np.arange(days) % 2 == 0, 1.0, -1.0)
+    prices = pd.DataFrame(100 * np.exp(np.cumsum(np.column_stack([drift[t] + zigzag[t] * sign for t in TICKERS]),
+                                                 axis=0)), index=index, columns=TICKERS)
+    assert list(get_strategy("stock_ranker", params={"k": 1}).scores(prices).index[:1]) == ["EFA"]  # momentum only
+    calm_only = get_strategy("stock_ranker", params={"k": 1, "momentum_weight": 0, "lowvol_weight": 1, "trend": 0})
+    assert calm_only.scores(prices).index[0] == "SPY" and "TLT" in calm_only.scores(prices)  # trend rule off
+    with pytest.raises(ValueError, match="both be 0"):
+        get_strategy("stock_ranker", params={"momentum_weight": 0, "lowvol_weight": 0})
+    trend = describe(get_strategy("stock_ranker"))
+    assert next(p for p in trend["param_spec"] if p["name"] == "trend")["switch"] is True
+    assert trend["recommended_rebalance"] == "monthly"
+    assert describe(get_strategy("equal_weight"))["recommended_rebalance"] == "daily"
+
+
+def test_vol_trend_sizes_by_risk_without_leverage():
+    days = 300
+    index = pd.bdate_range("2024-01-01", periods=days)
+    sign = np.where(np.arange(days) % 2 == 0, 1.0, -1.0)
+    drift = {"SPY": 0.001, "EFA": 0.001, "EEM": 0.001, "IEF": 0.001, "TLT": -0.001, "GLD": -0.001}
+    zigzag = {"SPY": 0.02, "EFA": 0.01, "EEM": 0.005, "IEF": 0.005, "TLT": 0.005, "GLD": 0.005}
+    prices = pd.DataFrame(100 * np.exp(np.cumsum(np.column_stack([drift[t] + zigzag[t] * sign for t in TICKERS]),
+                                                 axis=0)), index=index, columns=TICKERS)
+    weights = get_strategy("vol_trend", params={"target_vol": 0.10}).target_weights(prices)
+    assert weights[["TLT", "GLD"]].sum() == 0  # downtrends stay in cash
+    assert weights["SPY"] < weights["EFA"] < weights["EEM"]  # calmer gets more
+    assert weights["SPY"] == pytest.approx(weights["EFA"] / 2, rel=0.05)  # in inverse proportion to volatility
+    assert weights.sum() < 1
+    big = get_strategy("vol_trend", params={"target_vol": 0.4, "max_weight": 1.0}).target_weights(prices)
+    assert big.sum() == pytest.approx(1.0)  # scaled down to 100%, never leveraged
+    capped = get_strategy("vol_trend", params={"target_vol": 0.4, "max_weight": 0.3}).target_weights(prices)
+    assert capped.max() <= 0.3 + 1e-12

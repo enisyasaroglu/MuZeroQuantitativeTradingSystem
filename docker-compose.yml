@@ -17,6 +17,8 @@ x-service: &service
     TRADING_API_TOKEN: ${TRADING_API_TOKEN:-}
     TRADING_STRATEGIES: ${TRADING_STRATEGIES:-equal_weight,risk_parity,momentum_top3}
     TRADING_INITIAL_CASH: ${TRADING_INITIAL_CASH:-100000}
+    TRADING_ALPACA_KEY_ID: ${TRADING_ALPACA_KEY_ID:-}
+    TRADING_ALPACA_SECRET_KEY: ${TRADING_ALPACA_SECRET_KEY:-}
   depends_on:
     db:
       condition: service_healthy

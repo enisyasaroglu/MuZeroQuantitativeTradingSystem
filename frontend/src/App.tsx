@@ -16,7 +16,7 @@ import Overview from "./pages/Overview";
 import PortfolioPage from "./pages/Portfolio";
 import Research from "./pages/Research";
 import Risk from "./pages/Risk";
-import Settings, { Access } from "./pages/Settings";
+import Settings, { Access, Trading } from "./pages/Settings";
 import Strategies from "./pages/Strategies";
 import StrategyLibrary from "./pages/StrategyLibrary";
 import System from "./pages/System";
@@ -91,6 +91,7 @@ export default function App() {
           <Route path="/data" element={<DataIntegration />} />
           <Route path="/settings" element={<Settings />}>
             <Route index element={<System />} />
+            <Route path="trading" element={<Trading />} />
             <Route path="access" element={<Access />} />
           </Route>
           <Route path="*" element={<div className="empty">Page not found.</div>} />

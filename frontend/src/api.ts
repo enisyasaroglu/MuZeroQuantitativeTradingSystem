@@ -3,6 +3,7 @@
 
 import type {
   Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, PeriodReturns, RiskOverview, EvaluationRequest, Execution, Preset, StrategyParams,
+  AppSettings, BrokerStatus, Broker, DayResult, SettingsResponse,
   Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TrainingRun,
 } from "./types";
 
@@ -79,8 +80,12 @@ export const api = {
   risk: (id: string) => request<RiskReport>(`${p(id)}/risk`),
   createPortfolio: (body: {
     portfolio_id: string; strategy: string; initial_cash: number; fee_rate: number; slippage: number;
-    tickers: string[]; risk: RiskLimits; execution: Execution; strategy_params: StrategyParams;
+    tickers: string[]; risk: RiskLimits; execution: Execution; strategy_params: StrategyParams; broker: Broker;
   }) => post<PortfolioSummary>("/api/portfolios", body),
+  settings: () => request<SettingsResponse>("/api/settings"),
+  saveSettings: (body: AppSettings) => put<SettingsResponse>("/api/settings", body),
+  runDaily: () => post<DayResult[]>("/api/run-daily", {}),
+  broker: () => request<BrokerStatus>("/api/broker"),
   updateRisk: (id: string, risk: RiskLimits, reason: string) => put<PortfolioSummary>(`${p(id)}/risk`, { risk, reason }),
   setActive: (id: string, active: boolean, reason: string) => post<PortfolioSummary>(`${p(id)}/active`, { active, reason }),
   killSwitch: (id: string, engaged: boolean, reason: string) =>

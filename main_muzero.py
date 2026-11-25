@@ -13,6 +13,7 @@ Each run writes, into --run-dir:
 Examples:
     python3 main_muzero.py --run-dir runs/muzero_seed1 --seed 1
     python3 main_muzero.py --dataset multi_asset --run-dir runs/ma_muzero_seed1 --seed 1
+    python3 main_muzero.py --dataset stock_allocator --run-dir runs/sa_muzero_seed1 --seed 1
     python3 main_muzero.py --run-dir runs/muzero_seed1 --seed 1 --resume
 """
 
@@ -157,7 +158,8 @@ def run_muzero(num_episodes=None, num_simulations=None, run_dir="checkpoints", s
 
     logger = QuantRLLogger(
         agent_name="MuZero",
-        asset_symbol=project_config.TICKER if dataset != "multi_asset" else "ETF basket",
+        asset_symbol={"multi_asset": "ETF basket", "stock_allocator": "Ranked stocks"}.get(
+            dataset, project_config.TICKER),
         total_episodes=config.num_episodes,
         log_path=os.path.join(run_dir, "training_history.csv"),
     )
@@ -230,7 +232,7 @@ if __name__ == "__main__":
     parser.add_argument("--run-dir", default="checkpoints")
     parser.add_argument("--seed", type=int, default=None,
                         help="Random seed (default: MuZeroConfig.seed).")
-    parser.add_argument("--dataset", default="base", choices=["base", "extended", "multi_asset"])
+    parser.add_argument("--dataset", default="base", choices=["base", "extended", "multi_asset", "stock_allocator"])
     parser.add_argument("--resume", action="store_true",
                         help="Continue from training_state.pt in --run-dir, if it exists.")
     args = parser.parse_args()

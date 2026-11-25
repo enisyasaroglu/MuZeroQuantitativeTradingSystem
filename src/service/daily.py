@@ -39,6 +39,7 @@ import pandas as pd
 from src.env.costs import CostModel
 from src.execution.broker import SimulatedBroker
 from src.execution.orders import Fill, Order, Side
+from src.service.alpaca import BUY_FRACTION, FINAL, KEY_ENV, SECRET_ENV, AlpacaPaper, in_order_window
 from src.service.config import PortfolioConfig, Settings
 from src.service.market_data import MarketData, PriceHistory, clean_history, last_finished_session
 from src.service.rebalance import plan_orders
@@ -164,12 +165,62 @@ def settle_pending(order: Order, broker: SimulatedBroker, price: float, day: str
     return status, replace(fill, date=day)
 
 
+def alpaca_settlement(client: AlpacaPaper, store: Store, portfolio_id: str, state, tickers, day: str):
+    """Read back from the paper account what happened to the orders sent last time, and its
+    cash and positions. Returns (broker, settled, fills, events); the account is the truth."""
+    settled, fills, events = {}, [], []
+    expected = dict(state.positions)
+    for order in store.pending_orders(portfolio_id):
+        found = client.order(order.order_id)
+        if found is not None and found.status not in FINAL:
+            client.cancel(order.order_id)  # a stale order must not fill later, unrecorded
+        if found is None or found.filled_qty <= 0 or not found.filled_avg_price:
+            settled[order.order_id] = "cancelled"
+            continue
+        settled[order.order_id] = "filled" if found.filled_qty >= order.quantity - 1e-9 else "partial"
+        signed = found.filled_qty if order.side == Side.BUY else -found.filled_qty
+        fills.append(Fill(order.order_id, day, order.symbol, signed, found.filled_avg_price, 0.0, 0.0))
+        expected[order.symbol] = expected.get(order.symbol, 0.0) + signed
+    account = client.account()
+    if account["trading_blocked"]:
+        raise RuntimeError("the Alpaca paper account is blocked from trading")
+    held = client.positions()
+    positions = {s: q for s, q in held.items() if s in tickers and q != 0}
+    for symbol in sorted(set(expected) | set(positions)):
+        want, have = expected.get(symbol, 0.0), positions.get(symbol, 0.0)
+        if abs(want - have) > 1e-6:
+            events.append(RiskEvent("reconcile", f"{symbol}: the ledger expected {want:g} shares, the paper "
+                                                 f"account holds {have:g}; using the account", symbol))
+    others = sorted(s for s in held if s not in tickers)
+    if others:
+        events.append(RiskEvent("reconcile", f"the paper account also holds {others}, which this portfolio "
+                                             "does not trade; they are not counted in its value"))
+    broker = SimulatedBroker(account["cash"], CostModel(fee_rate=0.0, slippage=0.0), positions)
+    return broker, settled, fills, events
+
+
+def whole_shares(orders: List[Order], positions: dict) -> List[Order]:
+    """Orders the opening auction accepts: buys rounded down to whole shares; a sale of the
+    whole position sells all of it; other sales rounded down."""
+    whole = []
+    for order in orders:
+        held = positions.get(order.symbol, 0.0)
+        if order.side == Side.SELL and order.quantity >= held - 1e-9:
+            quantity = float(int(held))
+        else:
+            quantity = float(int(order.quantity + 1e-9))
+        if quantity >= 1:
+            whole.append(replace(order, quantity=quantity, order_type="OPG"))
+    return whole
+
+
 def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
-                        source: str = "live", strategy=None) -> DayResult:
+                        source: str = "live", strategy=None, alpaca: Optional[AlpacaPaper] = None) -> DayResult:
     """Run one portfolio for the last day in `history`.
 
     `strategy` overrides the configured one (backtests pass code strategies
-    with their weights computed in advance)."""
+    with their weights computed in advance). A portfolio linked to the Alpaca
+    paper account trades live sessions only, through `alpaca`."""
     day = history.last_date.isoformat()
     if store.has_day(portfolio_id, day):
         return DayResult(portfolio_id, day, "skipped", "already recorded")
@@ -184,28 +235,39 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
     tickers = list(config.tickers)
     history = history.select(tickers)
     prices = history.close.iloc[-1]
-    # Stock splits since the last recorded day: hold the same value in more (or fewer) shares.
-    splits = split_factors(store, portfolio_id, state.date, history)
-    held = {s: q * splits.get(s, 1.0) for s, q in state.positions.items()}
-    split_events = [RiskEvent("split", f"{s}: shares x{f:g} to match a stock split since {state.date}", s)
-                    for s, f in sorted(splits.items())]
-    broker = SimulatedBroker(state.cash, CostModel(fee_rate=config.fee_rate, slippage=config.slippage), held)
+    on_alpaca = config.broker == "alpaca_paper"
+    if on_alpaca and source != "live":
+        return DayResult(portfolio_id, day, "skipped", "an Alpaca paper portfolio trades live sessions only")
+    if on_alpaca and alpaca is None:
+        raise RuntimeError(f"the Alpaca paper account is not configured: set {KEY_ENV} and {SECRET_ENV}")
 
-    # Income first: it belongs to what was held at the last recorded close.
-    income = income_for_day(history, state.date, held, state.cash)
-    broker.cash += sum(amount for _, _, amount in income)
+    if on_alpaca:
+        # The account applies dividends and splits itself and holds the real fills.
+        broker, settled, fills, split_events = alpaca_settlement(alpaca, store, portfolio_id, state, tickers, day)
+        income = []
+    else:
+        # Stock splits since the last recorded day: hold the same value in more (or fewer) shares.
+        splits = split_factors(store, portfolio_id, state.date, history)
+        held = {s: q * splits.get(s, 1.0) for s, q in state.positions.items()}
+        split_events = [RiskEvent("split", f"{s}: shares x{f:g} to match a stock split since {state.date}", s)
+                        for s, f in sorted(splits.items())]
+        broker = SimulatedBroker(state.cash, CostModel(fee_rate=config.fee_rate, slippage=config.slippage), held)
 
-    # Orders decided on the previous session are filled first, at today's close.
-    previous_session = history.close.index[-2].date().isoformat() if len(history.close) > 1 else None
-    settled, fills = {}, []
-    for order in store.pending_orders(portfolio_id):
-        if order.symbol in splits:  # sized before the split
-            order = replace(order, quantity=order.quantity * splits[order.symbol])
-        status, fill = settle_pending(order, broker, float(prices[order.symbol]), day, previous_session,
-                                      bool(portfolio["kill_switch"]))
-        settled[order.order_id] = status
-        if fill is not None:
-            fills.append(fill)
+        # Income first: it belongs to what was held at the last recorded close.
+        income = income_for_day(history, state.date, held, state.cash)
+        broker.cash += sum(amount for _, _, amount in income)
+
+        # Orders decided on the previous session are filled first, at today's close.
+        previous_session = history.close.index[-2].date().isoformat() if len(history.close) > 1 else None
+        settled, fills = {}, []
+        for order in store.pending_orders(portfolio_id):
+            if order.symbol in splits:  # sized before the split
+                order = replace(order, quantity=order.quantity * splits[order.symbol])
+            status, fill = settle_pending(order, broker, float(prices[order.symbol]), day, previous_session,
+                                          bool(portfolio["kill_switch"]))
+            settled[order.order_id] = status
+            if fill is not None:
+                fills.append(fill)
 
     equity_before = broker.equity(prices)
     risk_state = RiskState(equity=equity_before, peak_equity=max(state.peak_equity, equity_before),
@@ -240,8 +302,10 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
     planned = []
     if trade:
         planned = plan_orders(portfolio_id, day, decision.weights, broker.positions, prices, equity_before,
-                              cost_rate=config.fee_rate + config.slippage,
+                              cost_rate=(1 - BUY_FRACTION) if on_alpaca else config.fee_rate + config.slippage,
                               min_trade_value=config.risk.min_trade_value)
+        if on_alpaca:
+            planned = whole_shares(planned, broker.positions)
     next_close = config.execution == "next_close"
     if not next_close:
         fills += [broker.submit(order, float(prices[order.symbol])) for order in planned]
@@ -258,13 +322,26 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         order_status="pending" if next_close else "filled", settled=settled, income=income,
     ))
     placed = f"{len(planned)} orders for the next close" if next_close else f"{len(planned)} orders"
+    if on_alpaca:
+        # Sent after the day is recorded: an order that fails to send is found missing at the
+        # next settlement and recorded as cancelled, so the ledger never holds an unknown order.
+        refused = []
+        for order in planned:
+            try:
+                alpaca.submit(order.order_id, order.symbol, order.side.value, int(order.quantity))
+            except Exception as exc:
+                log.warning("%s: Alpaca refused %s: %s", portfolio_id, order.order_id, exc)
+                refused.append(f"{order.symbol} ({exc})")
+        placed = f"{len(planned) - len(refused)} orders sent to Alpaca for the next open"
+        if refused:
+            placed += f", {len(refused)} refused: {'; '.join(refused)}"
     return DayResult(portfolio_id, day, "completed",
                      f"{len(fills)} fills, {placed}, equity {equity_after:,.2f}")
 
 
-def _safe_trade(store, portfolio_id, history, source) -> DayResult:
+def _safe_trade(store, portfolio_id, history, source, alpaca=None) -> DayResult:
     try:
-        result = trade_portfolio_day(store, portfolio_id, history, source)
+        result = trade_portfolio_day(store, portfolio_id, history, source, alpaca=alpaca)
     except Exception as exc:  # one portfolio must not stop the others
         log.exception("portfolio %s failed on %s", portfolio_id, history.last_date)
         store.log_run(portfolio_id, history.last_date.isoformat(), "failed", f"{type(exc).__name__}: {exc}")
@@ -347,17 +424,29 @@ def with_cash_rate(history: PriceHistory, rates: Optional[Callable]) -> PriceHis
 
 
 def run_daily(store: Store, settings: Settings, market_data: MarketData,
-              now: Optional[datetime] = None, rates: Optional[Callable] = None) -> List[DayResult]:
+              now: Optional[datetime] = None, rates: Optional[Callable] = None,
+              alpaca: Optional[AlpacaPaper] = None) -> List[DayResult]:
     """Trade every active portfolio on the latest finished session, if not done yet.
-    `rates` fetches a FRED series (alternative.fred_fetcher) for interest on cash."""
-    ids = _active(store, settings)
-    cutoff = last_finished_session(now or datetime.now(timezone.utc))
-    if all(store.has_day(pid, cutoff.isoformat()) for pid in ids):
-        return [DayResult(pid, cutoff.isoformat(), "skipped", "already recorded") for pid in ids]
+    `rates` fetches a FRED series (alternative.fred_fetcher) for interest on cash;
+    `alpaca` is the paper account for portfolios linked to it, which wait for
+    Alpaca's order window (see alpaca.py)."""
+    now = now or datetime.now(timezone.utc)
+    cutoff = last_finished_session(now).isoformat()
+    waiting, ids = [], []
+    for pid in _active(store, settings):
+        if store.has_day(pid, cutoff):
+            continue
+        if store.portfolio_config(pid).broker == "alpaca_paper" and not in_order_window(now):
+            waiting.append(DayResult(pid, cutoff, "skipped", "waiting for Alpaca's order window (7pm to 9:28am ET)"))
+        else:
+            ids.append(pid)
+    if not ids:
+        return waiting or [DayResult(pid, cutoff, "skipped", "already recorded") for pid in _active(store, settings)]
     tickers = _universe(store, ids)
-    start = cutoff - timedelta(days=calendar_days_for(settings.history_days))
-    history = with_cash_rate(_download(store, settings, market_data, tickers, start, cutoff), rates)
-    return [_safe_trade(store, pid, history, "live") for pid in ids]
+    start = last_finished_session(now) - timedelta(days=calendar_days_for(settings.history_days))
+    history = with_cash_rate(_download(store, settings, market_data, tickers, start, last_finished_session(now)),
+                             rates)
+    return waiting + [_safe_trade(store, pid, history, "live", alpaca) for pid in ids]
 
 
 def backfill(store: Store, settings: Settings, market_data: MarketData, start: date,

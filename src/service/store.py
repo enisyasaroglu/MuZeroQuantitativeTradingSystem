@@ -38,14 +38,15 @@ import pandas as pd
 import sqlalchemy as sa
 
 from src.execution.orders import Order, Side
-from src.service.config import PORTFOLIO_ID, PortfolioConfig, RiskLimits
+from src.service.config import PORTFOLIO_ID, AppSettings, PortfolioConfig, RiskLimits
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 # Migrations from an older version. Each is additive (new tables, which
 # metadata.create_all handles, plus the nullable columns in ADDED_COLUMNS);
 # anything more would need a real migration tool (Alembic).
 ADDITIVE_MIGRATIONS = {2: "add code_strategies and strategy_versions", 3: "add bars",
-                       4: "add strategy_presets", 5: "add evaluations", 6: "add prices.dividend and income"}
+                       4: "add strategy_presets", 5: "add evaluations", 6: "add prices.dividend and income",
+                       7: "add app_settings"}
 # Columns added to existing tables, as (table, column, SQL type); added when missing.
 ADDED_COLUMNS = (("prices", "dividend", "FLOAT"),)
 metadata = sa.MetaData()
@@ -166,6 +167,12 @@ bars = sa.Table(
     sa.Column("high", sa.Float, nullable=False),
     sa.Column("low", sa.Float, nullable=False),
     sa.Column("volume", sa.Float, nullable=False),
+)
+app_settings = sa.Table(  # one row: the Settings page (config.AppSettings), as JSON
+    "app_settings", metadata,
+    sa.Column("key", sa.String(32), primary_key=True),
+    sa.Column("value", sa.Text, nullable=False),
+    sa.Column("updated_at", sa.String(32), nullable=False),
 )
 strategy_presets = sa.Table(
     "strategy_presets", metadata,
@@ -583,6 +590,23 @@ class Store:
     def delete_preset(self, name: str) -> bool:
         with self.engine.begin() as conn:
             return conn.execute(strategy_presets.delete().where(strategy_presets.c.name == name)).rowcount > 0
+
+    # ---------- app settings ----------
+
+    def app_settings(self) -> AppSettings:
+        """The Settings page's values; defaults until they are first saved."""
+        rows = self._rows(sa.select(app_settings).where(app_settings.c.key == "app"))
+        return AppSettings.from_dict(json.loads(rows[0]["value"])) if rows else AppSettings()
+
+    def save_app_settings(self, values: AppSettings) -> AppSettings:
+        values.validate()
+        record = dict(value=json.dumps(values.to_dict(), sort_keys=True), updated_at=_now())
+        with self.engine.begin() as conn:
+            if conn.execute(sa.select(app_settings.c.key).where(app_settings.c.key == "app")).first():
+                conn.execute(app_settings.update().where(app_settings.c.key == "app").values(**record))
+            else:
+                conn.execute(app_settings.insert().values(key="app", **record))
+        return self.app_settings()
 
     # ---------- code strategies ----------
 
