@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 
-import type { PortfolioSummary } from "../types";
+import type { Grade, PortfolioSummary } from "../types";
 
 export function Panel({ title, extra, children, tight }: {
   title?: ReactNode; extra?: ReactNode; children: ReactNode; tight?: boolean;
@@ -29,6 +29,12 @@ export function Stat({ k, v, cls = "", small }: { k: string; v: ReactNode; cls?:
 
 export function Badge({ children, tone = "" }: { children: ReactNode; tone?: string }) {
   return <span className={`badge ${tone}`}>{children}</span>;
+}
+
+/** A backtest's grade against SPY: green good, yellow fine, orange danger, red fail. */
+export function GradeBadge({ grade }: { grade?: Grade | null }) {
+  if (!grade) return <span className="badge" title="Under a year, or run before grading existed">Not graded</span>;
+  return <span className={`badge grade-${grade.level}`} title={grade.reason}>{grade.label}</span>;
 }
 
 export function StatusBadge({ p }: { p: PortfolioSummary }) {

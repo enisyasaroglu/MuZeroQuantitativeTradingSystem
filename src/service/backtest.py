@@ -28,6 +28,37 @@ BENCHMARK = "SPY"
 WARMUP_TRADING_DAYS = 300  # price history before the start, for strategy lookbacks
 
 
+GRADES = {"green": "Good", "yellow": "Fine", "orange": "Danger", "red": "Fail"}
+GRADE_MIN_DAYS = 252  # under a year of trading days is too short to judge
+DRAWDOWN_TOLERANCE = 0.01  # a drawdown this close to SPY's counts as the same
+
+
+def grade(summary: dict) -> Optional[dict]:
+    """A colour for a backtest, judged against SPY over the same days.
+
+    Green when its Sharpe is at least SPY's, yellow at half of it, orange at
+    a quarter, red below that or when it did no better than cash (Sharpe at
+    or below zero). A max drawdown more than a point deeper than SPY's drops
+    it one colour. None for backtests under a year, or saved before SPY's
+    Sharpe was recorded."""
+    sharpe, spy = summary.get("sharpe"), summary.get("benchmark_sharpe")
+    if sharpe is None or spy is None or summary.get("days", 0) < GRADE_MIN_DAYS:
+        return None
+    sharpe, spy = round(sharpe, 2), round(spy, 2)  # as shown: SPY held through a backtest pays a fee and still ties
+    if sharpe <= 0:
+        return {"level": "red", "label": GRADES["red"],
+                "reason": f"Sharpe {sharpe:.2f}: no better than holding T-bills"}
+    ratio = 1.0 if spy <= 0 else sharpe / spy
+    levels = list(GRADES)
+    step = 0 if ratio >= 1 else 1 if ratio >= 0.5 else 2 if ratio >= 0.25 else 3
+    reason = f"Sharpe {sharpe:.2f} vs SPY {spy:.2f}" + ("" if spy <= 0 else f" ({ratio:.0%} of SPY's)")
+    deeper = summary["max_drawdown"] < summary["benchmark_max_drawdown"] - DRAWDOWN_TOLERANCE
+    if deeper:
+        step = min(step + 1, 3)
+        reason += f"; worst drawdown {summary['max_drawdown']:.0%} vs SPY {summary['benchmark_max_drawdown']:.0%}"
+    return {"level": levels[step], "label": GRADES[levels[step]], "reason": reason}
+
+
 class BacktestError(ValueError):
     pass
 
@@ -145,6 +176,9 @@ def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
         "benchmark_return": float(bench_values.iloc[-1] / config.initial_cash - 1),
         "days": len(days),
     }
+    bench_perf = performance([config.initial_cash, *bench_values], rf.to_numpy() * 252)
+    summary["benchmark_sharpe"] = bench_perf.get("sharpe")
+    summary["benchmark_max_drawdown"] = bench_perf.get("max_drawdown")
     return {
         "summary": summary,
         "curve": [{"date": row["date"], "equity": row["equity"], "drawdown": row["drawdown"],

@@ -67,7 +67,7 @@ from pydantic import BaseModel, Field
 from src.service.analytics import (TRADING_DAYS, expected_risk, performance, realised_risk, risk_free_daily,
                                    trading_activity)
 from src.service.alternative import macro_snapshot
-from src.service.backtest import BacktestError, load_history, run_backtest
+from src.service.backtest import BacktestError, grade, load_history, run_backtest
 from src.service.evaluation import (STRATEGY_ONLY, EvaluationSpec, StrategySpec, evaluate, prepare,
                                     report_markdown)
 from src.service.market import (INDICES, NAMES, RANGES, SECTORS, STOCKS, SYMBOL, VOLATILITY, LiveSource, QuoteHub,
@@ -729,18 +729,22 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
             invalid(exc)
         backtest_id = store.save_backtest(body.name, config, body.start.isoformat(), body.end.isoformat(),
                                           result["summary"], result)
-        return store.get_backtest(backtest_id)
+        return graded(store.get_backtest(backtest_id))
+
+    def graded(backtest: dict) -> dict:
+        backtest["summary"]["grade"] = grade(backtest["summary"])
+        return backtest
 
     @app.get("/api/backtests")
     def list_backtests():
-        return store.list_backtests()
+        return [graded(b) for b in store.list_backtests()]
 
     @app.get("/api/backtests/{backtest_id}")
     def get_backtest(backtest_id: int):
         found = store.get_backtest(backtest_id)
         if found is None:
             raise HTTPException(404, f"No backtest {backtest_id}")
-        return found
+        return graded(found)
 
     # ----- evaluations (run in the background; the app polls their progress) -----
 

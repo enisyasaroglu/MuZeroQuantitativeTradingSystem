@@ -5,7 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api } from "../api";
 import { DrawdownArea, Legend, MultiLine } from "../components/charts";
 import { DEFAULT_LIMITS, describeLimits, RiskLimitsForm } from "../components/RiskLimitsForm";
-import { Badge, ErrorBox, Loading, Panel, Stat, Table } from "../components/ui";
+import { Badge, ErrorBox, GradeBadge, Loading, Panel, Stat, Table } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
 import type { Backtest, Execution, RiskLimits, StrategyParams } from "../types";
 import { AssetPicker } from "../components/AssetPicker";
@@ -85,8 +85,10 @@ export default function Backtests() {
 
       {id && (selected.isError ? <ErrorBox error={selected.error} /> : selected.data ? <Result b={selected.data} /> : <Loading />)}
 
-      <Panel title="Saved backtests">
+      <Panel title="Saved backtests" extra="Grade: Sharpe against SPY's over the same days">
+        <GradeLegend />
         <Table rows={history.data} empty="No backtests yet." columns={[
+          { key: "grade", label: "Grade", render: (b) => <GradeBadge grade={b.summary.grade} /> },
           { key: "name", label: "Name", render: (b) => <Link to={`/strategies/backtest/${b.id}`}>{b.name}</Link> },
           { key: "strategy", label: "Strategy",
             render: (b) => <><StrategyName name={b.config.strategy} /> <span className="muted small">{formatParams(b.config.strategy_params)}</span></> },
@@ -95,11 +97,25 @@ export default function Backtests() {
             render: (b) => <span className={tone(b.summary.total_return)}>{signedPct(b.summary.total_return)}</span> },
           { key: "bench", label: "Benchmark", right: true, render: (b) => signedPct(b.summary.benchmark_return) },
           { key: "sharpe", label: "Sharpe", right: true, render: (b) => num(b.summary.sharpe) },
+          { key: "spy_sharpe", label: "SPY Sharpe", right: true,
+            render: (b) => b.summary.benchmark_sharpe == null ? "–" : num(b.summary.benchmark_sharpe) },
           { key: "dd", label: "Max DD", right: true, render: (b) => pct(b.summary.max_drawdown) },
           { key: "created_at", label: "Run at (UTC)" },
         ]} />
       </Panel>
     </div>
+  );
+}
+
+function GradeLegend() {
+  return (
+    <p className="small muted row" style={{ gap: 8, flexWrap: "wrap", margin: "0 0 10px" }}>
+      <GradeBadge grade={{ level: "green", label: "Good", reason: "" }} /> Sharpe at least SPY's
+      <GradeBadge grade={{ level: "yellow", label: "Fine", reason: "" }} /> at least half
+      <GradeBadge grade={{ level: "orange", label: "Danger", reason: "" }} /> at least a quarter
+      <GradeBadge grade={{ level: "red", label: "Fail", reason: "" }} /> less, or no better than cash.
+      A drawdown deeper than SPY's drops one colour. Under a year is not graded.
+    </p>
   );
 }
 
@@ -112,7 +128,7 @@ export function Result({ b }: { b: Backtest }) {
   ];
   return (
     <div className="stack">
-      <Panel title={<span className="row">{b.name}<Badge>{b.start} → {b.end}</Badge></span>}
+      <Panel title={<span className="row">{b.name}<Badge>{b.start} → {b.end}</Badge><GradeBadge grade={b.summary.grade} /></span>}
         extra={describeLimits(b.config.risk).join(" · ")}>
         <div className="stats">
           <Stat k="Final equity" v={money(s.final_equity)} />
@@ -124,11 +140,15 @@ export function Result({ b }: { b: Backtest }) {
           <Stat k="Sortino" v={num(s.sortino)} />
           <Stat k="Volatility" v={pct(s.volatility)} />
           <Stat k="Max drawdown" v={pct(s.max_drawdown)} cls="bad" />
+          {s.benchmark_sharpe != null && <Stat k={`${s.benchmark} Sharpe`} v={num(s.benchmark_sharpe)} />}
+          {s.benchmark_max_drawdown != null && <Stat k={`${s.benchmark} max drawdown`} v={pct(s.benchmark_max_drawdown)} />}
           <Stat k="Orders" v={s.orders} small />
           <Stat k="Fees paid" v={money(s.commission)} small />
           <Stat k="Turnover / year" v={`${num(s.turnover_per_year, 1)}×`} small />
           <Stat k="Trading days" v={s.days} small />
         </div>
+        {b.summary.grade && <p className={`notice grade-note ${b.summary.grade.level}`} style={{ marginTop: 12 }}>
+          <b>{b.summary.grade.label}:</b> {b.summary.grade.reason}.</p>}
         <p className="small muted" style={{ marginTop: 10 }}>Sharpe and Sortino over the risk-free rate:{" "}
           {s.risk_free ?? "0% (saved before the T-bill rate was used)"}.</p>
       </Panel>

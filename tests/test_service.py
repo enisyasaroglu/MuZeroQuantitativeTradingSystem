@@ -485,7 +485,9 @@ def test_api_runs_and_stores_backtests(api):
     result = response.json()
     assert result["summary"]["days"] == 60 and len(result["result"]["curve"]) == 60
     assert {"benchmark", "equal_weight"} <= set(result["result"]["curve"][0])
-    assert secured.get("/api/backtests").json()[0]["name"] == "managed momentum"
+    listed = secured.get("/api/backtests").json()[0]
+    assert listed["name"] == "managed momentum"
+    assert listed["summary"]["grade"] is None  # 60 days: too short to grade
     assert secured.get(f"/api/backtests/{result['id']}").status_code == 200
     too_early = {**body, "start": "2024-01-10"}
     assert secured.post("/api/backtests", json=too_early, headers=AUTH).status_code == 422
@@ -528,6 +530,38 @@ def test_backtests_always_benchmark_spy_without_trading_it(settings):
     expected = market.full.adjusted["SPY"].iloc[-1] / market.full.adjusted["SPY"].iloc[-30] - 1
     assert result["summary"]["benchmark_return"] == pytest.approx(expected)
     assert {o["symbol"] for o in result["orders"]} == {"EFA", "TLT"}
+    spy = market.full.adjusted["SPY"].iloc[-30:]
+    drawdown = (spy / spy.cummax() - 1).min()
+    assert result["summary"]["benchmark_max_drawdown"] == pytest.approx(drawdown)
+    assert result["summary"]["benchmark_sharpe"] is not None
+
+
+@pytest.mark.parametrize("sharpe, drawdown, level", [
+    (0.9, -0.20, "green"),    # at least SPY's Sharpe
+    (0.798, -0.30, "green"),  # equal to two decimals: SPY itself, after its purchase fee
+    (0.4, -0.20, "yellow"),   # at least half
+    (0.2, -0.20, "orange"),   # at least a quarter
+    (0.1, -0.20, "red"),      # below a quarter
+    (0.9, -0.40, "yellow"),   # SPY's Sharpe but a deeper drawdown: one colour down
+    (0.4, -0.305, "yellow"),  # within a point of SPY's drawdown counts as the same
+    (0.1, -0.40, "red"),      # red cannot drop further
+    (-0.1, -0.05, "red"),     # no better than cash
+])
+def test_backtests_are_graded_against_spy(sharpe, drawdown, level):
+    from src.service.backtest import grade
+
+    summary = {"sharpe": sharpe, "max_drawdown": drawdown, "benchmark_sharpe": 0.8,
+               "benchmark_max_drawdown": -0.30, "days": 300}
+    assert grade(summary)["level"] == level
+
+
+def test_short_or_old_backtests_are_not_graded():
+    from src.service.backtest import grade
+
+    summary = {"sharpe": 1.0, "max_drawdown": -0.1, "benchmark_sharpe": 0.5, "benchmark_max_drawdown": -0.2}
+    assert grade({**summary, "days": 251}) is None
+    assert grade({"sharpe": 1.0, "max_drawdown": -0.1, "days": 500}) is None  # saved before SPY's Sharpe
+    assert grade({**summary, "days": 252, "benchmark_sharpe": -0.3})["level"] == "green"  # beat a losing SPY
 
 
 def test_portfolio_summaries_include_returns_for_every_period():

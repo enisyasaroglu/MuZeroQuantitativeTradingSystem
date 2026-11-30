@@ -259,6 +259,14 @@ export interface Strategy {
   portfolios: string[];
 }
 
+export type GradeLevel = "green" | "yellow" | "orange" | "red";
+
+export interface Grade {
+  level: GradeLevel;
+  label: string;   // Good, Fine, Danger, Fail
+  reason: string;
+}
+
 export interface BacktestSummary extends Performance {
   final_equity: number;
   orders: number;
@@ -267,6 +275,9 @@ export interface BacktestSummary extends Performance {
   risk_events: Record<string, number>;
   benchmark: string;
   benchmark_return: number;
+  benchmark_sharpe?: number | null;        // missing in backtests saved before grading
+  benchmark_max_drawdown?: number | null;
+  grade?: Grade | null;                     // null: under a year, or saved before grading
   days: number;
   execution?: Execution;  // missing in backtests saved before the option existed (same close)
   risk_free?: string;     // what Sharpe and Sortino are measured over; missing before the T-bill rate was used
