@@ -6,7 +6,7 @@ import { api } from "../api";
 import { AssetPicker } from "../components/AssetPicker";
 import { DEFAULT_LIMITS, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { ErrorBox, Panel } from "../components/ui";
-import { ParamFields, paramsFromUrl, PresetSelect, useParamSpec } from "../components/StrategySettings";
+import { ParamFields, paramsFromUrl, PresetSelect, useParamSpec, useStrategyName } from "../components/StrategySettings";
 import type { Broker, Execution, RebalanceFrequency, RiskLimits, StrategyParams } from "../types";
 
 /** When orders are filled. Next close is realistic: an order decided after the close can only trade the next day. */
@@ -22,19 +22,23 @@ export function ExecutionSelect({ value, onChange }: { value: Execution; onChang
   );
 }
 
-/** The learned agent, built-in strategies, and saved code strategies pinned to their latest version.
- * Picking a strategy that only trades fixed assets (MuZero) passes those assets to `onRequiredTickers`. */
-export function StrategySelect({ value, onChange, onRequiredTickers }: {
+/** The learned agent, built-in strategies with their variants, and saved code strategies pinned to their
+ * latest version. Picking a strategy that trades fixed assets (MuZero, Dual Momentum) passes those assets to
+ * `onRequiredTickers`; one that needs some assets among others (Trend with Hedge) passes them to `onNeedsTickers`. */
+export function StrategySelect({ value, onChange, onRequiredTickers, onNeedsTickers }: {
   value: string; onChange: (v: string) => void; onRequiredTickers?: (tickers: string[]) => void;
+  onNeedsTickers?: (tickers: string[]) => void;
 }) {
   const strategies = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
   const coded = useQuery({ queryKey: ["code-strategies"], queryFn: api.codeStrategies });
-  const known = new Set([...(strategies.data ?? []).map((s) => s.name), ...(coded.data ?? []).map((c) => c.reference)]);
+  const known = new Set([...(strategies.data ?? []).flatMap((s) => [s.name, ...(s.variants ?? []).map((v) => v.name)]),
+    ...(coded.data ?? []).map((c) => c.reference)]);
   const learned = (strategies.data ?? []).filter((s) => s.kind === "learned");
   const pick = (name: string) => {
     onChange(name);
-    const required = strategies.data?.find((s) => s.name === name)?.required_tickers;
-    if (required?.length) onRequiredTickers?.(required);
+    const base = strategies.data?.find((s) => s.name === name || s.variants?.some((v) => v.name === name));
+    if (base?.required_tickers?.length) onRequiredTickers?.(base.required_tickers);
+    if (base?.needs_tickers?.length) onNeedsTickers?.(base.needs_tickers);
   };
   return (
     <select value={value} onChange={(e) => pick(e.target.value)}>
@@ -46,7 +50,8 @@ export function StrategySelect({ value, onChange, onRequiredTickers }: {
       )}
       <optgroup label="Built-in">
         {(strategies.data ?? []).filter((s) => s.kind === "built-in")
-          .map((s) => <option key={s.name} value={s.name}>{s.title ?? s.name}</option>)}
+          .flatMap((s) => [<option key={s.name} value={s.name}>{s.title ?? s.name}</option>,
+            ...(s.variants ?? []).map((v) => <option key={v.name} value={v.name}>{v.title}</option>)])}
       </optgroup>
       {!!coded.data?.length && (
         <optgroup label="Your strategies (latest version)">
@@ -75,10 +80,12 @@ export default function NewPortfolio() {
   const appSettings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
   const brokerStatus = useQuery({ queryKey: ["broker"], queryFn: api.broker });
   const strategies = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
+  const nameOf = useStrategyName();
 
   // A strategy that should not trade daily (the stock ranker, trend following) starts on its own schedule.
   const scheduleFor = (name: string, fallback: RebalanceFrequency): RebalanceFrequency => {
-    const recommended = strategies.data?.find((s) => s.name === name)?.recommended_rebalance;
+    const recommended = strategies.data?.find((s) => s.name === name || s.variants?.some((v) => v.name === name))
+      ?.recommended_rebalance;
     return recommended && recommended !== "daily" ? recommended : fallback;
   };
   const pickStrategy = (name: string) => {
@@ -137,8 +144,9 @@ export default function NewPortfolio() {
                 <span className="hint">Lower case letters, digits, _ or -</span>
               </label>
               <label className="field">Strategy
-                <StrategySelect value={strategy} onChange={pickStrategy} onRequiredTickers={setTickers} />
-                <span className="hint"><Link to="/library">What each strategy does</Link></span>
+                <StrategySelect value={strategy} onChange={pickStrategy} onRequiredTickers={setTickers}
+                  onNeedsTickers={(needed) => setTickers((t) => [...t, ...needed.filter((n) => !t.includes(n))])} />
+                <span className="hint"><code>{nameOf(strategy).code}</code> · <Link to="/library">What each strategy does</Link></span>
               </label>
               <PresetSelect onLoad={(p) => { setStrategy(p.strategy); setStrategyParams(p.params); }} />
             </div>

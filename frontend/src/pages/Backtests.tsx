@@ -9,13 +9,12 @@ import { Badge, ErrorBox, Loading, Panel, Stat, Table } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
 import type { Backtest, Execution, RiskLimits, StrategyParams } from "../types";
 import { AssetPicker } from "../components/AssetPicker";
-import { formatParams, ParamFields, paramsFromUrl, PresetSelect, useParamSpec, useStrategyTitle } from "../components/StrategySettings";
+import { formatParams, ParamFields, paramsFromUrl, PresetSelect, StrategyName, useParamSpec } from "../components/StrategySettings";
 import { ExecutionSelect, StrategySelect } from "./NewPortfolio";
 
 const isoDaysAgo = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString().slice(0, 10);
 
 export default function Backtests() {
-  const titleOf = useStrategyTitle();
   const { id } = useParams();
   const [search] = useSearchParams();  // the Strategy Library can pre-fill strategy, settings and assets
   const navigate = useNavigate();
@@ -60,7 +59,8 @@ export default function Backtests() {
         <Panel title="New backtest">
           <div className="fields">
             <label className="field">Name<input value={name} onChange={(e) => setName(e.target.value)} placeholder="optional" /></label>
-            <label className="field">Strategy<StrategySelect value={strategy} onChange={pickStrategy} onRequiredTickers={setTickers} /></label>
+            <label className="field">Strategy<StrategySelect value={strategy} onChange={pickStrategy} onRequiredTickers={setTickers}
+              onNeedsTickers={(needed) => setTickers((t) => [...t, ...needed.filter((n) => !t.includes(n))])} /></label>
             <PresetSelect onLoad={(p) => { setStrategy(p.strategy); setParams(p.params); }} />
             <ParamFields spec={spec} value={params} onChange={setParams} />
             <ExecutionSelect value={execution} onChange={setExecution} />
@@ -89,7 +89,7 @@ export default function Backtests() {
         <Table rows={history.data} empty="No backtests yet." columns={[
           { key: "name", label: "Name", render: (b) => <Link to={`/strategies/backtest/${b.id}`}>{b.name}</Link> },
           { key: "strategy", label: "Strategy",
-            render: (b) => <>{titleOf(b.config.strategy)} <span className="muted small">{formatParams(b.config.strategy_params)}</span></> },
+            render: (b) => <><StrategyName name={b.config.strategy} /> <span className="muted small">{formatParams(b.config.strategy_params)}</span></> },
           { key: "period", label: "Period", render: (b) => `${b.start} → ${b.end}` },
           { key: "ret", label: "Return", right: true,
             render: (b) => <span className={tone(b.summary.total_return)}>{signedPct(b.summary.total_return)}</span> },

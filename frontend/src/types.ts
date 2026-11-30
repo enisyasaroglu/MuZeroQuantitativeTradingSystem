@@ -232,10 +232,17 @@ export interface RiskReport {
   limits: RiskLimits;
 }
 
+export interface StrategyVariant {
+  name: string;   // its code, stored with portfolios
+  title: string;
+  params: StrategyParams;
+}
+
 export interface Strategy {
   name: string;
   title: string;             // what the app shows: "Risk Parity" for risk_parity
-  aliases?: Record<string, string>;  // other names stored with portfolios, and their titles
+  strategy_code?: string;    // shown under the title: "risk_parity_base" for the default settings
+  variants?: StrategyVariant[];  // named versions with fixed settings ("market_hedge_adv")
   kind: "learned" | "built-in" | "code";
   summary: string;
   details: string;
@@ -243,7 +250,8 @@ export interface Strategy {
   param_spec?: ParamSpec[];  // built-in strategies only
   recommended_rebalance?: RebalanceFrequency;  // the schedule a new portfolio starts with
   code?: string | null;      // a built-in's logic as editor code; null for the learned agent
-  required_tickers?: string[];  // a learned agent trades only the assets it was trained on
+  required_tickers?: string[];  // the strategy trades exactly these assets
+  needs_tickers?: string[];     // the portfolio must include these assets
   about?: StrategyAbout | null; // built-ins and the learned agent; null for your own code
   model?: Record<string, unknown> | null;  // a learned agent: what was trained, on what data
   lookback_days: number | null;

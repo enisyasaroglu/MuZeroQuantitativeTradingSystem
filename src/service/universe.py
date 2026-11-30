@@ -133,11 +133,19 @@ PLD|Prologis|Real Estate
 """
 
 _ETF_SECTORS = {"equity": "Equity ETF", "bond": "Bond ETF", "commodity": "Commodity ETF"}
+# ETFs the service trades beyond the six research ETFs. SH counts as equity for class
+# limits although it moves opposite to stocks: it is a bet on the stock market.
+_EXTRA_ETFS = (
+    Instrument("SH", "ProShares Short S&P500 (inverse)", "equity", "etf", "Inverse Equity ETF"),
+    Instrument("AGG", "iShares Core US Aggregate Bond", "bond", "etf", "Bond ETF"),
+    Instrument("BIL", "SPDR Bloomberg 1-3 Month T-Bill", "bond", "etf", "Bond ETF"),
+)
 
 
 def _build() -> List[Instrument]:
     items = [Instrument(a.ticker, a.name, a.asset_class.value, "etf", _ETF_SECTORS[a.asset_class.value])
              for a in research_etfs()]
+    items.extend(_EXTRA_ETFS)
     for line in _STOCKS.strip().splitlines():
         ticker, name, sector = line.split("|")
         items.append(Instrument(ticker, name, "equity", "stock", sector))

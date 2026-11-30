@@ -173,8 +173,11 @@ class PortfolioConfig:
         strategy = get_strategy(self.strategy, store, self.strategy_params)
         required = getattr(strategy, "required_tickers", None)
         if required and set(self.tickers) != set(required):
-            raise ValueError(f"{self.strategy} was trained on exactly {list(required)}; "
+            raise ValueError(f"{self.strategy} trades exactly {list(required)}; "
                              f"this portfolio has {list(self.tickers)}")
+        missing = sorted(set(getattr(strategy, "needs_tickers", ())) - set(self.tickers))
+        if missing:
+            raise ValueError(f"{self.strategy} needs {missing} among the portfolio's assets")
         unknown = [t for t in self.tickers if not is_known(t)]
         if unknown:
             raise ValueError(f"Unknown tickers: {unknown}")

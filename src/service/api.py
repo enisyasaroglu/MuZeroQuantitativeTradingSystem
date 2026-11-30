@@ -617,7 +617,8 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         built_in = [{**describe(s), "portfolios": [p["portfolio_id"] for p in portfolios
                                                    if canonical_name(p["strategy"]) == name]}
                     for name, s in all_strategies().items()]
-        coded = [{"name": s["name"], "title": s["name"], "kind": "code", "summary": s["description"], "details": "",
+        coded = [{"name": s["name"], "title": s["name"], "strategy_code": f"user:{s['name']}", "kind": "code",
+                  "summary": s["description"], "details": "",
                   "params": {"latest_version": s["latest_version"]}, "lookback_days": None,
                   "portfolios": using_code(s["name"], portfolios)} for s in store.list_code_strategies()]
         return built_in + coded

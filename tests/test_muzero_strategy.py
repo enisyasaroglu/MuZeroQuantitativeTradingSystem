@@ -73,7 +73,7 @@ def test_it_refuses_other_assets_and_missing_bars(muzero):
     with pytest.raises(InsufficientHistory, match="daily bars"):
         no_bars = PriceHistory(history.adjusted, history.close)
         muzero.target_weights(no_bars.adjusted, StrategyContext(no_bars, holdings()))
-    with pytest.raises(ValueError, match="trained on exactly"):
+    with pytest.raises(ValueError, match="trades exactly"):
         PortfolioConfig(strategy="muzero", tickers=("SPY", "TLT")).validate()
 
 

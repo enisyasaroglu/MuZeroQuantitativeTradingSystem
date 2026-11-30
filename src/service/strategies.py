@@ -1042,14 +1042,264 @@ class StrategyBlend(BuiltIn):
         return sum(weights) / len(weights)
 
 
+INVERSE_FUND_RISKS = (
+    "SH resets daily: over weeks of choppy markets it loses more than the S&P 500's fall would suggest",
+    "A fee of about 0.9% a year, and a quick rebound after a switch loses on the way down and the way up")
+
+
+class MarketHedge(BuiltIn):
+    """The S&P 500 in an uptrend, an inverse S&P 500 fund in a downtrend: it can gain while the market falls.
+
+    SPY is held while it trades above its moving average. Below it, the
+    money moves to SH, a fund that returns the opposite of the S&P 500's
+    daily move: the portfolio profits from a lasting decline instead of
+    only stepping aside, without borrowing shares or a margin account.
+    With a band, a price within that distance of the average counts as
+    no clear trend and the money waits in cash. It holds one fund at a
+    time, so its portfolio needs a largest-position limit of 100%.
+    """
+
+    name = "market_hedge"
+    required_tickers = ("SH", "SPY")
+    PARAMS = {
+        "window": Param("Moving average (days)", 200, 20, 300,
+                        help="SPY above this average is an uptrend, below it a downtrend. Longer: fewer false "
+                             "switches, later turns. Shorter: quicker, more whipsaws.",
+                        source="200 days: about Faber's ten-month average (2007)"),
+        "band": Param("Neutral band", 0.0, 0.0, 0.10, integer=False,
+                      help="Within this distance of the average (0.02 = 2%) the trend counts as unclear and the "
+                           "money waits in cash, so small crossings do not flip the portfolio from long to short.",
+                      source="0: Faber's plain rule. Bands against whipsaws are common practice; no level is "
+                             "tested evidence"),
+        "hedge": Param("Share hedged in a downtrend", 1.0, 0.0, 1.0, integer=False,
+                       help="How much of the money goes to SH in a downtrend; the rest waits in cash. 0 makes it "
+                            "a plain trend filter that steps aside.",
+                       source="1: fully short the market in a downtrend; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="Trends in the stock market tend to persist for months, so the same rule that keeps a trend "
+                  "follower out of a long decline can also bet on the decline continuing. Trend-following funds "
+                  "go short in downtrends; an inverse fund does that with an ordinary purchase.",
+        strengths=("Can make money in long bear markets such as 2008 and 2022, not only avoid losses",
+                   "No borrowing or margin: SH is bought like any fund, and can lose at most what was put in",
+                   "One readable rule, checked against one average"),
+        weaknesses=INVERSE_FUND_RISKS + (
+            "Whipsaws cost double: in a sideways market it is short at the lows and long at the highs",
+            "A single fund: no diversification beyond the S&P 500"),
+        suits="Long, persistent trends in either direction, such as 2008 or 2022. It does badly in sharp "
+              "V-shaped recoveries (2020) and in sideways markets that cross the average often.",
+        in_practice="Managed-futures (CTA) funds short stock index futures in downtrends; private investors use "
+                    "inverse ETFs for the same exposure without a margin account.",
+        references=("Faber (2007), A quantitative approach to tactical asset allocation, Journal of Wealth "
+                    "Management 9(4)",
+                    "Moskowitz, Ooi and Pedersen (2012), Time series momentum, Journal of Financial Economics "
+                    "104(2)",
+                    "Cheng and Madhavan (2009), The dynamics of leveraged and inverse exchange-traded funds, "
+                    "Journal of Investment Management 7(4)"))
+    CODE = """
+# Market hedge: SPY while it is more than {band} above its {window}-day average;
+# SH (the inverse S&P 500 fund), {hedge} of the money, while it is more than {band}
+# below; cash in between.
+def initialize(context):
+    context.lookback = {window}
+
+def target_weights(context, data):
+    prices = data.history()
+    price, average = prices["SPY"].iloc[-1], sma(prices, {window})["SPY"]
+    if price > average * (1 + {band}):
+        return {{"SPY": 1.0}}
+    if price < average * (1 - {band}):
+        return {{"SH": {hedge}}}
+    return {{}}
+"""
+
+    @property
+    def lookback(self):
+        return self.window
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        weights = pd.Series(0.0, index=prices.columns)
+        price, average = prices["SPY"].iloc[-1], prices["SPY"].rolling(self.window).mean().iloc[-1]
+        if price > average * (1 + self.band):
+            weights["SPY"] = 1.0
+        elif price < average * (1 - self.band):
+            weights["SH"] = self.hedge
+        return weights
+
+
+class DualMomentum(BuiltIn):
+    """Antonacci's Global Equities Momentum: the stronger of US and world stocks while they beat T-bills.
+
+    Relative momentum picks between US (SPY) and developed international
+    (EFA) stocks by their return over the window. Absolute momentum then
+    asks whether US stocks returned more than Treasury bills (BIL) over
+    the same window; if not, the money goes to US bonds (AGG). It holds
+    one fund at a time and is checked once a month, so its portfolio
+    needs a largest-position limit of 100%. With multi-horizon scoring,
+    each fund is scored by the average of its returns over the window and
+    a half, a quarter and a twelfth of it, so the result depends less on
+    one choice of lookback.
+    """
+
+    name = "dual_momentum"
+    REBALANCE = "monthly"
+    required_tickers = ("AGG", "BIL", "EFA", "SPY")
+    PARAMS = {
+        "window": Param("Lookback (days)", 252, 63, 252,
+                        help="Returns over this period decide. Shorter reacts faster to turns but switches more "
+                             "often on noise.",
+                        source="252 days (12 months): Antonacci's lookback (2014)"),
+        "multi_horizon": Param("Multi-horizon scoring", 0, 0, 1, switch=True,
+                               help="Score by the average return over the full, half, quarter and twelfth of the "
+                                    "lookback (12, 6, 3 and 1 months by default) instead of the full lookback only.",
+                               source="Off: Antonacci's single lookback. Averaging lookbacks is a common way to "
+                                      "lower the luck of one window; not tested evidence here"),
+    }
+    ABOUT = About(
+        principle="Relative momentum (the asset that rose more keeps outperforming for a while) chooses between "
+                  "US and international stocks; absolute momentum (an asset that beat cash tends to keep doing "
+                  "so) decides whether to own stocks at all. Together they ride equity bull markets and sit in "
+                  "bonds through long bear markets.",
+        strengths=("Sat in bonds through most of the 2000-02 and 2008 bear markets in published tests",
+                   "At most one trade a month, so low costs", "Widely published and easy to check"),
+        weaknesses=("Holds one fund, so a wrong switch costs the whole portfolio",
+                    "Late at turning points: it can sell near a bottom and buy back higher, as in 2018 and 2020",
+                    "Results since the book (2014) have trailed its published backtest"),
+        suits="Long trends and long bear markets. It does badly in sharp, quick sell-offs that recover "
+              "within months.",
+        in_practice="Popular with private investors and model-portfolio services; institutions use the same two "
+                    "kinds of momentum across many more assets.",
+        references=("Antonacci (2014), Dual Momentum Investing, McGraw-Hill",
+                    "Jegadeesh and Titman (1993), Returns to buying winners and selling losers, Journal of "
+                    "Finance 48(1)",
+                    "Moskowitz, Ooi and Pedersen (2012), Time series momentum, Journal of Financial Economics "
+                    "104(2)"))
+
+    def horizons(self):
+        if not self.multi_horizon:
+            return (self.window,)
+        return (self.window, self.window // 2, self.window // 4, self.window // 12)
+
+    @property
+    def lookback(self):
+        return self.window + 1
+
+    def editor_code(self):
+        days = self.horizons()
+        score = (f"returns(prices, days={days[0]})" if len(days) == 1 else
+                 "(" + " + ".join(f"returns(prices, days={d})" for d in days) + f") / {len(days)}")
+        return (f"# Dual momentum (Global Equities Momentum): if US stocks (SPY) scored more than\n"
+                f"# T-bills (BIL), hold whichever of SPY and EFA scored more; otherwise US bonds (AGG).\n"
+                f"def initialize(context):\n    context.lookback = {self.lookback}\n\n"
+                f"def target_weights(context, data):\n    prices = data.history()\n    score = {score}\n"
+                f"    if score[\"SPY\"] <= score[\"BIL\"]:\n        return {{\"AGG\": 1.0}}\n"
+                f"    return {{\"SPY\": 1.0}} if score[\"SPY\"] >= score[\"EFA\"] else {{\"EFA\": 1.0}}\n")
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        days = self.horizons()
+        parts = [prices.iloc[-1] / prices.iloc[-1 - d] - 1.0 for d in days]
+        score = parts[0] if len(parts) == 1 else sum(parts[1:], parts[0]) / len(parts)
+        weights = pd.Series(0.0, index=prices.columns)
+        if score["SPY"] <= score["BIL"]:
+            weights["AGG"] = 1.0
+        else:
+            weights["SPY" if score["SPY"] >= score["EFA"] else "EFA"] = 1.0
+        return weights
+
+
+class TrendHedge(BuiltIn):
+    """The trend filter, but while the S&P 500 falls, the cash it leaves goes to an inverse S&P 500 fund.
+
+    Every asset except SH gets an equal share, held while the asset
+    trades above its moving average. The shares of assets below it are
+    cash, as in the trend filter, unless SPY itself is below its average:
+    then that cash goes to SH, which gains when the US market falls. The
+    hedge setting scales how much of it does. The portfolio needs SPY and
+    SH among its assets.
+    """
+
+    name = "trend_hedge"
+    needs_tickers = ("SH", "SPY")
+    PARAMS = {
+        "window": Param("Moving average (days)", 200, 20, 300,
+                        help="An asset is held while it trades above this average, and the market counts as "
+                             "falling while SPY is below it. Longer: fewer false signals, later turns.",
+                        source="200 days: about Faber's ten-month average (2007)"),
+        "hedge": Param("Share of idle cash hedged", 1.0, 0.0, 1.0, integer=False,
+                       help="How much of the cash left by assets in a downtrend goes to SH while SPY is also in a "
+                            "downtrend. 0 makes it the plain trend filter.",
+                       source="1: all of it; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="The trend filter steps out of falling assets. When the whole US market is falling as well, "
+                  "the cash it leaves can bet on the decline continuing, through a fund that rises as the S&P "
+                  "500 falls, instead of earning nothing.",
+        strengths=("Keeps the trend filter's diversification across assets",
+                   "Earns in long equity bear markets with money that would otherwise sit in cash",
+                   "Hedges only while the market itself is falling, so not in an isolated sell-off of one asset"),
+        weaknesses=INVERSE_FUND_RISKS + (
+            "SH falls if the market rebounds before the averages turn, on top of the assets bought back late",
+            "Shorting US stocks hedges equity holdings, not falling bonds or gold"),
+        suits="Long bear markets in US stocks with a mix of assets, such as 2008 or 2022. It does badly in sharp "
+              "V-shaped recoveries and in sideways markets.",
+        in_practice="Tactical allocation funds that overlay a short index position when their trend signals turn "
+                    "negative; trend-following funds do the same with futures.",
+        references=("Faber (2007), A quantitative approach to tactical asset allocation, Journal of Wealth "
+                    "Management 9(4)",
+                    "Hurst, Ooi and Pedersen (2017), A century of evidence on trend-following investing, "
+                    "Journal of Portfolio Management 44(1)",
+                    "Cheng and Madhavan (2009), The dynamics of leveraged and inverse exchange-traded funds, "
+                    "Journal of Investment Management 7(4)"))
+    CODE = """
+# Trend with hedge: an equal share of every asset except SH, held while the asset is
+# above its {window}-day average. While SPY is below its own average, {hedge} of the
+# cash left by the assets in a downtrend goes to SH (the inverse S&P 500 fund).
+def initialize(context):
+    context.lookback = {window}
+
+def target_weights(context, data):
+    prices = data.history()
+    above = prices.iloc[-1] > sma(prices, {window})
+    assets = [a for a in data.assets if a != "SH"]
+    weights = {{a: 1.0 / len(assets) for a in assets if above[a]}}
+    if not above["SPY"]:
+        weights["SH"] = {hedge} * (1.0 - sum(weights.values()))
+    return weights
+"""
+
+    @property
+    def lookback(self):
+        return self.window
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        above = prices.iloc[-1] > prices.rolling(self.window).mean().iloc[-1]
+        assets = [a for a in prices.columns if a != "SH"]
+        weights = pd.Series(0.0, index=prices.columns)
+        for a in assets:
+            if above[a]:
+                weights[a] = 1.0 / len(assets)
+        if not above["SPY"]:
+            weights["SH"] = self.hedge * (1.0 - sum(weights[a] for a in assets))
+        return weights
+
+
 BUILT_IN: Dict[str, type] = {
     cls.name: cls
     for cls in (EqualWeight, RiskParity, Momentum, TrendFilter, InverseVolatility, MovingAverageCrossover,
                 HierarchicalRiskParity, MinimumVariance, ShortTermReversal, StockRanker, VolatilityScaledTrend,
-                VolatilityManaged, BlackLitterman, StrategyBlend)
+                VolatilityManaged, BlackLitterman, StrategyBlend, MarketHedge, DualMomentum, TrendHedge)
 }
-# Names used before strategies had settings; existing portfolios still name them.
-ALIASES: Dict[str, Tuple[str, dict]] = {"momentum_top3": ("momentum", {"k": 3, "window": 126})}
+# Named variants with fixed settings. A strategy's code is "<name>_base" for its
+# default settings and "<name>_adv" for its advanced variant; momentum_top3 is an
+# older name that existing portfolios still use.
+ALIASES: Dict[str, Tuple[str, dict]] = {
+    "momentum_top3": ("momentum", {"k": 3, "window": 126}),
+    "market_hedge_adv": ("market_hedge", {"band": 0.02}),
+    "dual_momentum_adv": ("dual_momentum", {"multi_horizon": 1}),
+}
 STRATEGIES: Dict[str, Strategy] = {name: cls() for name, cls in BUILT_IN.items()}  # with default settings
 _LEARNED: Optional[Dict[str, Strategy]] = None
 _LEARNED_VARIANTS: Dict[Tuple[str, str], Strategy] = {}  # one loaded network per (agent, settings)
@@ -1083,8 +1333,15 @@ def all_strategies() -> Dict[str, Strategy]:
     return {**learned_strategies(), **STRATEGIES}
 
 
+def _strip_base(name: str) -> str:
+    """equal_weight_base -> equal_weight: a strategy's code for its default settings."""
+    base = name.removesuffix("_base")
+    return base if base != name and (base in BUILT_IN or base in learned_strategies()) else name
+
+
 def canonical_name(name: str) -> str:
-    """The catalogue name behind an alias (momentum_top3 -> momentum)."""
+    """The catalogue name behind a code or alias (momentum_top3 -> momentum, risk_parity_base -> risk_parity)."""
+    name = _strip_base(name)
     return ALIASES[name][0] if name in ALIASES else name
 
 
@@ -1095,7 +1352,8 @@ TITLES: Dict[str, str] = {
     "ma_crossover": "Moving-Average Crossover", "hrp": "Hierarchical Risk Parity", "min_variance": "Minimum Variance",
     "reversal": "Short-Term Reversal", "stock_ranker": "Stock Ranker", "vol_trend": "Volatility-Scaled Trend",
     "vol_managed": "Volatility-Managed", "black_litterman": "Black-Litterman", "blend": "Strategy Blend",
-    "muzero": "MuZero Agent",
+    "market_hedge": "Market Hedge", "market_hedge_adv": "Market Hedge (Advanced)", "dual_momentum": "Dual Momentum",
+    "dual_momentum_adv": "Dual Momentum (Advanced)", "trend_hedge": "Trend with Hedge", "muzero": "MuZero Agent",
 }
 
 
@@ -1104,13 +1362,20 @@ def title(name: str) -> str:
     return TITLES.get(name, name)
 
 
+def code_of(name: str) -> str:
+    """The code the app shows under a strategy's title: "<name>_base" for its default
+    settings, the variant's own name for a variant ("risk_parity" -> "risk_parity_base")."""
+    return name if name in ALIASES else f"{name}_base"
+
+
 def describe(strategy: Strategy) -> dict:
     """Name, plain-language description, settings and lookback, for the API."""
     doc = (type(strategy).__doc__ or "").strip()
     summary, _, details = doc.partition("\n\n")
     spec = getattr(strategy, "PARAMS", {})
-    return {"name": strategy.name, "title": title(strategy.name),
-            "aliases": {a: title(a) for a, (target, _) in ALIASES.items() if target == strategy.name},
+    return {"name": strategy.name, "title": title(strategy.name), "strategy_code": code_of(strategy.name),
+            "variants": [{"name": a, "title": title(a), "params": fixed}
+                         for a, (target, fixed) in ALIASES.items() if target == strategy.name],
             "summary": " ".join(summary.split()),
             "details": " ".join(details.split()), "params": strategy.params, "lookback_days": strategy.lookback,
             "param_spec": [p.spec(k) for k, p in spec.items()],
@@ -1119,7 +1384,8 @@ def describe(strategy: Strategy) -> dict:
             "recommended_rebalance": getattr(strategy, "REBALANCE", "daily"),
             "about": asdict(strategy.ABOUT) if getattr(strategy, "ABOUT", None) else None,
             "model": getattr(strategy, "model_info", None),  # a trained agent: what was trained, on what
-            "required_tickers": list(getattr(strategy, "required_tickers", ()))}
+            "required_tickers": list(getattr(strategy, "required_tickers", ())),
+            "needs_tickers": list(getattr(strategy, "needs_tickers", ()))}
 
 
 def get_strategy(name: str, store=None, params: Optional[dict] = None) -> Strategy:
@@ -1129,6 +1395,7 @@ def get_strategy(name: str, store=None, params: Optional[dict] = None) -> Strate
     from src.service.code_strategy import CodeStrategy, parse_reference
 
     params = dict(params or {})
+    name = _strip_base(name)
     if name in ALIASES:
         name, fixed = ALIASES[name]
         params = {**fixed, **params}

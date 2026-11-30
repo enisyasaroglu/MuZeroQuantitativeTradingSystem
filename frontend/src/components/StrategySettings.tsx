@@ -9,19 +9,41 @@ export function useParamSpec(strategy: string): ParamSpec[] {
   return strategies.data?.find((s) => s.name === strategy)?.param_spec ?? [];
 }
 
-/** Turns a stored strategy name into what the app shows: "risk_parity" -> "Risk Parity",
- * "user:my_mom@3" -> "my_mom v3". Unknown names are shown as they are. */
-export function useStrategyTitle(): (name: string) => string {
+/** Turns a stored strategy name into what the app shows: a title and a code.
+ * "risk_parity" -> Risk Parity / risk_parity_base, "market_hedge_adv" -> Market Hedge (Advanced) /
+ * market_hedge_adv, "user:my_mom@3" -> my_mom v3 / user:my_mom@3. Unknown names are shown as they are. */
+export function useStrategyName(): (name: string) => { title: string; code: string } {
   const strategies = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
-  const titles = new Map<string, string>();
+  const names = new Map<string, { title: string; code: string }>();
   for (const s of strategies.data ?? []) {
-    titles.set(s.name, s.title ?? s.name);
-    for (const [alias, title] of Object.entries(s.aliases ?? {})) titles.set(alias, title);
+    const named = { title: s.title ?? s.name, code: s.strategy_code ?? s.name };
+    names.set(s.name, named);
+    if (named.code !== s.name) names.set(named.code, named);
+    for (const v of s.variants ?? []) names.set(v.name, { title: v.title, code: v.name });
   }
   return (name: string) => {
     const coded = /^user:(.+)@(\d+)$/.exec(name);
-    return coded ? `${coded[1]} v${coded[2]}` : titles.get(name) ?? name;
+    if (coded) return { title: `${coded[1]} v${coded[2]}`, code: name };
+    return names.get(name) ?? { title: name, code: name };
   };
+}
+
+/** Just the title, for selects and short text. */
+export function useStrategyTitle(): (name: string) => string {
+  const nameOf = useStrategyName();
+  return (name: string) => nameOf(name).title;
+}
+
+/** A strategy's title in bold with its code underneath. */
+export function StrategyName({ name, title, code }: { name?: string; title?: string; code?: string }) {
+  const nameOf = useStrategyName();
+  const named = name !== undefined ? nameOf(name) : { title: title ?? "", code: code ?? "" };
+  return (
+    <span className="strategy-name">
+      <b>{named.title}</b>
+      <code>{named.code}</code>
+    </span>
+  );
 }
 
 /** One number field per setting, limited to the range the server accepts. Empty means the default. */

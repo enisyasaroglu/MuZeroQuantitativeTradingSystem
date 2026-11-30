@@ -1,9 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { api } from "../api";
-import { formatParams, ParamFields, useStrategyTitle } from "../components/StrategySettings";
+import { formatParams, ParamFields, StrategyName, useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Table } from "../components/ui";
 import type { Preset, Strategy, StrategyAbout, StrategyParams } from "../types";
 
@@ -20,11 +20,17 @@ export default function StrategyLibrary() {
   const strategies = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
   const presets = useQuery({ queryKey: ["presets"], queryFn: api.presets });
 
+  // A variant (market_hedge_adv) is shown as its strategy with the variant's settings.
   const selectedName = search.get("strategy") ?? strategies.data?.[0]?.name;
-  const selected = strategies.data?.find((s) => s.name === selectedName);
+  const selected = strategies.data?.find((s) => s.name === selectedName || s.variants?.some((v) => v.name === selectedName));
+  const variant = selected?.variants?.find((v) => v.name === selectedName);
   const [params, setParams] = useState<StrategyParams>({});
   const [presetName, setPresetName] = useState("");
   const [description, setDescription] = useState("");
+  // Opened at a variant's address (?strategy=market_hedge_adv): start from its settings.
+  useEffect(() => {
+    if (variant) setParams((current) => Object.keys(current).length ? current : variant.params);
+  }, [variant?.name]);
 
   const select = (name: string, values: StrategyParams = {}) => {
     setSearch({ strategy: name });
@@ -54,14 +60,16 @@ export default function StrategyLibrary() {
     if (!selected) return;
     const query = new URLSearchParams({ strategy: reference(selected) });
     if (Object.keys(params).length) query.set("params", JSON.stringify(params));
-    if (selected.required_tickers?.length) query.set("tickers", selected.required_tickers.join(","));
+    const tickers = selected.required_tickers?.length ? selected.required_tickers : selected.needs_tickers;
+    if (tickers?.length) query.set("tickers", tickers.join(","));
     navigate(`${path}?${query}`);
   };
   const evaluate = () => {
     if (!selected) return;
     const query = new URLSearchParams({ add: reference(selected) });
     if (Object.keys(params).length) query.set("params", JSON.stringify(params));
-    if (selected.required_tickers?.length) query.set("tickers", selected.required_tickers.join(","));
+    const tickers = selected.required_tickers?.length ? selected.required_tickers : selected.needs_tickers;
+    if (tickers?.length) query.set("tickers", tickers.join(","));
     navigate(`/strategies/compare?${query}`);
   };
   const edit = () => {
@@ -86,10 +94,18 @@ export default function StrategyLibrary() {
             <div key={kind}>
               <h3>{KIND_LABEL[kind]}</h3>
               {list.map((s) => (
-                <button key={s.name} className={`list-item ${s.name === selectedName ? "on" : ""}`}
-                  onClick={() => select(s.name)}>
-                  <span>{s.title ?? s.name}</span><span className="muted small">{s.portfolios.length} pf</span>
-                </button>
+                <div key={s.name}>
+                  <button className={`list-item ${s.name === selectedName ? "on" : ""}`} onClick={() => select(s.name)}>
+                    <StrategyName title={s.title ?? s.name} code={s.strategy_code ?? s.name} />
+                    <span className="muted small">{s.portfolios.length} pf</span>
+                  </button>
+                  {s.variants?.map((v) => (
+                    <button key={v.name} className={`list-item variant ${v.name === selectedName ? "on" : ""}`}
+                      onClick={() => select(v.name, v.params)}>
+                      <StrategyName title={v.title} code={v.name} />
+                    </button>
+                  ))}
+                </div>
               ))}
             </div>
           ))}
@@ -99,7 +115,8 @@ export default function StrategyLibrary() {
 
         {selected && (
           <section className="stack" style={{ gap: 14, minWidth: 0 }}>
-            <Panel title={<span className="row">{selected.title ?? selected.name}<Badge>{KIND_LABEL[selected.kind]}</Badge></span>}
+            <Panel title={<span className="row"><StrategyName title={variant?.title ?? selected.title ?? selected.name}
+              code={variant?.name ?? selected.strategy_code ?? selected.name} /><Badge>{KIND_LABEL[selected.kind]}</Badge></span>}
               extra={selected.lookback_days ? `needs ${selected.lookback_days} days of history` : undefined}>
               <p>{selected.summary}</p>
               {selected.details && <p className="muted">{selected.details}</p>}

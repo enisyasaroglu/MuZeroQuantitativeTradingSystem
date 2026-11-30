@@ -19,10 +19,22 @@ def trending(up=("SPY", "GLD"), days=320):
     return pd.DataFrame(100 * np.exp(np.outer(np.arange(days), drift)), index=index, columns=TICKERS)
 
 
+def prices_for(strategy, days=320):
+    """Synthetic prices with the assets the strategy needs: exactly its fixed
+    assets if it has them, else the test assets plus any it requires."""
+    prices = synthetic_prices(days).adjusted
+    required = getattr(strategy, "required_tickers", ())
+    extra = [t for t in (*required, *getattr(strategy, "needs_tickers", ())) if t not in prices]
+    rng = np.random.default_rng(1)
+    for t in extra:
+        prices[t] = 100 * np.exp(np.cumsum(rng.normal(0.0002, 0.01, len(prices))))
+    return prices[list(required)] if required else prices
+
+
 @pytest.mark.parametrize("name", sorted(BUILT_IN))
 def test_every_built_in_gives_long_only_weights_with_defaults(name):
     strategy = get_strategy(name)
-    prices = synthetic_prices(320).adjusted
+    prices = prices_for(strategy)
     weights = strategy.target_weights(prices)
     assert list(weights.index) == list(prices.columns)
     assert (weights >= 0).all() and weights.sum() <= 1 + 1e-9
@@ -165,6 +177,9 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     ("black_litterman", {}), ("black_litterman", {"window": 63, "ic": 0.2, "max_weight": 0.25}),
     ("blend", {}), ("blend", {"risk_parity": 0, "vol_trend": 0, "min_variance": 1}),
     ("blend", {"momentum": 0, "min_variance": 1}),
+    ("market_hedge", {}), ("market_hedge", {"window": 20, "band": 0.01, "hedge": 0.5}),
+    ("dual_momentum", {}), ("dual_momentum", {"window": 63, "multi_horizon": 1}),
+    ("trend_hedge", {}), ("trend_hedge", {"window": 20, "hedge": 0.5}),
 ])
 def test_the_editor_copy_of_a_built_in_gives_the_same_weights(name, params):
     """The code shown as a strategy's logic, and copied into the editor, is the
@@ -173,9 +188,9 @@ def test_the_editor_copy_of_a_built_in_gives_the_same_weights(name, params):
 
     built_in = get_strategy(name, params=params)
     code = built_in.editor_code()
-    lookback = inspect_code(code, list(TICKERS))["lookback"]
+    prices = prices_for(built_in)
+    lookback = inspect_code(code, list(prices.columns))["lookback"]
     assert lookback == built_in.lookback
-    prices = synthetic_prices(320).adjusted
     days = prices.index[-8:]
     copied = CodeStrategy("copy", 1, code, lookback).targets_for(prices, days)
     for day in days:
@@ -311,3 +326,66 @@ def test_the_blend_is_the_average_of_its_parts():
     assert only.lookback == get_strategy("min_variance").lookback
     with pytest.raises(ValueError, match="at least one"):
         get_strategy("blend", params={"risk_parity": 0, "momentum": 0, "vol_trend": 0})
+
+
+def series(values, days=60):
+    """A price path that moves linearly from values[0] to values[1]."""
+    return np.linspace(values[0], values[1], days)
+
+
+def test_market_hedge_is_long_above_the_average_short_below_and_in_cash_inside_the_band():
+    index = pd.bdate_range("2024-01-01", periods=60)
+    rising = pd.DataFrame({"SPY": series((100, 130)), "SH": series((100, 77))}, index=index)
+    falling = pd.DataFrame({"SPY": series((130, 100)), "SH": series((77, 100))}, index=index)
+    hedge = get_strategy("market_hedge", params={"window": 50})
+    assert hedge.target_weights(rising).to_dict() == {"SPY": 1.0, "SH": 0.0}
+    assert hedge.target_weights(falling).to_dict() == {"SPY": 0.0, "SH": 1.0}
+    flat = falling.copy()
+    flat.iloc[-1, 0] = flat["SPY"].iloc[-50:].mean() * 0.99  # 1% under the average
+    assert get_strategy("market_hedge_adv", params={"window": 50}).target_weights(flat).sum() == 0
+    assert get_strategy("market_hedge", params={"window": 50, "hedge": 0.5}).target_weights(falling)["SH"] == 0.5
+
+
+def test_dual_momentum_holds_the_stronger_stock_fund_or_bonds():
+    index = pd.bdate_range("2024-01-01", periods=300)
+    prices = pd.DataFrame({"SPY": series((100, 120), 300), "EFA": series((100, 130), 300),
+                           "AGG": series((100, 102), 300), "BIL": series((100, 104), 300)}, index=index)
+    weights = get_strategy("dual_momentum").target_weights(prices)
+    assert weights["EFA"] == 1.0 and weights.sum() == 1.0
+    prices["SPY"] = series((100, 103), 300)  # US stocks below T-bills: bonds
+    assert get_strategy("dual_momentum").target_weights(prices)["AGG"] == 1.0
+
+
+def test_trend_hedge_puts_idle_cash_into_sh_only_while_spy_falls():
+    index = pd.bdate_range("2024-01-01", periods=60)
+    prices = pd.DataFrame({"SPY": series((130, 100)), "GLD": series((100, 130)), "TLT": series((130, 100)),
+                           "SH": series((77, 100))}, index=index)
+    weights = get_strategy("trend_hedge", params={"window": 50}).target_weights(prices)
+    assert weights.to_dict() == pytest.approx({"SPY": 0, "GLD": 1 / 3, "TLT": 0, "SH": 2 / 3})
+    prices["SPY"] = series((100, 130))  # the market rises: TLT's share stays in cash
+    weights = get_strategy("trend_hedge", params={"window": 50}).target_weights(prices)
+    assert weights.to_dict() == pytest.approx({"SPY": 1 / 3, "GLD": 1 / 3, "TLT": 0, "SH": 0})
+
+
+def test_strategy_codes_name_default_settings_and_variants():
+    from src.service.strategies import canonical_name, code_of
+
+    assert code_of("equal_weight") == "equal_weight_base" and code_of("market_hedge_adv") == "market_hedge_adv"
+    assert canonical_name("risk_parity_base") == "risk_parity"
+    assert canonical_name("dual_momentum_adv") == "dual_momentum"
+    assert get_strategy("trend_filter_base").params == {"window": 200}
+    info = describe(get_strategy("market_hedge"))
+    assert info["strategy_code"] == "market_hedge_base"
+    assert info["variants"] == [
+        {"name": "market_hedge_adv", "title": "Market Hedge (Advanced)", "params": {"band": 0.02}}]
+
+
+def test_a_portfolio_must_hold_the_assets_its_strategy_needs():
+    with pytest.raises(ValueError, match="needs"):
+        PortfolioConfig(strategy="trend_hedge", initial_cash=1000, fee_rate=0, slippage=0,
+                        tickers=("SPY", "GLD")).validate()
+    with pytest.raises(ValueError, match="trades exactly"):
+        PortfolioConfig(strategy="dual_momentum", initial_cash=1000, fee_rate=0, slippage=0,
+                        tickers=("SPY", "EFA")).validate()
+    PortfolioConfig(strategy="trend_hedge", initial_cash=1000, fee_rate=0, slippage=0,
+                    tickers=("SPY", "GLD", "SH")).validate()
