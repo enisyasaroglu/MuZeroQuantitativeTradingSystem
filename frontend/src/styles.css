@@ -131,6 +131,8 @@ p { margin: 0 0 8px; }
 .pcard { cursor: pointer; transition: border-color .15s, transform .15s; display: block; color: inherit; }
 .pcard:hover { border-color: var(--accent); text-decoration: none; }
 .pcard .title { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-weight: 650; }
+.pcard .holdings { border-top: 1px solid var(--line); margin-top: 10px; padding-top: 8px; display: grid; gap: 4px; }
+.tag.holding { padding: 1px 7px; gap: 4px; }
 .pcard .equity { font-size: 24px; font-weight: 700; margin: 8px 0 2px; font-variant-numeric: tabular-nums; }
 .swatch { width: 10px; height: 10px; border-radius: 3px; display: inline-block; margin-right: 8px; vertical-align: middle; }
 

@@ -27,9 +27,9 @@ TICK_SECONDS = 60
 
 class AutoTrader:
     def __init__(self, store, settings, market_data, rates: Optional[Callable] = None, alpaca=None,
-                 clock: Callable[[], float] = time.monotonic):
+                 clock: Callable[[], float] = time.monotonic, alerts=None):
         self.store, self.settings, self.market_data = store, settings, market_data
-        self.rates, self.alpaca, self.clock = rates, alpaca, clock
+        self.rates, self.alpaca, self.clock, self.alerts = rates, alpaca, clock, alerts
         self._run_lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: Optional[threading.Thread] = None
@@ -45,7 +45,7 @@ class AutoTrader:
             self._last_check = self.clock()
             try:
                 results = run_daily(self.store, self.settings, self.market_data, rates=self.rates,
-                                    alpaca=self.alpaca)
+                                    alpaca=self.alpaca, alerts=self.alerts)
             except Exception as exc:  # data source down, database error: report and retry next time
                 log.exception("daily run failed")
                 self.status.update(last_error=f"{type(exc).__name__}: {exc}", last_results=[])

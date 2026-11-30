@@ -14,6 +14,7 @@ Locally, with a SQLite file:
 pip install -e ".[service]"
 (cd frontend && npm ci && npm run build)            # the web app (Node 22)
 export TRADING_API_TOKEN=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+python -m src.service migrate                       # after each update of the code: schema up to date (backs up first)
 python -m src.service backfill --start 2025-01-02   # replay past sessions as a simulation
 python -m src.service serve                         # http://127.0.0.1:8000 (app), /docs (API)
                                                     # Settings > Trading > "Trade automatically" makes it paper-trade
@@ -30,9 +31,23 @@ With Docker (PostgreSQL, API with the built app, and the scheduler):
 
 ```bash
 cp .env.example .env                                # set POSTGRES_PASSWORD and TRADING_API_TOKEN
-docker compose up -d --build
+docker compose up -d --build                        # runs `migrate` first; api and scheduler wait for it
 docker compose run --rm scheduler python -m src.service backfill --start 2025-01-02
 ```
+
+## Backups and schema changes
+
+**Backups** (src/service/backup.py) are taken after every daily run that traded something, before every migration and before every restore, into `TRADING_BACKUP_DIR` (`data/service/backups` locally, the `backups` volume in Docker). SQLite is copied with its online backup API, so the server keeps running; PostgreSQL with `pg_dump` (installed in the Docker image, matching the server's version). Every backup is checked before it gets its final name: SQLite's integrity check and reading its schema revision, or `pg_restore --list`. A failed daily backup sends an urgent alert and never undoes the day's trading.
+
+```bash
+python -m src.service backup                        # one now (kept until you delete it)
+python -m src.service restore data/service/backups/trading-2026-11-25.db
+                                                    # stop the server first; the current database is backed up before it is replaced
+```
+
+Kept: the last 14 daily backups, the last backup of each of the 12 months before them, and the last 5 taken before a migration or restore. A restore refuses a damaged file and one written by a newer version of the code. Backups on the same disk do not survive losing it: copy the folder elsewhere (S3, once the service runs on AWS).
+
+**Schema changes** are Alembic migrations in src/service/migrations/versions. Starting the server never changes the database: on a database that is behind, `serve`, `scheduler` and `run-daily` stop with "run `python -m src.service migrate`", and `migrate` backs the database up and then applies the migrations in one transaction, so a failure leaves it as it was. A new, empty database is created at the latest revision. Databases from before Alembic (schema versions 2 to 9) are brought up by the first migration, `0001_baseline`, with their data. To change the schema: edit the tables in store.py, draft a migration with `alembic revision --autogenerate -m "what changed"`, read and fix it, and run tests/test_migrations.py; it checks that the migrations build exactly the tables the code uses, on SQLite and (in CI) PostgreSQL. To undo a migration, restore the backup it took.
 
 ## The web app
 
@@ -41,16 +56,16 @@ The sidebar has six sections: **Dashboard**, **Portfolios**, **Risk**, **Strateg
 | Page | What it shows |
 |---|---|
 | Dashboard | One period selector (1D, 5D, 1M, 3M, 6M, 1Y, 5Y, YTD) for the whole page. Market cards you choose (indices, VIX, commodities, FX, sectors); your portfolios with total equity, profit and loss and return for the period; chart (its range is the period) and watchlist; sector heatmap; breadth and volatility curve; movers; news; economic data. Sections can be hidden and reordered; the choice is kept in the browser |
-| Portfolios | Each portfolio's equity and drawdown, positions, target vs approved weights, risk (with tracking error and information ratio against SPY), trades with turnover, commission, slippage, cost drag and profit by asset (value now minus net cash paid; these minus commission add up to the portfolio's profit), risk events and settings (limits, rebalancing, pause, kill switch, audit log); new portfolio form |
-| Risk | Every portfolio at once: how much of each limit is used (loss limits flagged from 75%; allocation limits, enforced before each trade, only if holdings drift past them), VaR and volatility, exposure by asset class, today's holdings under shocks and past crises, all risk events, pause and kill switch with a reason, and an emergency stop for all portfolios |
+| Portfolios | Each portfolio's holdings (on its card), equity and drawdown, positions, target vs approved weights, risk (with tracking error and information ratio against SPY), trades with turnover, commission, slippage, cost drag and profit by asset (value now minus net cash paid; these minus commission add up to the portfolio's profit), risk events and settings (a summary of its limits, configuration, audit log); new portfolio form |
+| Risk | Every portfolio at once: how much of each limit is used (loss limits flagged from 75%; allocation limits, enforced before each trade, only if holdings drift past them), VaR and volatility, exposure by asset class, today's holdings under shocks and past crises, all risk events, each portfolio's limits (edited with a reason), pause and kill switch with a reason, an emergency stop for all portfolios, and the default limits new portfolios start with |
 | Strategies | **Library**: every strategy with what it does and its logic (built-ins as editor code, MuZero's decision steps, your code), settings and saved configurations; **Editor**: write a strategy in Python, from scratch, a template or a copy of a built-in (tested to give the built-in's weights), with versions; **Backtest**: one strategy over past prices; **Compare**: evaluate one or several strategies under identical conditions; **Agent research**: pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals, and training progress of every run |
 | Data sources | Data and broker providers: Yahoo and FRED active; others listed with the keys they need |
-| Settings | **System**: health, data freshness and every job run; **Trading**: automatic daily trading (on/off, how often, last result, "Run now"), the Alpaca paper account's status, and the defaults a new portfolio starts with (cash, costs, fills, risk limits); **Access**: the API token for changes, kept in this browser |
+| Settings | **System**: health, data freshness and every job run; **Trading**: automatic daily trading (on/off, how often, last result, "Run now"), the Alpaca paper account's status, alerts (channels, a test message, recent alerts), and the defaults a new portfolio starts with (cash, costs, fills; default risk limits are on the Risk page); **Access**: the API token for changes, kept in this browser |
 
 ## How a day is processed
 
 ```
-after 16:15 New York time, for the newest complete session d, for each active portfolio:
+15 minutes after the close (16:15 New York time, 13:15 on early-close days), for the newest NYSE session d, for each active portfolio:
 
   prices up to d (Yahoo, cached in the database) ── checks: all assets, no gaps, positive, fresh
         │
@@ -76,7 +91,8 @@ after 16:15 New York time, for the newest complete session d, for each active po
 
 | Guarantee | How |
 |---|---|
-| Never trades an unfinished day | Waits until 16:15 New York time; ignores bars where any asset has no close yet (Yahoo shows those for hours after the close) |
+| Never trades an unfinished day | Knows the NYSE calendar (`src/service/exchange_calendar.py`: holidays, early closes, one-off closures) and waits until 15 minutes after the close; ignores bars where any asset has no close yet (Yahoo shows those for hours after the close) |
+| Never trades an older day in place of a missing one | If the session's prices are incomplete, every portfolio waits ("waiting for d's prices"); still incomplete 4 hours after the close, the run fails and alerts |
 | Runs each day once | `(portfolio, date)` is the primary key of the equity table; the job can run hourly, after a crash, or twice by mistake |
 | No look-ahead | Strategy and risk rules see prices up to the decision day only. Tested: a backfill gives exactly the same ledger as running live every day, and a backtest the same as a backfill |
 | One failure does not stop the rest | Each portfolio runs separately; a failure is logged and the job exits with status 1 for alerting |
@@ -103,6 +119,11 @@ The contract (`src/service/strategies.py`): adjusted prices up to the decision d
 | `reversal` | Short-term mean reversion: an equal share in each of the k assets with the lowest return over the window | `k` 2 (1–20), `window` 5 (1–21) |
 | `stock_ranker` | Score = momentum weight x rank on 12-1 momentum + low-volatility weight x rank on low volatility; with the trend rule on, only assets above their trend average; an equal share in the best k. Starts on monthly rebalancing | `k` 10 (1–50), `momentum_weight` 1 (0–1), `lowvol_weight` 0 (0–1), `trend` on (switch), `window` 252 (63–252), `vol_days` 63 (21–252), `trend_days` 200 (20–300) |
 | `vol_trend` | Volatility-scaled trend following (Moskowitz, Ooi and Pedersen, 2012), long-only: each asset with a positive return over the window gets target volatility / N / its volatility, capped per asset, scaled down if over 100%. Starts on monthly rebalancing | `window` 252 (21–252), `vol_days` 63 (20–252), `target_vol` 0.10 (0.02–0.4), `max_weight` 0.4 (0.05–1) |
+| `vol_managed` | Volatility-managed equal weight (Moreira and Muir, 2017): invests target volatility / the equal-weight portfolio's volatility over the window, at most 100%, split equally; the rest in cash. Starts on monthly rebalancing | `vol_days` 21 (10–126), `target_vol` 0.10 (0.02–0.4) |
+| `black_litterman` | Black-Litterman (1992) with equal weight as the neutral portfolio (there is no market-cap data) and a momentum view on every asset, sized ic x volatility x momentum z-score (Grinold and Kahn); a long-only mean-variance optimisation of the blended returns at risk aversion 2.5, capped per asset. Starts on monthly rebalancing | `window` 126 (42–252), `ic` 0.05 (0.01–0.2), `max_weight` 0.4 (0.05–1) |
+| `blend` | The average of the weights of the strategies switched on, each with its default settings: the money split equally between them. Starts on monthly rebalancing | switches `risk_parity`, `momentum`, `vol_trend` (on), `min_variance` (off); at least one |
+
+Not built, and why: `momentum` already is Antonacci's dual momentum (relative rank plus cash for a negative return); carry needs each fund's yield, and quality or value factors need point-in-time company fundamentals, neither of which the price data has; a machine-learned ranker would need far more data than six ETFs and about a hundred stocks to beat its own overfitting.
 
 `momentum_top3`, the name used before strategies had settings, still works and means `momentum` with k 3 and window 126, so existing portfolios are unchanged.
 
@@ -191,8 +212,18 @@ With `next_close`, an order is stored as `pending` and settled at the next sessi
 - One active portfolio per paper account, created only when the account is flat; its starting cash is the account's equity.
 - Decided after day d's close as usual, but only inside Alpaca's window for opening-auction orders, 7pm to 9:28am ET (orders sent between 9:28am and 7pm are rejected); until then the portfolio shows "waiting for Alpaca's order window".
 - Orders are whole-share market orders for the next opening auction (`time_in_force: opg`; the auction takes no fractions). Buys are sized on 97% of equity so a higher open does not need margin.
-- At the next decision each order's fill (quantity and average price) is read back by its id; orders Alpaca did not fill, or that failed to send, are recorded as `cancelled`, and open ones are withdrawn. Cash and positions are then taken from the account, which applies dividends and splits itself; any difference from what the ledger expected is recorded as a `reconcile` event.
+- At the next decision each order's fill (quantity and average price) is read back by its id; orders Alpaca did not fill, or that failed to send, are recorded as `cancelled`, and open ones are withdrawn; unfilled and partly filled orders are recorded as `order_unfilled` events and alerted. Cash and positions are then taken from the account, which applies dividends and splits itself; any difference from what the ledger expected is recorded as a `reconcile` event.
 - Backfills skip it: Alpaca can only trade live sessions.
+- Requests that hit an outage or rate limit (no answer, 429, 5xx) are retried after 1, 3 and 9 seconds; refusals are not. An order whose submission got no answer is looked up by its id before it is sent again, so it is never placed twice.
+- Orders sent the night before a holiday are queued by Alpaca for the next session's opening auction and settled at the decision after that session.
+
+**Alerts** (`src/service/alerts.py`). Every daily run (`serve`, `scheduler`, `run-daily`) reports through two optional channels, configured by environment variables (see `.env.example`): Telegram (`TRADING_TELEGRAM_BOT_TOKEN`, `TRADING_TELEGRAM_CHAT_ID`) and email over SMTP (`TRADING_SMTP_HOST`, `TRADING_SMTP_PORT`, `TRADING_SMTP_USER`, `TRADING_SMTP_PASSWORD`, `TRADING_ALERT_EMAIL`, `TRADING_ALERT_EMAIL_FROM`).
+
+- Urgent, to Telegram: the whole run failed (data source down, stale data), a portfolio failed, the kill switch engaged, the daily loss limit froze trading, Alpaca refused orders, or the paper account differs from the ledger (`reconcile`).
+- Summary, by email: after each run that traded or failed, every portfolio's equity, day return and orders.
+- With only one channel set up, everything goes there; with none, alerts are only recorded.
+- Each urgent alert has a key (what, which portfolio, which session) and is sent once it has reached a channel; a failed delivery is retried at the next check. Sending never stops trading.
+- Every alert and what each channel answered is in the `alerts` table and on Settings › Trading, which also sends a test alert.
 
 ## Backtests
 
@@ -247,20 +278,22 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 | `GET /health`, `/api/runs` | Health and job runs (Settings › System) |
 | `GET /api/settings`, `PUT /api/settings` | Automatic trading and new-portfolio defaults, with the auto-trader's last result |
 | `POST /api/run-daily` | Trade the latest finished session now (409 if a run is going, or the server was not started with `serve`) |
+| `GET /api/alerts` | Which alert channels are set up, and the latest alerts with what each channel answered |
+| `POST /api/alerts/test` | Send a test alert to every configured channel (token) |
 | `GET /api/broker` | The Alpaca paper account: configured, account cash and equity, linked portfolio, whether the order window is open |
 
 ## Data model
 
-`portfolios` (configuration as JSON, including its broker; active flag, kill switch), `app_settings` (the Settings page), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `strategy_presets`, `evaluations`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `income` (dividends per asset and interest on cash, per day), `prices` and `bars` (cache: adjusted and raw close, the cash dividend going ex that day, NULL where not known so the day is downloaded again; raw open, high, low, volume), `backtests`, `schema_info`. SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
+`portfolios` (configuration as JSON, including its broker; active flag, kill switch), `app_settings` (the Settings page), `alerts` (every alert sent and its delivery), `portfolio_changes` (audit log), `code_strategies` and `strategy_versions`, `strategy_presets`, `evaluations`, `equity` (one row per day; `source` is `backfill` or `live`), `positions`, `targets`, `risk_events`, `orders` (status `pending`, `filled`, `partial` or `cancelled`), `fills` (dated the day they execute), `run_log`, `income` (dividends per asset and interest on cash, per day), `prices` and `bars` (cache: adjusted and raw close, the cash dividend going ex that day, NULL where not known so the day is downloaded again; raw open, high, low, volume), `backtests`, `alembic_version` (the schema revision; see "Backups and schema changes"). SQLAlchemy Core, so the same code runs on SQLite and PostgreSQL.
 
 ## Known limitations
 
 - **Simulated fills are at a close.** `next_close` fills at the next session's closing price with a fixed slippage; there is no partial liquidity or market impact. `same_close` remains for older portfolios and is optimistic. The Alpaca paper account fills at the next open, at its simulator's prices.
-- **The Alpaca adapter is tested against a fake account**, not end to end: the first live paper session should be watched (Settings › Trading shows each run's result). Exchange holidays are not modelled: an order sent before one is rejected or queued by Alpaca, and the next run records what happened.
+- **The Alpaca adapter is tested against a fake account**, not end to end: the first live paper session should be watched (Settings › Trading shows each run's result).
 - **Yahoo Finance** is free and unofficial; fine for paper trading, not for real money. The `MarketData` protocol is where a paid feed plugs in.
 - **Backfilled days are a simulation**, with strategies chosen in hindsight. The app marks where live trading starts.
-- **No exchange calendar.** Holidays are handled by the data (no bar, nothing to trade).
-- **Simple schema migrations only.** Adding tables and nullable columns migrates automatically (version 6 to 7 added `prices.dividend`, 7 to 8 `app_settings`); any other change needs a fresh database until Alembic is added.
+- **The NYSE calendar is rule-based.** Regular holidays and early closes follow NYSE's rules; one-off closures (weather, national mourning) must be added to `SPECIAL_CLOSURES` when announced. A missing one is reported as missing prices, not traded.
+- **Backups stay on the machine** until the AWS setup copies them elsewhere. For a PostgreSQL dump, `restore` checks that the file is readable but not its schema revision.
 - **Income is simplified.** Dividends are credited on the ex-date (in reality they are paid weeks later) and capital-gain distributions are ignored; idle cash earns the full T-bill rate, as a money-market sweep roughly would. Days recorded before version 7 have no income.
 - **Stock splits are detected from prices.** Each day the ledger compares the close it recorded on its last day with that day's close in the new data; Yahoo rescales earlier closes after a split, so a gap of more than 9% either way is taken as a split and the shares (and any pending order) are rescaled to keep the same value, with a `split` event. A download that contains a split drops that stock's older cached closes so they are fetched again on the new basis.
 - **Read endpoints are unauthenticated.** The API binds to localhost; put it behind a login proxy before exposing it.
@@ -269,5 +302,5 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 ## Next steps
 
 1. Train MuZero as an allocator over the stock ranker (`--dataset stock_allocator`; src/env/stock_allocator_env.py) and compare it with fixed top-k rules.
-2. Deploy to AWS: the API as an ECS service, `run-daily` as an EventBridge-scheduled ECS task, PostgreSQL on RDS, the token in Secrets Manager, alarms on failed runs.
+2. Deploy to AWS: the API as an ECS service, `run-daily` as an EventBridge-scheduled ECS task, PostgreSQL on RDS, the token in Secrets Manager.
 3. A point-in-time stock universe (without survivorship bias) before trusting any stock backtest.

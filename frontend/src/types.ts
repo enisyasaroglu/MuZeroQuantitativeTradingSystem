@@ -50,6 +50,21 @@ export interface SettingsResponse {
   auto_trader: { running: boolean; last_check: string | null; last_results: DayResult[]; last_error: string | null } | null;
 }
 
+export interface AlertRecord {
+  id: number;
+  sent_at: string;
+  level: "urgent" | "summary" | "test";
+  key: string | null;
+  subject: string;
+  message: string;
+  delivered: Record<string, string>;  // channel -> "sent" or the error
+}
+
+export interface AlertStatus {
+  channels: { telegram: boolean; email: boolean };
+  recent: AlertRecord[];
+}
+
 export interface BrokerStatus {
   configured: boolean;
   portfolio: string | null;  // the portfolio linked to the paper account

@@ -23,7 +23,7 @@ evaluations        strategy comparisons: request, status, progress and report
 backtests          saved backtest requests and results
 code_strategies    strategies written in the Strategy Builder
 strategy_versions  every saved version of their code (portfolios pin a version)
-schema_info        schema version, checked and migrated on start
+alembic_version    schema revision (see schema.py and src/service/migrations)
 
 A trading day is written in one transaction: all of it or none of it.
 """
@@ -38,20 +38,11 @@ import pandas as pd
 import sqlalchemy as sa
 
 from src.execution.orders import Order, Side
+from src.service import schema
 from src.service.config import PORTFOLIO_ID, AppSettings, PortfolioConfig, RiskLimits
 
-SCHEMA_VERSION = 8
-# Migrations from an older version. Each is additive (new tables, which
-# metadata.create_all handles, plus the nullable columns in ADDED_COLUMNS);
-# anything more would need a real migration tool (Alembic).
-ADDITIVE_MIGRATIONS = {2: "add code_strategies and strategy_versions", 3: "add bars",
-                       4: "add strategy_presets", 5: "add evaluations", 6: "add prices.dividend and income",
-                       7: "add app_settings"}
-# Columns added to existing tables, as (table, column, SQL type); added when missing.
-ADDED_COLUMNS = (("prices", "dividend", "FLOAT"),)
 metadata = sa.MetaData()
 
-schema_info = sa.Table("schema_info", metadata, sa.Column("version", sa.Integer, primary_key=True))
 portfolios = sa.Table(
     "portfolios", metadata,
     sa.Column("portfolio_id", sa.String(64), primary_key=True),
@@ -174,6 +165,16 @@ app_settings = sa.Table(  # one row: the Settings page (config.AppSettings), as 
     sa.Column("value", sa.Text, nullable=False),
     sa.Column("updated_at", sa.String(32), nullable=False),
 )
+alerts = sa.Table(  # every alert sent (alerts.py), with what each channel answered
+    "alerts", metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("sent_at", sa.String(32), nullable=False),
+    sa.Column("level", sa.String(16), nullable=False),
+    sa.Column("key", sa.String(128), index=True),
+    sa.Column("subject", sa.String(200), nullable=False),
+    sa.Column("message", sa.Text, nullable=False),
+    sa.Column("delivered", sa.Text, nullable=False),  # JSON {channel: "sent" or the error}
+)
 strategy_presets = sa.Table(
     "strategy_presets", metadata,
     sa.Column("name", sa.String(64), primary_key=True),
@@ -273,37 +274,22 @@ class Store:
         else:
             self.engine = sa.create_engine(url, future=True)
         self._check_schema()
-        metadata.create_all(self.engine)
 
     def _check_schema(self):
-        """Refuse to run against a database written by an older schema.
+        """Create an empty database at the latest revision; refuse one that is behind.
 
-        There is no migration tool yet (Alembic would be the next step); a
-        clear error is better than silently missing columns.
+        Only `python -m src.service migrate` changes an existing database's
+        schema, after backing it up, so starting the server never alters it.
         """
-        inspector = sa.inspect(self.engine)
-        tables = set(inspector.get_table_names())
-        if not tables:
+        if not sa.inspect(self.engine).get_table_names():
             with self.engine.begin() as conn:
                 metadata.create_all(conn)
-                conn.execute(schema_info.insert().values(version=SCHEMA_VERSION))
+                schema.stamp_head(conn)
             return
-        version = None
-        if "schema_info" in tables:
-            with self.engine.connect() as conn:
-                version = conn.execute(sa.select(sa.func.max(schema_info.c.version))).scalar()
-        if version in ADDITIVE_MIGRATIONS:
-            with self.engine.begin() as conn:
-                for table, column, kind in ADDED_COLUMNS:
-                    if table in tables and column not in {c["name"] for c in inspector.get_columns(table)}:
-                        conn.execute(sa.text(f"ALTER TABLE {table} ADD COLUMN {column} {kind}"))
-                metadata.create_all(conn)
-                conn.execute(schema_info.delete())
-                conn.execute(schema_info.insert().values(version=SCHEMA_VERSION))
-            return
-        if version != SCHEMA_VERSION:
-            raise SchemaMismatch(f"Database schema version {version}, code expects {SCHEMA_VERSION}. "
-                                 "Back up and recreate the database (paper trading data only).")
+        if schema.current(self.engine) != schema.head():
+            raise SchemaMismatch(f"The database is at {schema.describe(self.engine)}; this code needs revision "
+                                 f"{schema.head()}. Run `python -m src.service migrate` (it backs the database "
+                                 "up first).")
 
     # ---------- portfolios ----------
 
@@ -607,6 +593,22 @@ class Store:
             else:
                 conn.execute(app_settings.insert().values(key="app", **record))
         return self.app_settings()
+
+    # ---------- alerts ----------
+
+    def record_alert(self, level: str, key: Optional[str], subject: str, message: str, delivered: dict):
+        with self.engine.begin() as conn:
+            conn.execute(alerts.insert().values(sent_at=_now(), level=level, key=key, subject=subject[:200],
+                                                message=message[:4000], delivered=json.dumps(delivered)))
+
+    def alert_delivered(self, key: str) -> bool:
+        """Whether an alert with this key already reached at least one channel."""
+        rows = self._rows(sa.select(alerts.c.delivered).where(alerts.c.key == key))
+        return any("sent" in json.loads(r["delivered"]).values() for r in rows)
+
+    def recent_alerts(self, limit: int = 50) -> List[dict]:
+        rows = self._rows(sa.select(alerts).order_by(alerts.c.id.desc()).limit(limit))
+        return [{**r, "delivered": json.loads(r["delivered"])} for r in rows]
 
     # ---------- code strategies ----------
 

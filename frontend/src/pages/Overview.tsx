@@ -5,12 +5,39 @@ import { api } from "../api";
 import { MultiLine, SERIES_COLORS, Legend, joinByDate } from "../components/charts";
 import { ErrorBox, Loading, Panel, StatusBadge } from "../components/ui";
 import { money, num, pct, signedPct, tone } from "../format";
+import type { Position } from "../types";
+
+const SHOWN = 12;
+
+/** What the portfolio holds now, largest first, with each holding's share of equity. */
+function Holdings({ positions, equity }: { positions?: Position[]; equity: number }) {
+  if (!positions) return null;
+  const held = positions.filter((r) => r.value > 0).sort((a, b) => b.value - a.value);
+  return (
+    <div className="holdings">
+      <div className="small muted">Holdings{held.length ? ` (${held.length})` : ""}</div>
+      {held.length ? (
+        <div className="tags">
+          {held.slice(0, SHOWN).map((r) => (
+            <span key={r.symbol} className="tag holding">{r.symbol} <span className="muted">{pct(r.value / equity, 0)}</span></span>
+          ))}
+          {held.length > SHOWN && <span className="small muted">+{held.length - SHOWN} more</span>}
+        </div>
+      ) : <div className="small muted">All cash</div>}
+    </div>
+  );
+}
 
 export default function Overview() {
   const portfolios = useQuery({ queryKey: ["portfolios"], queryFn: api.portfolios });
   const curves = useQueries({
     queries: (portfolios.data ?? []).map((p) => ({
       queryKey: ["equity", p.portfolio_id], queryFn: () => api.equity(p.portfolio_id),
+    })),
+  });
+  const holdings = useQueries({
+    queries: (portfolios.data ?? []).map((p) => ({
+      queryKey: ["positions", p.portfolio_id], queryFn: () => api.positions(p.portfolio_id),
     })),
   });
 
@@ -53,6 +80,7 @@ export default function Overview() {
               <span>Drawdown now <b>{pct(-p.drawdown)}</b></span>
               <span>Days <b>{p.days}</b></span>
             </div>
+            <Holdings positions={holdings[i]?.data} equity={p.equity} />
           </Link>
         ))}
       </div>

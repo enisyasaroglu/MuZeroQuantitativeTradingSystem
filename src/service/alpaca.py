@@ -31,6 +31,7 @@ mixed into its records.
 """
 
 import os
+import time as clock
 from dataclasses import dataclass
 from datetime import datetime, time
 from typing import Dict, Optional
@@ -42,11 +43,16 @@ KEY_ENV, SECRET_ENV = "TRADING_ALPACA_KEY_ID", "TRADING_ALPACA_SECRET_KEY"
 WINDOW_OPENS, WINDOW_CLOSES = time(19, 0), time(9, 28)  # opening-auction orders, ET
 BUY_FRACTION = 0.97  # of equity: room for the open to be above the last close
 TIMEOUT_SECONDS = 20
+RETRY_WAITS = (1.0, 3.0, 9.0)  # seconds before each retry of a request that hit an outage or rate limit
 FINAL = {"filled", "canceled", "expired", "rejected", "done_for_day", "replaced"}
 
 
 class AlpacaError(RuntimeError):
     """Alpaca refused a request or could not be reached."""
+
+    def __init__(self, message: str, transient: bool = False):
+        super().__init__(message)
+        self.transient = transient  # an outage or rate limit, not a refusal: worth retrying
 
 
 @dataclass(frozen=True)
@@ -75,14 +81,14 @@ def in_order_window(now: datetime) -> bool:
 class AlpacaPaper:
     """A thin client for the endpoints the service uses."""
 
-    def __init__(self, key_id: str, secret_key: str, session=None):
+    def __init__(self, key_id: str, secret_key: str, session=None, sleep=clock.sleep):
         if not key_id or not secret_key:
             raise ValueError("Alpaca needs both a key id and a secret key")
         if session is None:
             import requests
 
             session = requests.Session()
-        self.session = session
+        self.session, self.sleep = session, sleep
         self.session.headers.update({"APCA-API-KEY-ID": key_id, "APCA-API-SECRET-KEY": secret_key})
 
     @classmethod
@@ -91,11 +97,21 @@ class AlpacaPaper:
         key_id, secret = os.environ.get(KEY_ENV, ""), os.environ.get(SECRET_ENV, "")
         return cls(key_id, secret) if key_id and secret else None
 
-    def _call(self, method: str, path: str, ok_missing: bool = False, **kwargs):
+    def _call(self, method: str, path: str, ok_missing: bool = False, retry: bool = True, **kwargs):
+        """One request; outages (no answer, 429, 5xx) are retried after RETRY_WAITS unless `retry` is off."""
+        for wait in (*RETRY_WAITS, None) if retry else (None,):
+            try:
+                return self._once(method, path, ok_missing, **kwargs)
+            except AlpacaError as exc:
+                if not exc.transient or wait is None:
+                    raise
+                self.sleep(wait)
+
+    def _once(self, method: str, path: str, ok_missing: bool, **kwargs):
         try:
             response = self.session.request(method, PAPER_URL + path, timeout=TIMEOUT_SECONDS, **kwargs)
         except Exception as exc:
-            raise AlpacaError(f"Alpaca unreachable: {type(exc).__name__}") from exc
+            raise AlpacaError(f"Alpaca unreachable: {type(exc).__name__}", transient=True) from exc
         if ok_missing and response.status_code == 404:
             return None
         if response.status_code >= 400:
@@ -103,7 +119,8 @@ class AlpacaPaper:
                 message = response.json().get("message", "")
             except Exception:
                 message = ""
-            raise AlpacaError(f"Alpaca {method} {path} refused ({response.status_code}): {message}".rstrip(": "))
+            raise AlpacaError(f"Alpaca {method} {path} refused ({response.status_code}): {message}".rstrip(": "),
+                              transient=response.status_code == 429 or response.status_code >= 500)
         return response.json() if response.content else None
 
     def account(self) -> dict:
@@ -135,6 +152,19 @@ class AlpacaPaper:
         """A whole-share market order for the next opening auction."""
         if quantity <= 0 or int(quantity) != quantity:
             raise ValueError(f"Alpaca opening-auction orders need a positive whole number of shares, got {quantity}")
-        self._call("POST", "/v2/orders", json={
-            "symbol": to_alpaca(symbol), "qty": str(int(quantity)), "side": side, "type": "market",
-            "time_in_force": "opg", "client_order_id": client_order_id})
+        body = {"symbol": to_alpaca(symbol), "qty": str(int(quantity)), "side": side, "type": "market",
+                "time_in_force": "opg", "client_order_id": client_order_id}
+        for wait in (*RETRY_WAITS, None):
+            try:
+                self._call("POST", "/v2/orders", retry=False, json=body)
+                return
+            except AlpacaError as exc:
+                # No answer may still mean the order arrived: look it up by its id before
+                # sending again, so an order is never placed twice.
+                if not exc.transient:
+                    raise
+                if self.order(client_order_id) is not None:
+                    return
+                if wait is None:
+                    raise
+                self.sleep(wait)

@@ -7,13 +7,12 @@ import os
 import numpy as np
 import pandas as pd
 import pytest
-import sqlalchemy as sa
 
 from src.service.config import PortfolioConfig
 from src.service.daily import backfill
 from src.service.market_data import PriceHistory
 from src.service.muzero_strategy import MuZeroStrategy, has_model
-from src.service.store import SCHEMA_VERSION, Store
+from src.service.store import Store
 from src.service.strategies import InsufficientHistory, StrategyContext, get_strategy
 from tests.test_service import TICKERS, FakeMarket, after_close, synthetic_prices
 
@@ -101,20 +100,19 @@ def settings_for_muzero(tmp_path):
 
 
 def test_bars_are_cached_and_a_version_3_database_gains_the_table(tmp_path):
+    from src.service import schema
+    from tests.test_migrations import make_pre_alembic
+
     url = f"sqlite:///{tmp_path / 'v3.db'}"
     Store(url)
-    engine = sa.create_engine(url)
-    with engine.begin() as conn:
-        conn.execute(sa.text("DROP TABLE bars"))
-        conn.execute(sa.text("UPDATE schema_info SET version = 3"))
+    make_pre_alembic(url, 3, drop=("bars",))
+    schema.upgrade(url)
     store = Store(url)
     history = synthetic_prices(5)
     store.save_prices(history.adjusted, history.close, history.bars)
     loaded = store.load_bars(TICKERS, "2000-01-01", "2100-01-01")
     pd.testing.assert_frame_equal(loaded["high"], history.bars["high"][list(TICKERS)], check_names=False,
                                   check_freq=False)
-    with engine.connect() as conn:
-        assert conn.execute(sa.text("SELECT version FROM schema_info")).scalar() == SCHEMA_VERSION
 
 
 @pytest.mark.skipif(not (os.path.exists(RAW) and os.path.exists(PROCESSED)),

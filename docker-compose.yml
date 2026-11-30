@@ -1,7 +1,7 @@
 # The trading service: database, API + dashboard, and the daily scheduler.
 #
 #   cp .env.example .env            # then set a password and an API token
-#   docker compose up -d --build
+#   docker compose up -d --build    # `migrate` runs first; api and scheduler wait for it
 #   docker compose run --rm scheduler python -m src.service backfill --start 2025-01-02
 #   open http://localhost:8000
 #
@@ -19,9 +19,22 @@ x-service: &service
     TRADING_INITIAL_CASH: ${TRADING_INITIAL_CASH:-100000}
     TRADING_ALPACA_KEY_ID: ${TRADING_ALPACA_KEY_ID:-}
     TRADING_ALPACA_SECRET_KEY: ${TRADING_ALPACA_SECRET_KEY:-}
+    TRADING_TELEGRAM_BOT_TOKEN: ${TRADING_TELEGRAM_BOT_TOKEN:-}
+    TRADING_TELEGRAM_CHAT_ID: ${TRADING_TELEGRAM_CHAT_ID:-}
+    TRADING_SMTP_HOST: ${TRADING_SMTP_HOST:-}
+    TRADING_SMTP_PORT: ${TRADING_SMTP_PORT:-}
+    TRADING_SMTP_USER: ${TRADING_SMTP_USER:-}
+    TRADING_SMTP_PASSWORD: ${TRADING_SMTP_PASSWORD:-}
+    TRADING_ALERT_EMAIL: ${TRADING_ALERT_EMAIL:-}
+    TRADING_ALERT_EMAIL_FROM: ${TRADING_ALERT_EMAIL_FROM:-}
+    TRADING_BACKUP_DIR: /app/data/service/backups
+  volumes:
+    - backups:/app/data/service/backups
   depends_on:
     db:
       condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
 
 services:
   db:
@@ -38,6 +51,15 @@ services:
       interval: 5s
       timeout: 3s
       retries: 20
+
+  # Brings the schema up to date (after a backup) and exits; nothing else starts until it has.
+  migrate:
+    <<: *service
+    restart: "no"
+    command: python -m src.service migrate
+    depends_on:
+      db:
+        condition: service_healthy
 
   api:
     <<: *service
@@ -57,3 +79,4 @@ services:
 
 volumes:
   pgdata:
+  backups:

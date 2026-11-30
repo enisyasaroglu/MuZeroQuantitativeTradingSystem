@@ -5,6 +5,7 @@ import type {
   Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, PeriodReturns, RiskOverview, EvaluationRequest, Execution, Preset, StrategyParams,
   AppSettings, BrokerStatus, Broker, DayResult, SettingsResponse,
   Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TrainingRun,
+  AlertStatus,
 } from "./types";
 
 const TOKEN_KEY = "trading-desk-token";
@@ -86,6 +87,8 @@ export const api = {
   saveSettings: (body: AppSettings) => put<SettingsResponse>("/api/settings", body),
   runDaily: () => post<DayResult[]>("/api/run-daily", {}),
   broker: () => request<BrokerStatus>("/api/broker"),
+  alerts: () => request<AlertStatus>("/api/alerts"),
+  testAlert: () => post<Record<string, string>>("/api/alerts/test", {}),
   updateRisk: (id: string, risk: RiskLimits, reason: string) => put<PortfolioSummary>(`${p(id)}/risk`, { risk, reason }),
   setActive: (id: string, active: boolean, reason: string) => post<PortfolioSummary>(`${p(id)}/active`, { active, reason }),
   killSwitch: (id: string, engaged: boolean, reason: string) =>

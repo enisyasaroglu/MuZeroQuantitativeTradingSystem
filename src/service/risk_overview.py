@@ -43,7 +43,7 @@ SHOCKS = (
 
 # Recorded with the risk events but not rules firing: stock splits, and differences
 # between the ledger and a broker account (shown on the portfolio page).
-BOOKKEEPING = ("split", "reconcile")
+BOOKKEEPING = ("split", "reconcile", "order_unfilled")
 
 
 def usage(rule: str, label: str, value: float, limit: Optional[float], kind: str = "loss") -> Optional[dict]:

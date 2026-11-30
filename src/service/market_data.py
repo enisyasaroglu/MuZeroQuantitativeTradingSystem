@@ -14,15 +14,17 @@ the close, and that bar is ignored until it is complete.
 """
 
 from dataclasses import dataclass, replace
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime, timedelta
 from typing import Dict, Optional, Protocol, Sequence
 from zoneinfo import ZoneInfo
 
 import pandas as pd
 
+from src.service.exchange_calendar import close_time, previous_session
+
 MARKET_TZ = ZoneInfo("America/New_York")
-# 15 minutes after the 16:00 close, so the closing auction has printed.
-SESSION_FINAL_AFTER = time(16, 15)
+# A session's bars are final 15 minutes after its close, once the closing auction has printed.
+FINAL_DELAY = timedelta(minutes=15)
 # If the newest complete bar is older than this, the feed is broken
 # (a long weekend plus a holiday is at most 4 days).
 MAX_STALENESS_DAYS = 5
@@ -101,16 +103,17 @@ class YahooMarketData:
                             dividends=dividends, splits=splits)
 
 
-def last_finished_session(now: datetime) -> date:
-    """The latest weekday whose session has closed at `now` (any timezone).
+def session_final_at(day: date) -> datetime:
+    """When the session's bars are final: its close (1pm on early-close days) plus FINAL_DELAY."""
+    return datetime.combine(day, close_time(day), MARKET_TZ) + FINAL_DELAY
 
-    Exchange holidays are not modelled here: on a holiday there is simply
-    no bar for that date, and the data decides.
-    """
-    local = now.astimezone(MARKET_TZ)
-    day = local.date() if local.time() >= SESSION_FINAL_AFTER else local.date() - timedelta(days=1)
-    while day.weekday() >= 5:  # Saturday, Sunday
-        day -= timedelta(days=1)
+
+def last_finished_session(now: datetime) -> date:
+    """The latest NYSE session that has finished at `now` (any timezone);
+    weekends, holidays and early closes come from exchange_calendar."""
+    day = previous_session(now.astimezone(MARKET_TZ).date())
+    if now < session_final_at(day):
+        day = previous_session(day - timedelta(days=1))
     return day
 
 

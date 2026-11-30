@@ -7,13 +7,12 @@ from dataclasses import replace
 import numpy as np
 import pandas as pd
 import pytest
-import sqlalchemy as sa
 
 from src.service.code_strategy import CodeStrategy, StrategyCodeError, run_sandbox
 from src.service.config import PortfolioConfig, Settings
 from src.service.daily import backfill
 from src.service.market_data import PriceHistory
-from src.service.store import SCHEMA_VERSION, Store
+from src.service.store import Store
 from src.service.strategies import get_strategy
 from src.service.strategy_library import TEMPLATES
 
@@ -122,17 +121,15 @@ def test_versions_are_kept_and_pinned(tmp_path):
 
 
 def test_a_version_2_database_is_migrated(tmp_path):
+    from src.service import schema
+    from tests.test_migrations import make_pre_alembic
+
     url = f"sqlite:///{tmp_path / 'v2.db'}"
     Store(url)
-    engine = sa.create_engine(url)
-    with engine.begin() as conn:  # make it look like a version-2 database
-        conn.execute(sa.text("DROP TABLE strategy_versions"))
-        conn.execute(sa.text("DROP TABLE code_strategies"))
-        conn.execute(sa.text("UPDATE schema_info SET version = 2"))
+    make_pre_alembic(url, 2, drop=("strategy_versions", "code_strategies"))
+    schema.upgrade(url)
     store = Store(url)
     assert store.save_code_strategy("mom", "", MOMENTUM, 30, "") == 1
-    with engine.connect() as conn:
-        assert conn.execute(sa.text("SELECT version FROM schema_info")).scalar() == SCHEMA_VERSION
 
 
 # ---------- trading with a code strategy ----------

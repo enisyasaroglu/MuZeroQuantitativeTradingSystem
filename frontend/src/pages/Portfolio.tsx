@@ -1,14 +1,14 @@
-import { type UseQueryResult, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { type UseQueryResult, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { Link, useParams } from "react-router-dom";
 
 import { api } from "../api";
 import { Bars, DrawdownArea, Heatmap, MultiLine } from "../components/charts";
-import { describeLimits, RiskLimitsForm } from "../components/RiskLimitsForm";
+import { describeLimits } from "../components/RiskLimitsForm";
 import { formatParams } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Stat, StatusBadge, Table, Tabs, WeightBar } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
-import type { PortfolioSummary, RiskLimits } from "../types";
+import type { PortfolioSummary } from "../types";
 
 type Tab = "overview" | "risk" | "trades" | "events" | "settings";
 
@@ -261,49 +261,12 @@ function EventsTab({ id }: { id: string }) {
 
 function SettingsTab({ p }: { p: PortfolioSummary }) {
   const id = p.portfolio_id;
-  const client = useQueryClient();
-  const [limits, setLimits] = useState<RiskLimits>(p.config.risk);
-  const [reason, setReason] = useState("");
-  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
   const changes = useQuery({ queryKey: ["changes", id], queryFn: () => api.changes(id) });
-  useEffect(() => setLimits(p.config.risk), [p.config.risk]);
-
-  const done = (text: string) => {
-    setMessage({ ok: true, text });
-    setReason("");
-    client.invalidateQueries();
-  };
-  const failed = (error: Error) => setMessage({ ok: false, text: error.message });
-  const save = useMutation({ mutationFn: () => api.updateRisk(id, limits, reason), onSuccess: () => done("Risk limits saved."), onError: failed });
-  const pause = useMutation({ mutationFn: () => api.setActive(id, !p.active, reason),
-    onSuccess: () => done(p.active ? "Portfolio paused." : "Portfolio resumed."), onError: failed });
-  const kill = useMutation({ mutationFn: () => api.killSwitch(id, !p.kill_switch, reason),
-    onSuccess: () => done(p.kill_switch ? "Kill switch released." : "Kill switch engaged."), onError: failed });
-  const needReason = reason.trim().length < 3;
 
   return (
     <div className="stack">
-      <Panel title="Controls" extra="every change needs a reason and is recorded below">
-        <div className="stack" style={{ gap: 12 }}>
-          <label className="field">Reason for the change
-            <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. tightened after review" />
-          </label>
-          <div className="row">
-            <button className="danger" disabled={needReason || kill.isPending} onClick={() => kill.mutate()}>
-              {p.kill_switch ? "Release kill switch" : "Engage kill switch"}</button>
-            <button disabled={needReason || pause.isPending} onClick={() => pause.mutate()}>
-              {p.active ? "Pause portfolio" : "Resume portfolio"}</button>
-          </div>
-          {message && <div className={`notice ${message.ok ? "good" : "bad"}`}>{message.text}</div>}
-        </div>
-      </Panel>
-      <Panel title="Risk limits" extra={<>Strategy, money and costs are fixed: <Link to="/portfolios/new">create a new portfolio</Link> to change them</>}>
-        <RiskLimitsForm value={limits} onChange={setLimits} />
-        <div className="row" style={{ marginTop: 14 }}>
-          <button className="primary" disabled={needReason || save.isPending} onClick={() => save.mutate()}>Save limits</button>
-          <button className="ghost" onClick={() => setLimits(p.config.risk)}>Reset</button>
-          {needReason && <span className="small muted">Enter a reason above to save.</span>}
-        </div>
+      <Panel title="Risk limits" extra={<>limits, pause and the kill switch are set on the <Link to="/risk">Risk</Link> page</>}>
+        <div className="small">{describeLimits(p.config.risk).map((line) => <div key={line}>{line}</div>)}</div>
       </Panel>
       <Panel title="Configuration">
         <div className="mini">

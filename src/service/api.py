@@ -353,7 +353,7 @@ GROUPS = {"indices": [s for s, _ in INDICES], "sectors": [s for s, _ in SECTORS]
 def create_app(store: Store, settings: Settings, market_data: Optional[MarketData] = None,
                research_root: str = PROJECT_ROOT, ui_dir: str = UI_DIR, live: Optional[LiveSource] = None,
                fred: Optional[Callable] = None, alpaca: Optional[AlpacaPaper] = None,
-               autotrader=None) -> FastAPI:
+               autotrader=None, alerts=None) -> FastAPI:
     """`alpaca`: the paper account, if its keys are set. `autotrader`: an AutoTrader to run
     daily trading in a background thread while the server runs (serve passes one; tests don't)."""
     from contextlib import asynccontextmanager
@@ -452,6 +452,20 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
             raise HTTPException(409, str(exc))
         except Exception as exc:
             raise HTTPException(502, f"The daily run failed: {type(exc).__name__}: {exc}")
+
+    @app.get("/api/alerts")
+    def alert_status():
+        if alerts is None:
+            return {"channels": {"telegram": False, "email": False}, "recent": store.recent_alerts(30)}
+        return alerts.status()
+
+    @app.post("/api/alerts/test", dependencies=[Depends(require_token)])
+    def alert_test():
+        if alerts is None or not alerts.channels:
+            raise HTTPException(409, "No alert channel is configured: set the Telegram or email variables "
+                                     "(see .env.example) and restart the server")
+        return alerts.send("test", "Test alert from the trading service",
+                           "If you can read this, alerts reach you here.")
 
     @app.get("/api/broker")
     def broker_status():

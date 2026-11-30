@@ -26,6 +26,19 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# pg_dump and pg_restore for backups (src/service/backup.py). They must match the
+# server's major version (postgres:16 in docker-compose.yml), so they come from
+# PostgreSQL's own package repository rather than Debian's.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates curl \
+    && install -d /usr/share/postgresql-common/pgdg \
+    && curl -fsSL -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.asc \
+        https://www.postgresql.org/media/keys/ACCC4CF8.asc \
+    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.asc] \
+https://apt.postgresql.org/pub/repos/apt $(. /etc/os-release && echo "$VERSION_CODENAME")-pgdg main" \
+        > /etc/apt/sources.list.d/pgdg.list \
+    && apt-get update && apt-get install -y --no-install-recommends postgresql-client-16 \
+    && apt-get purge -y curl && rm -rf /var/lib/apt/lists/*
+
 # Dependencies first, so code changes do not reinstall them. The CPU-only
 # PyTorch wheel avoids several GB of unused CUDA libraries.
 COPY pyproject.toml README.md ./
@@ -36,6 +49,7 @@ RUN mkdir -p src configs \
 COPY . .
 COPY --from=frontend /frontend/dist /app/frontend/dist
 RUN pip install --no-deps -e . \
+    && mkdir -p /app/data/service/backups \
     && useradd --create-home app && chown -R app /app
 USER app
 

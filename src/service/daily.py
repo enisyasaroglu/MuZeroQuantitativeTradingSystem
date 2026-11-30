@@ -41,7 +41,8 @@ from src.execution.broker import SimulatedBroker
 from src.execution.orders import Fill, Order, Side
 from src.service.alpaca import BUY_FRACTION, FINAL, KEY_ENV, SECRET_ENV, AlpacaPaper, in_order_window
 from src.service.config import PortfolioConfig, Settings
-from src.service.market_data import MarketData, PriceHistory, clean_history, last_finished_session
+from src.service.market_data import (DataError, MarketData, PriceHistory, clean_history, last_finished_session,
+                                     session_final_at)
 from src.service.rebalance import plan_orders
 from src.service.risk import RiskContext, RiskEvent, RiskState, apply_risk, stop_loss_checks
 from src.service.store import DayRecord, Store
@@ -50,6 +51,8 @@ from src.service.universe import ASSET_CLASSES
 
 log = logging.getLogger("trading.daily")
 COVARIANCE_WINDOW = 60
+# How long after a session's close its prices may still be missing before that is reported as an error.
+DATA_GRACE = timedelta(hours=4)
 
 
 @dataclass(frozen=True)
@@ -58,6 +61,12 @@ class DayResult:
     date: Optional[str]
     status: str  # completed / skipped / failed
     message: str
+    notes: Tuple[str, ...] = ()  # what someone should know today (kill switch, reconcile, refused orders)
+    equity: Optional[float] = None
+    day_return: Optional[float] = None
+
+# Risk rules whose firing is worth an alert, not just a line in the event log.
+ALERT_RULES = ("max_drawdown", "max_daily_loss", "reconcile", "order_unfilled")
 
 
 def risk_context(store: Store, portfolio_id: str, config: PortfolioConfig, history: PriceHistory,
@@ -176,8 +185,14 @@ def alpaca_settlement(client: AlpacaPaper, store: Store, portfolio_id: str, stat
             client.cancel(order.order_id)  # a stale order must not fill later, unrecorded
         if found is None or found.filled_qty <= 0 or not found.filled_avg_price:
             settled[order.order_id] = "cancelled"
+            why = "never reached Alpaca" if found is None else f"was not filled (Alpaca status: {found.status})"
+            events.append(RiskEvent("order_unfilled", f"{order.side.value} {order.quantity:g} {order.symbol} {why}",
+                                    order.symbol))
             continue
         settled[order.order_id] = "filled" if found.filled_qty >= order.quantity - 1e-9 else "partial"
+        if settled[order.order_id] == "partial":
+            events.append(RiskEvent("order_unfilled", f"{order.side.value} {order.symbol}: only {found.filled_qty:g} "
+                                                      f"of {order.quantity:g} shares filled", order.symbol))
         signed = found.filled_qty if order.side == Side.BUY else -found.filled_qty
         fills.append(Fill(order.order_id, day, order.symbol, signed, found.filled_avg_price, 0.0, 0.0))
         expected[order.symbol] = expected.get(order.symbol, 0.0) + signed
@@ -322,6 +337,9 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         order_status="pending" if next_close else "filled", settled=settled, income=income,
     ))
     placed = f"{len(planned)} orders for the next close" if next_close else f"{len(planned)} orders"
+    notes = [f"{e.rule.replace('_', ' ')}: {e.detail}" for e in decision.events if e.rule in ALERT_RULES]
+    if decision.engage_kill_switch:
+        notes.insert(0, "kill switch engaged; the portfolio moves to cash")
     if on_alpaca:
         # Sent after the day is recorded: an order that fails to send is found missing at the
         # next settlement and recorded as cancelled, so the ledger never holds an unknown order.
@@ -335,8 +353,10 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         placed = f"{len(planned) - len(refused)} orders sent to Alpaca for the next open"
         if refused:
             placed += f", {len(refused)} refused: {'; '.join(refused)}"
-    return DayResult(portfolio_id, day, "completed",
-                     f"{len(fills)} fills, {placed}, equity {equity_after:,.2f}")
+            notes.append(f"Alpaca refused {len(refused)} orders: {'; '.join(refused)}")
+    return DayResult(portfolio_id, day, "completed", f"{len(fills)} fills, {placed}, equity {equity_after:,.2f}",
+                     notes=tuple(notes), equity=equity_after,
+                     day_return=equity_after / state.equity - 1 if state.equity else None)
 
 
 def _safe_trade(store, portfolio_id, history, source, alpaca=None) -> DayResult:
@@ -425,12 +445,39 @@ def with_cash_rate(history: PriceHistory, rates: Optional[Callable]) -> PriceHis
 
 def run_daily(store: Store, settings: Settings, market_data: MarketData,
               now: Optional[datetime] = None, rates: Optional[Callable] = None,
-              alpaca: Optional[AlpacaPaper] = None) -> List[DayResult]:
+              alpaca: Optional[AlpacaPaper] = None, alerts=None) -> List[DayResult]:
     """Trade every active portfolio on the latest finished session, if not done yet.
     `rates` fetches a FRED series (alternative.fred_fetcher) for interest on cash;
     `alpaca` is the paper account for portfolios linked to it, which wait for
-    Alpaca's order window (see alpaca.py)."""
+    Alpaca's order window (see alpaca.py); `alerts` (alerts.Alerts) reports
+    failures, risk events that need attention, and a summary."""
     now = now or datetime.now(timezone.utc)
+    try:
+        results = _run_daily(store, settings, market_data, now, rates, alpaca)
+    except Exception as exc:
+        if alerts is not None:
+            alerts.run_failed(last_finished_session(now).isoformat(), exc)
+        raise
+    if alerts is not None:
+        alerts.after_run(results)
+    if settings.backup_dir and any(r.status != "skipped" for r in results):
+        _daily_backup(settings, last_finished_session(now).isoformat(), alerts)
+    return results
+
+
+def _daily_backup(settings, session: str, alerts) -> None:
+    """Back up after a run that changed something; a failed backup is reported but never fails the run."""
+    from src.service.backup import daily
+
+    try:
+        daily(settings.database_url, settings.backup_dir, session)
+    except Exception as exc:
+        log.exception("daily backup failed")
+        if alerts is not None:
+            alerts.send("urgent", "Daily backup failed", f"{type(exc).__name__}: {exc}", key=f"backup-failed:{session}")
+
+
+def _run_daily(store, settings, market_data, now, rates, alpaca) -> List[DayResult]:
     cutoff = last_finished_session(now).isoformat()
     waiting, ids = [], []
     for pid in _active(store, settings):
@@ -443,9 +490,15 @@ def run_daily(store: Store, settings: Settings, market_data: MarketData,
     if not ids:
         return waiting or [DayResult(pid, cutoff, "skipped", "already recorded") for pid in _active(store, settings)]
     tickers = _universe(store, ids)
-    start = last_finished_session(now) - timedelta(days=calendar_days_for(settings.history_days))
-    history = with_cash_rate(_download(store, settings, market_data, tickers, start, last_finished_session(now)),
-                             rates)
+    session = last_finished_session(now)
+    start = session - timedelta(days=calendar_days_for(settings.history_days))
+    history = with_cash_rate(_download(store, settings, market_data, tickers, start, session), rates)
+    if history.last_date < session:
+        # The session traded but its prices are not complete yet: never trade an older day in its place.
+        if now < session_final_at(session) + DATA_GRACE:
+            return waiting + [DayResult(pid, cutoff, "skipped", f"waiting for {cutoff}'s prices") for pid in ids]
+        raise DataError(f"prices for {cutoff} are still incomplete {DATA_GRACE.seconds // 3600} hours after the "
+                        f"close (newest complete day {history.last_date}); nothing was traded")
     return waiting + [_safe_trade(store, pid, history, "live", alpaca) for pid in ids]
 
 

@@ -36,6 +36,7 @@ service = [
     "fastapi",
     "uvicorn[standard]",
     "sqlalchemy>=2",
+    "alembic",
     "psycopg[binary]",
     "defusedxml",
 ]

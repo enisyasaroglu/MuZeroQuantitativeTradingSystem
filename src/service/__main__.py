@@ -10,6 +10,9 @@ Command line for the trading service.
     python -m src.service evaluate docs/evaluations/etf_strategies.json --out docs/evaluations
                                                  compare strategies; writes a JSON and a Markdown report
                                                  (--snapshot <sha>: rerun on an earlier report's exact data)
+    python -m src.service migrate                bring the database's schema up to date (backs it up first)
+    python -m src.service backup                 back the database up now
+    python -m src.service restore <file>         replace the database with a backup (stop the server first)
 
 Settings come from environment variables (see src/service/config.py).
 run-daily exits with status 1 if any portfolio failed, so a scheduler
@@ -21,12 +24,12 @@ import logging
 import sys
 import time
 from typing import Optional
-from datetime import date
+from datetime import date, datetime
 
 from src.service.config import Settings
 from src.service.daily import backfill, run_daily
 from src.service.market_data import YahooMarketData
-from src.service.store import Store
+from src.service.store import SchemaMismatch, Store
 
 log = logging.getLogger("trading")
 
@@ -66,17 +69,50 @@ def _report(results) -> int:
     return 1 if failed else 0
 
 
-def scheduler_loop(store, settings, market_data, interval: int, rates=None, alpaca=None):
+def scheduler_loop(store, settings, market_data, interval: int, rates=None, alpaca=None, alerts=None):
     """Poll and trade. Simple and robust: run_daily is idempotent and never
     trades an unfinished session, so polling often is safe, and the service
     catches up by itself after downtime."""
     log.info("scheduler started; checking every %ss", interval)
     while True:
         try:
-            run_daily(store, settings, market_data, rates=rates, alpaca=alpaca)
+            run_daily(store, settings, market_data, rates=rates, alpaca=alpaca, alerts=alerts)
         except Exception:
             log.exception("daily run failed; will retry in %ss", interval)
         time.sleep(interval)
+
+
+def database_command(args, settings) -> int:
+    """migrate, backup and restore: they work on a database at any schema revision."""
+    import sqlalchemy as sa
+
+    from src.service import backup, schema
+
+    folder = settings.backup_dir or "data/service/backups"
+    if args.command == "backup":
+        path = backup.backup(settings.database_url, folder, f"{datetime.now():%Y-%m-%dT%H%M%S}-manual")
+        print(f"backed up to {path} (manual backups are never deleted automatically)")
+        return 0
+    if args.command == "restore":
+        print(f"{args.file}: {backup.check(args.file)}")
+        saved = backup.restore(settings.database_url, args.file, folder)
+        if saved:
+            print(f"the database it replaced is saved as {saved}")
+        print("restored; run `python -m src.service migrate` if the code needs a newer schema")
+        return 0
+    engine = sa.create_engine(settings.database_url)
+    try:
+        found, empty = schema.describe(engine), not sa.inspect(engine).get_table_names()
+        if schema.current(engine) == schema.head():
+            print(f"already up to date ({found})")
+            return 0
+    finally:
+        engine.dispose()
+    if not empty:
+        print(f"backed up to {backup.before('migrate', settings.database_url, folder)}")
+    schema.upgrade(settings.database_url)
+    print(f"migrated from {found} to revision {schema.head()}")
+    return 0
 
 
 def main(argv=None) -> int:
@@ -98,18 +134,30 @@ def main(argv=None) -> int:
     p_eval.add_argument("spec", help="JSON file: an evaluation request (see docs/service.md)")
     p_eval.add_argument("--out", default=".", help="folder for <spec name>.report.json and .report.md")
     p_eval.add_argument("--snapshot", help="rerun on the data snapshot of an earlier report (its provenance.snapshot)")
+    sub.add_parser("migrate", help="bring the database's schema up to date, after a backup")
+    sub.add_parser("backup", help="back the database up now")
+    p_restore = sub.add_parser("restore", help="replace the database with a backup")
+    p_restore.add_argument("file")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     settings = Settings.from_env()
-    store = Store(settings.database_url)
+    if args.command in ("migrate", "backup", "restore"):
+        return database_command(args, settings)
+    try:
+        store = Store(settings.database_url)
+    except SchemaMismatch as exc:
+        print(exc, file=sys.stderr)
+        return 2
     market_data = YahooMarketData()
 
     from src.service.alpaca import AlpacaPaper
+    from src.service.alerts import Alerts
     alpaca = AlpacaPaper.from_env()  # None unless both TRADING_ALPACA_* keys are set
+    alerts = Alerts.from_env(store)  # Telegram and email, each only if its variables are set
     if args.command == "run-daily":
         from src.service.alternative import fred_fetcher
-        return _report(run_daily(store, settings, market_data, rates=fred_fetcher(), alpaca=alpaca))
+        return _report(run_daily(store, settings, market_data, rates=fred_fetcher(), alpaca=alpaca, alerts=alerts))
     if args.command == "backfill":
         from src.service.alternative import fred_fetcher
         return _report(backfill(store, settings, market_data, args.start, rates=fred_fetcher()))
@@ -121,13 +169,14 @@ def main(argv=None) -> int:
         from src.service.autotrader import AutoTrader
         from src.service.market import YahooLive
         fred = fred_fetcher()
-        trader = AutoTrader(store, settings, market_data, rates=fred, alpaca=alpaca)
-        app = create_app(store, settings, market_data, live=YahooLive(), fred=fred, alpaca=alpaca, autotrader=trader)
+        trader = AutoTrader(store, settings, market_data, rates=fred, alpaca=alpaca, alerts=alerts)
+        app = create_app(store, settings, market_data, live=YahooLive(), fred=fred, alpaca=alpaca, autotrader=trader,
+                         alerts=alerts)
         uvicorn.run(app, host=args.host, port=args.port)
         return 0
     if args.command == "scheduler":
         from src.service.alternative import fred_fetcher
-        scheduler_loop(store, settings, market_data, args.interval, rates=fred_fetcher(), alpaca=alpaca)
+        scheduler_loop(store, settings, market_data, args.interval, rates=fred_fetcher(), alpaca=alpaca, alerts=alerts)
     if args.command == "evaluate":
         from src.service.alternative import fred_fetcher
         return run_evaluation_file(store, market_data, args.spec, args.out, fred_fetcher(), args.snapshot)

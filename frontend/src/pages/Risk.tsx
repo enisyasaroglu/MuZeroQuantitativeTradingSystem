@@ -4,9 +4,10 @@ import { type FormEvent, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { api } from "../api";
+import { RiskLimitsForm } from "../components/RiskLimitsForm";
 import { Badge, ErrorBox, Loading, Panel, Stat, Table } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
-import type { LimitUsage, PortfolioRisk, RiskStatus } from "../types";
+import type { LimitUsage, PortfolioRisk, RiskLimits, RiskStatus } from "../types";
 
 const STATUS_TONE: Record<RiskStatus, string> = { ok: "good", warn: "warn", breach: "bad" };
 const STATUS_TEXT: Record<RiskStatus, string> = { ok: "Within limits", warn: "Near a limit", breach: "Limit reached" };
@@ -14,9 +15,11 @@ const STATUS_TEXT: Record<RiskStatus, string> = { ok: "Within limits", warn: "Ne
 /** Every portfolio's risk in one place: limits, measures, scenarios, events and controls. */
 export default function Risk() {
   const overview = useQuery({ queryKey: ["risk-overview"], queryFn: api.riskOverview, refetchInterval: 60_000 });
+  const configs = useQuery({ queryKey: ["portfolios"], queryFn: api.portfolios });
   if (overview.isLoading) return <Loading />;
   if (overview.error || !overview.data) return <ErrorBox error={overview.error} />;
   const { portfolios, totals, events, warn_at } = overview.data;
+  const limitsOf = (id: string) => configs.data?.find((c) => c.portfolio_id === id)?.config.risk;
 
   return (
     <div className="stack">
@@ -44,7 +47,7 @@ export default function Risk() {
       </div>
 
       <div className="risk-cards">
-        {portfolios.map((p) => <PortfolioCard key={p.portfolio_id} p={p} />)}
+        {portfolios.map((p) => <PortfolioCard key={p.portfolio_id} p={p} limits={limitsOf(p.portfolio_id)} />)}
         {!portfolios.length && <div className="empty">No portfolios yet. <Link to="/portfolios/new">Create one</Link>.</div>}
       </div>
 
@@ -83,6 +86,8 @@ export default function Risk() {
           { key: "detail", label: "Detail", wrap: true },
         ]} />
       </Panel>
+
+      <DefaultLimits />
     </div>
   );
 }
@@ -100,7 +105,8 @@ function UsageBar({ u }: { u: LimitUsage }) {
   );
 }
 
-function PortfolioCard({ p }: { p: PortfolioRisk }) {
+function PortfolioCard({ p, limits }: { p: PortfolioRisk; limits?: RiskLimits }) {
+  const [editing, setEditing] = useState(false);
   const status: RiskStatus = p.kill_switch ? "breach" : p.status;
   return (
     <section className="panel risk-card">
@@ -118,7 +124,8 @@ function PortfolioCard({ p }: { p: PortfolioRisk }) {
       {!!Object.keys(p.events_30_days).length && (
         <p className="small muted" style={{ marginTop: 8 }}>Last 30 days: {Object.entries(p.events_30_days)
           .map(([rule, n]) => `${label(rule)} ${n}×`).join(" · ")}</p>)}
-      <Controls p={p} />
+      {editing && limits ? <LimitsEditor id={p.portfolio_id} limits={limits} onClose={() => setEditing(false)} />
+        : <Controls p={p} onEdit={limits ? () => setEditing(true) : undefined} />}
     </section>
   );
 }
@@ -126,7 +133,7 @@ function PortfolioCard({ p }: { p: PortfolioRisk }) {
 type Action = "pause" | "kill";
 
 /** Pause/resume and the kill switch, each recorded with a reason in the audit log. */
-function Controls({ p }: { p: PortfolioRisk }) {
+function Controls({ p, onEdit }: { p: PortfolioRisk; onEdit?: () => void }) {
   const client = useQueryClient();
   const [action, setAction] = useState<Action | null>(null);
   const [reason, setReason] = useState("");
@@ -156,11 +163,63 @@ function Controls({ p }: { p: PortfolioRisk }) {
           <button onClick={() => setAction("pause")}>{p.active ? <><Pause size={14} /> Pause</> : <><Play size={14} /> Resume</>}</button>
           <button className={p.kill_switch ? "" : "danger"} onClick={() => setAction("kill")}>
             {p.kill_switch ? <><ShieldCheck size={14} /> Release kill switch</> : <><ShieldAlert size={14} /> Kill switch</>}</button>
-          <Link className="small" to={`/portfolios/${p.portfolio_id}`}>Edit limits</Link>
+          {onEdit && <button className="ghost" onClick={onEdit}>Edit limits</button>}
         </div>
       )}
       {run.error && <ErrorBox error={run.error} />}
     </div>
+  );
+}
+
+/** One portfolio's limits, edited in place; the change and its reason go to the portfolio's audit log. */
+function LimitsEditor({ id, limits, onClose }: { id: string; limits: RiskLimits; onClose: () => void }) {
+  const client = useQueryClient();
+  const [draft, setDraft] = useState<RiskLimits>(limits);
+  const [reason, setReason] = useState("");
+  const save = useMutation({
+    mutationFn: () => api.updateRisk(id, draft, reason),
+    onSuccess: () => { client.invalidateQueries(); onClose(); },
+  });
+  const needReason = reason.trim().length < 3;
+  return (
+    <div className="risk-controls stack" style={{ gap: 12 }}>
+      <RiskLimitsForm value={draft} onChange={setDraft} />
+      <input value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Reason for the change" />
+      <div className="row">
+        <button className="primary" disabled={needReason || save.isPending} onClick={() => save.mutate()}>Save limits</button>
+        <button className="ghost" onClick={onClose}>Cancel</button>
+        {needReason && <span className="small muted">Enter a reason to save.</span>}
+      </div>
+      {save.error && <ErrorBox error={save.error} />}
+    </div>
+  );
+}
+
+/** The limits the New portfolio form starts with, stored with the app settings. */
+function DefaultLimits() {
+  const client = useQueryClient();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: api.settings });
+  const [draft, setDraft] = useState<RiskLimits | null>(null);
+  const saved = settings.data?.settings.risk;
+  const value = draft ?? saved;
+  const save = useMutation({
+    mutationFn: (risk: RiskLimits) => api.saveSettings({ ...settings.data!.settings, risk }),
+    onSuccess: (r) => { client.setQueryData(["settings"], r); setDraft(null); },
+  });
+  if (settings.isError) return <ErrorBox error={settings.error} />;
+  if (!value) return <Loading />;
+  const changed = draft !== null && JSON.stringify(draft) !== JSON.stringify(saved);
+  return (
+    <Panel title="Default limits for new portfolios" extra="existing portfolios keep their own limits">
+      <RiskLimitsForm value={value} onChange={setDraft} />
+      <div className="row" style={{ marginTop: 14 }}>
+        <button className="primary" disabled={!changed || save.isPending} onClick={() => save.mutate(value)}>
+          {save.isPending ? "Saving…" : "Save defaults"}</button>
+        <button className="ghost" disabled={!changed} onClick={() => setDraft(null)}>Discard</button>
+        {save.isSuccess && !changed && <span className="small good">Saved.</span>}
+      </div>
+      {save.isError && <ErrorBox error={save.error} />}
+    </Panel>
   );
 }
 

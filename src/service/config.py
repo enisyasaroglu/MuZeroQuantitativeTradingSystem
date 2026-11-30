@@ -205,6 +205,7 @@ class Settings:
     history_days: int = 300         # trading days of prices each decision may look at
     risk: RiskLimits = RiskLimits()
     api_token: Optional[str] = None
+    backup_dir: Optional[str] = None  # daily backups go here (backup.py); None: none taken
 
     def default_portfolio(self, strategy: str) -> PortfolioConfig:
         return PortfolioConfig(strategy=strategy, initial_cash=self.initial_cash, fee_rate=self.fee_rate,
@@ -239,4 +240,5 @@ class Settings:
             fee_rate=number("TRADING_FEE_RATE", base.fee_rate),
             slippage=number("TRADING_SLIPPAGE", base.slippage),
             api_token=env.get("TRADING_API_TOKEN") or None,
+            backup_dir=env.get("TRADING_BACKUP_DIR", "data/service/backups") or None,
         )

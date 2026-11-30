@@ -4,8 +4,7 @@ import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 
 import { api, getToken, setToken } from "../api";
-import { RiskLimitsForm } from "../components/RiskLimitsForm";
-import { Badge, ErrorBox, Loading, Panel } from "../components/ui";
+import { Badge, ErrorBox, Loading, Panel, Table } from "../components/ui";
 import { money } from "../format";
 import type { AppSettings } from "../types";
 import { ExecutionSelect } from "./NewPortfolio";
@@ -130,6 +129,8 @@ export function Trading() {
         {broker.data?.error && <div className="small bad">{broker.data.error}</div>}
       </Panel>
 
+      <AlertsPanel />
+
       <Panel title="New portfolio defaults">
         <p className="muted">What the New portfolio form starts with. Existing portfolios keep their own settings.</p>
         <div className="fields">
@@ -144,8 +145,7 @@ export function Trading() {
               onChange={(e) => set({ slippage: Number(e.target.value) / 100 })} /></label>
           <ExecutionSelect value={draft.execution} onChange={(execution) => set({ execution })} />
         </div>
-        <h3 style={{ marginTop: 16 }}>Risk limits</h3>
-        <RiskLimitsForm value={draft.risk} onChange={(risk) => set({ risk })} />
+        <p className="small muted" style={{ marginTop: 12 }}>Default risk limits are on the <Link to="/risk">Risk</Link> page.</p>
       </Panel>
 
       {save.isError && <ErrorBox error={save.error} />}
@@ -156,5 +156,49 @@ export function Trading() {
         {save.isSuccess && !changed && <span className="small good">Saved.</span>}
       </div>
     </div>
+  );
+}
+
+const CHANNEL_KEYS = {
+  telegram: "TRADING_TELEGRAM_BOT_TOKEN, TRADING_TELEGRAM_CHAT_ID",
+  email: "TRADING_SMTP_HOST, TRADING_SMTP_USER, TRADING_SMTP_PASSWORD, TRADING_ALERT_EMAIL",
+};
+
+/** Where alerts go, a test message, and what was sent lately. */
+function AlertsPanel() {
+  const alerts = useQuery({ queryKey: ["alerts"], queryFn: api.alerts, refetchInterval: 60_000 });
+  const client = useQueryClient();
+  const test = useMutation({ mutationFn: api.testAlert, onSuccess: () => client.invalidateQueries({ queryKey: ["alerts"] }) });
+  if (alerts.isError) return <ErrorBox error={alerts.error} />;
+  if (!alerts.data) return <Loading />;
+  const { channels, recent } = alerts.data;
+  const any = channels.telegram || channels.email;
+  return (
+    <Panel title="Alerts" extra={any ? <Badge tone="good">on</Badge> : <Badge tone="warn">no channel set up</Badge>}>
+      <p className="muted">Urgent alerts (a failed run, the kill switch, the daily loss limit, Alpaca refusing orders or
+        disagreeing with the ledger) go to Telegram; the summary after each run goes by email. With one channel set
+        up, everything goes there. Each urgent alert is sent once. Set the variables on the server and restart.</p>
+      <div className="small stack" style={{ gap: 4 }}>
+        {(["telegram", "email"] as const).map((name) => (
+          <div key={name} className="row">
+            {channels[name] ? <Badge tone="good">{name}</Badge> : <Badge>{name} off</Badge>}
+            <span className="muted"><code>{CHANNEL_KEYS[name]}</code></span>
+          </div>))}
+      </div>
+      <div className="row" style={{ marginTop: 12 }}>
+        <button className="ghost" disabled={!any || test.isPending} onClick={() => test.mutate()}>Send a test alert</button>
+        {test.data && <span className="small">{Object.entries(test.data).map(([k, v]) => `${k}: ${v}`).join(", ")}</span>}
+      </div>
+      {test.isError && <ErrorBox error={test.error} />}
+      <h3 style={{ marginTop: 16 }}>Recent alerts</h3>
+      <Table rows={recent} empty="No alert sent yet." columns={[
+        { key: "sent_at", label: "When (UTC)", render: (a) => a.sent_at.slice(0, 16).replace("T", " ") },
+        { key: "level", label: "Kind", render: (a) => <Badge tone={a.level === "urgent" ? "bad" : undefined}>{a.level}</Badge> },
+        { key: "subject", label: "Subject", wrap: true, render: (a) => <span title={a.message}>{a.subject}</span> },
+        { key: "delivered", label: "Delivered", wrap: true, render: (a) => Object.keys(a.delivered).length
+          ? Object.entries(a.delivered).map(([k, v]) => <div key={k} className={v === "sent" ? "" : "bad"}>{k}: {v}</div>)
+          : <span className="muted">no channel</span> },
+      ]} />
+    </Panel>
   );
 }

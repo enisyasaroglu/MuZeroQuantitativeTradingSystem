@@ -13,6 +13,7 @@ import pytest
 
 from src.service.config import PortfolioConfig, RiskLimits, Settings
 from src.service.daily import backfill, run_daily, trade_portfolio_day
+from src.service.exchange_calendar import is_session
 from src.service.market_data import DataError, PriceHistory, clean_history, last_finished_session
 from src.service.rebalance import plan_orders
 from src.service.risk import RiskContext, RiskState, apply_risk, stop_loss_checks
@@ -24,9 +25,15 @@ CLASSES = {"SPY": "equity", "EFA": "equity", "EEM": "equity", "IEF": "bond", "TL
 DEFAULTS = {"muzero", "equal_weight", "risk_parity", "momentum_top3", "momentum_managed"}
 
 
+def nyse_sessions(start, count):
+    """`count` NYSE sessions from `start`: weekdays without exchange holidays, like real data."""
+    days = pd.bdate_range(start, periods=count * 2)
+    return pd.DatetimeIndex([d for d in days if is_session(d.date())][:count])
+
+
 def synthetic_prices(days=420, seed=0, crash_at=None):
     rng = np.random.default_rng(seed)
-    index = pd.bdate_range("2024-01-01", periods=days)
+    index = nyse_sessions("2024-01-01", days)
     returns = rng.normal(0.0003, 0.01, size=(days, len(TICKERS)))
     if crash_at is not None:
         returns[crash_at:crash_at + 5] = -0.06  # every asset falls ~27% in a week
@@ -628,15 +635,18 @@ def test_a_version_6_database_gains_the_dividend_column_and_cached_days_are_down
 
     from src.service.backtest import load_history
 
+    from src.service import schema
+    from tests.test_migrations import make_pre_alembic
+
     path = tmp_path / "old.db"
     Store(f"sqlite:///{path}")  # current schema, then made to look like version 6
+    make_pre_alembic(f"sqlite:///{path}", 6, drop=("income", "alerts", "app_settings"))
     with sqlite3.connect(path) as db:
         db.execute("ALTER TABLE prices DROP COLUMN dividend")
-        db.execute("DROP TABLE income")
-        db.execute("UPDATE schema_info SET version = 6")
         days = pd.bdate_range("2024-01-01", periods=120)
         db.executemany("INSERT INTO prices (symbol, date, adj_close, close) VALUES (?, ?, ?, ?)",
                        [(t, d.date().isoformat(), 100.0, 100.0) for t in ("SPY", "TLT") for d in days])
+    schema.upgrade(f"sqlite:///{path}")
     store = Store(f"sqlite:///{path}")
     assert store.load_dividends(["SPY"], "2024-01-01", "2024-12-31")["SPY"].isna().all()
     with pytest.raises(Exception, match="Not enough cached"):  # unknown dividends: not used without a download
