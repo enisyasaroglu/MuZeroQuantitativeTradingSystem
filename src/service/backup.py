@@ -78,7 +78,7 @@ def _copy(source: str, target: str) -> None:
 
 def check(path: str) -> str:
     """Raise BackupError unless the file is a sound backup; return its schema, e.g. 'revision 0001'."""
-    if path.endswith(".dump"):
+    if path.removesuffix(".partial").endswith(".dump"):  # backup() checks the .partial file
         _run(["pg_restore", "--list", path])
         return "a PostgreSQL dump"
     try:

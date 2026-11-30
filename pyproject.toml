@@ -39,6 +39,7 @@ service = [
     "alembic",
     "psycopg[binary]",
     "defusedxml",
+    "pyarrow",  # Parquet data snapshots for evaluations
 ]
 
 [project.urls]

@@ -210,6 +210,13 @@ def test_the_daily_run_backs_up_once_it_has_traded_and_alerts_if_it_cannot(tmp_p
     assert any(subject == "Daily backup failed" for subject, _ in telegram.sent)
 
 
+def test_an_unfinished_postgres_dump_is_checked_with_pg_restore(tmp_path, monkeypatch):
+    calls = []
+    monkeypatch.setattr(backup, "_run", lambda args, env=None: calls.append(args) or "")
+    assert backup.check(str(tmp_path / "trading-2026-11-25.dump.partial")) == "a PostgreSQL dump"
+    assert calls[0][0] == "pg_restore"
+
+
 def test_backup_and_restore_commands(tmp_path, monkeypatch, capsys):
     url = f"sqlite:///{tmp_path / 'trading.db'}"
     traded(url)
