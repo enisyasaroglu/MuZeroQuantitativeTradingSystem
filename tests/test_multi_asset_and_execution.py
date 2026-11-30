@@ -159,7 +159,9 @@ def test_a_stopped_run_resumes_from_the_ledger(tmp_path):
     resumed, _, _ = make_trader(df, prices, "sma", tmp_path / "part.db")
     resumed.run_period()
 
-    assert resumed.ledger.equity_curve("r1") == pytest.approx(full.ledger.equity_curve("r1"))
+    resumed_curve, full_curve = resumed.ledger.equity_curve("r1"), full.ledger.equity_curve("r1")
+    assert [d for d, _ in resumed_curve] == [d for d, _ in full_curve]
+    assert [e for _, e in resumed_curve] == pytest.approx([e for _, e in full_curve])
 
 
 def test_run_id_cannot_be_reused_with_other_settings(tmp_path):

@@ -31,7 +31,8 @@ SAFE_BUILTINS = ["abs", "all", "any", "bool", "dict", "enumerate", "filter", "fl
                  "str", "sum", "tuple", "zip", "Exception", "ValueError", "KeyError", "IndexError",
                  "ZeroDivisionError", "TypeError", "True", "False", "None", "__build_class__"]
 CPU_SECONDS = int(os.environ.get("SANDBOX_CPU_SECONDS", "60"))
-MEMORY_BYTES = 1_500_000_000
+# Address space, not resident memory: numpy 2.4 and scipy 1.17 map more than 1.5 GB just to import.
+MEMORY_BYTES = 4_000_000_000
 
 
 class CodeError(Exception):
