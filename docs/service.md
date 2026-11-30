@@ -4,7 +4,7 @@ A daily paper-trading system on real market data, with portfolio management, ris
 
 After every US session it fetches prices, asks each portfolio's strategy for target weights, checks them against that portfolio's risk rules, places orders with a simulated broker and records everything in a database. The web app shows portfolios, risk analytics, trades, risk events, strategies, backtests and the research results (MuZero, PPO, SAC).
 
-No real money: the broker is simulated, and a real one is a separate, deliberate step (see "Next steps").
+No real money: each portfolio trades either with the simulated broker or on an Alpaca paper account (see "Automatic trading and the Alpaca paper account").
 
 ## Run it
 

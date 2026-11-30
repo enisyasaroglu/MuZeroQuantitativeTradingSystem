@@ -4,7 +4,7 @@ This document explains how the system is put together, why it is put together th
 
 ## Scope
 
-A research system for **daily** trading decisions on exchange-traded assets, with a paper-trading path. One Python package, one process per job, files and SQLite for state. It is not a low-latency system and does not connect to a live broker.
+A research system for **daily** trading decisions on exchange-traded assets, with a paper-trading path. One Python package, one process per job, files and SQLite for state. It is not a low-latency system. This document covers the research code. The trading platform built on top of it (daily engine, risk engine, simulated and Alpaca paper brokers, PostgreSQL, web app) is described in [service.md](service.md).
 
 ## Components
 
@@ -52,7 +52,7 @@ flowchart LR
 | Agents | `src/agents/`, `src/networks/`, `src/utils/replay_buffer.py` | MuZero (representation, dynamics and prediction networks, tree search, n-step value targets), PPO (LSTM actor-critic, GAE) and SAC (twin critics, automatic entropy tuning; chooses continuous ETF weights). |
 | Baselines | `src/strategies/`, `src/portfolio/` | Rule-based single-asset strategies; portfolio optimisers (risk parity, mean-variance, HRP, CVaR, PSO, ...). |
 | Evaluation | `evaluate.py`, `src/utils/metrics.py`, `scripts/` | Play any agent or baseline through the same environment, record everything, aggregate seeds with bootstrap intervals. |
-| Execution | `src/execution/`, `paper_trade.py` | Orders and fills, a simulated broker, a SQLite ledger and an idempotent daily runner. |
+| Execution | `src/execution/`, `paper_trade.py` | Orders and fills, a simulated broker, a SQLite ledger and an idempotent daily runner for the research agents. The platform reuses the orders and the simulated broker; its own daily engine (`src/service/daily.py`) replaces this runner for paper trading. |
 
 The daily trading service, its risk engine, backtests and the web app are described in [service.md](service.md).
 
@@ -153,6 +153,6 @@ All tests use synthetic data, so they run offline in about a minute. CI runs lin
 
 ## Deliberately not built
 
-- **A live broker connection.** It needs account credentials and adds no information to a project whose result is that no strategy beat a simple benchmark. The `Broker` protocol is where one would go.
+- **A live-money broker connection.** The platform trades an Alpaca *paper* account only (see [service.md](service.md)); no strategy has beaten a simple benchmark, so real money is not a goal.
 - **News sentiment.** No free, reliable, timestamped source; a paid API key would be required.
-- **Infrastructure as code, Kubernetes, message queues.** Nothing runs continuously and there is nothing to deploy.
+- **Kubernetes, message queues.** One daily job and one API server do not need them; the platform runs under Docker Compose and is planned for AWS ECS.
