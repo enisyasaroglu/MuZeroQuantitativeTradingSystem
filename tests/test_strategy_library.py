@@ -161,6 +161,10 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     ("stock_ranker", {}), ("stock_ranker", {"k": 2, "window": 126, "vol_days": 21, "trend_days": 50}),
     ("stock_ranker", {"k": 3, "momentum_weight": 0.5, "lowvol_weight": 1.0, "trend": 0}),
     ("vol_trend", {}), ("vol_trend", {"window": 63, "vol_days": 20, "target_vol": 0.4, "max_weight": 0.3}),
+    ("vol_managed", {}), ("vol_managed", {"vol_days": 63, "target_vol": 0.03}),
+    ("black_litterman", {}), ("black_litterman", {"window": 63, "ic": 0.2, "max_weight": 0.25}),
+    ("blend", {}), ("blend", {"risk_parity": 0, "vol_trend": 0, "min_variance": 1}),
+    ("blend", {"momentum": 0, "min_variance": 1}),
 ])
 def test_the_editor_copy_of_a_built_in_gives_the_same_weights(name, params):
     """The code shown as a strategy's logic, and copied into the editor, is the
@@ -275,3 +279,35 @@ def test_vol_trend_sizes_by_risk_without_leverage():
     assert big.sum() == pytest.approx(1.0)  # scaled down to 100%, never leveraged
     capped = get_strategy("vol_trend", params={"target_vol": 0.4, "max_weight": 0.3}).target_weights(prices)
     assert capped.max() <= 0.3 + 1e-12
+
+
+def test_vol_managed_holds_cash_in_proportion_to_volatility_above_target():
+    calm = trending(up=TICKERS)  # steady prices: almost no volatility, fully invested
+    assert get_strategy("vol_managed").target_weights(calm).sum() == pytest.approx(1.0)
+    prices = synthetic_prices(320).adjusted
+    vol = prices.pct_change().iloc[-21:].mean(axis=1).std() * np.sqrt(252)
+    weights = get_strategy("vol_managed", params={"target_vol": vol / 2}).target_weights(prices)
+    assert weights.sum() == pytest.approx(0.5) and weights.nunique() == 1  # half invested, equal split
+
+
+def test_black_litterman_stays_near_equal_weight_with_weak_views_and_tilts_to_winners_with_strong_ones():
+    prices = synthetic_prices(320).adjusted
+    weak = get_strategy("black_litterman", params={"ic": 0.01}).target_weights(prices)
+    strong = get_strategy("black_litterman", params={"ic": 0.2, "max_weight": 1.0}).target_weights(prices)
+    assert weak.sum() == pytest.approx(1.0) and (weak - 1 / len(TICKERS)).abs().max() < 0.1
+    momentum = prices.iloc[-1] / prices.iloc[-127] - 1
+    assert strong[momentum.idxmax()] > weak[momentum.idxmax()]
+    assert strong[momentum.idxmin()] <= weak[momentum.idxmin()]
+    capped = get_strategy("black_litterman", params={"ic": 0.2, "max_weight": 0.25}).target_weights(prices)
+    assert capped.max() <= 0.25 + 1e-6
+
+
+def test_the_blend_is_the_average_of_its_parts():
+    prices = synthetic_prices(320).adjusted
+    parts = [get_strategy(name).target_weights(prices) for name in ("risk_parity", "momentum", "vol_trend")]
+    pd.testing.assert_series_equal(get_strategy("blend").target_weights(prices), sum(parts) / 3)
+    only = get_strategy("blend", params={"risk_parity": 0, "momentum": 0, "vol_trend": 0, "min_variance": 1})
+    pd.testing.assert_series_equal(only.target_weights(prices), get_strategy("min_variance").target_weights(prices))
+    assert only.lookback == get_strategy("min_variance").lookback
+    with pytest.raises(ValueError, match="at least one"):
+        get_strategy("blend", params={"risk_parity": 0, "momentum": 0, "vol_trend": 0})

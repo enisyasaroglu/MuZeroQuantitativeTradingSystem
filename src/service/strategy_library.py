@@ -30,6 +30,7 @@ import numpy as np
 import pandas as pd
 
 TRADING_DAYS = 252
+RISK_AVERSION = 2.5  # the market's, as Black-Litterman use it (He and Litterman, 1999)
 
 
 class Context:
@@ -193,6 +194,37 @@ def min_variance(prices, days: int = 60, max_weight: float = 1.0):
     return dict(zip(prices.columns, weights / weights.sum()))
 
 
+def black_litterman(prices, days: int = 126, ic: float = 0.05, max_weight: float = 1.0):
+    """Black-Litterman (1992): start from equal weight as the neutral portfolio
+    (there is no market-cap data), add a momentum view on every asset from the
+    last `days` daily returns, and pick the long-only weights, each at most
+    `max_weight`, that best trade the blended returns against risk (adds up to 1).
+    A view is ic x volatility x the asset's momentum z-score (Grinold and Kahn's
+    rule): `ic`, the information coefficient, is how well momentum is assumed to
+    predict returns."""
+    from scipy.optimize import minimize
+
+    from src.portfolio.methods.black_litterman import BlackLittermanEstimator
+    from src.portfolio.methods.momentum_views import MomentumViewGenerator
+
+    window = np.log(prices).diff().iloc[-days:]
+    cov = window.cov().to_numpy()
+    n = cov.shape[0]
+    # The generator's view is tilt x z x daily volatility; the rule above, as a daily return, needs
+    # tilt = ic / sqrt(252) (annual: ic x z x daily volatility x sqrt(252)).
+    P, Q, omega = MomentumViewGenerator(tilt_strength=ic / math.sqrt(TRADING_DAYS)).generate_views(window.to_numpy())
+    mu, sigma = BlackLittermanEstimator(risk_aversion=RISK_AVERSION).estimate(cov, P=P, Q=Q, omega=omega)
+    mu, sigma = mu * TRADING_DAYS, sigma * TRADING_DAYS
+    max_weight = max(max_weight, 1.0 / n)
+    result = minimize(lambda w: RISK_AVERSION / 2 * w @ sigma @ w - w @ mu, np.full(n, 1.0 / n),
+                      jac=lambda w: RISK_AVERSION * sigma @ w - mu, method="SLSQP",
+                      bounds=[(0.0, max_weight)] * n,
+                      constraints=[{"type": "eq", "fun": lambda w: w.sum() - 1.0}],
+                      options={"ftol": 1e-12, "maxiter": 500})
+    weights = np.clip(result.x, 0.0, None)
+    return dict(zip(prices.columns, weights / weights.sum()))
+
+
 def normalize(weights, total: float = 1.0):
     """Scale weights so they add up to `total`."""
     weights = dict(weights)
@@ -207,7 +239,7 @@ def cap(weights, max_weight: float):
 
 LIBRARY = {f.__name__: f for f in (returns, momentum, sma, ema, rsi, volatility, zscore, drawdown,
                                    top, bottom, equal_weight, inverse_volatility, risk_parity, hrp, min_variance,
-                                   normalize, cap)}
+                                   black_litterman, normalize, cap)}
 
 
 def describe_library():

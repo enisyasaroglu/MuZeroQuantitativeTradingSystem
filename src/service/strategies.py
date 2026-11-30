@@ -29,7 +29,7 @@ from src.portfolio.constraints import PortfolioConstraints
 from src.portfolio.methods.risk_parity import RiskParityOptimizer
 from src.portfolio.portfolio import OptimizationInputs
 from src.service.market_data import PriceHistory
-from src.service.strategy_library import hrp, min_variance
+from src.service.strategy_library import black_litterman, hrp, min_variance
 
 
 @dataclass(frozen=True)
@@ -813,10 +813,240 @@ def target_weights(context, data):
         return weights / total if total > 1 else weights
 
 
+class VolatilityManaged(BuiltIn):
+    """Equal weight, with the whole portfolio scaled down when its recent volatility is above a target.
+
+    Volatility-managed portfolios (Moreira and Muir, 2017): risk is
+    measured on the last month of the equal-weight portfolio's daily
+    returns, and the money invested is target volatility / that
+    volatility, at most 100% (no leverage). The rest is held in cash.
+    """
+
+    name = "vol_managed"
+    REBALANCE = "monthly"
+    PARAMS = {
+        "vol_days": Param("Volatility window (days)", 21, 10, 126,
+                          help="The period over which the portfolio's volatility is measured. Shorter reacts "
+                               "faster to a sell-off but moves money more often.",
+                          source="21 days (one month): the paper scales by the previous month's variance"),
+        "target_vol": Param("Target volatility (annual)", 0.10, 0.02, 0.40, integer=False,
+                            help="The portfolio risk it aims at. When markets are calmer than this it is fully "
+                                 "invested; when they are more volatile it holds cash in proportion.",
+                            source="10%: about a balanced fund's risk; the paper matches the unmanaged "
+                                   "portfolio's average volatility, which needs leverage"),
+    }
+    ABOUT = About(
+        principle="Volatility clusters and is partly predictable, but expected returns do not rise as much when "
+                  "volatility does. Holding less after volatile weeks and more after calm ones keeps risk "
+                  "steadier and has improved risk-adjusted returns in the published tests.",
+        strengths=("One rule on top of any portfolio; easy to explain and audit",
+                   "Cuts exposure in prolonged, volatile sell-offs such as 2008",
+                   "Uses only prices and needs no return forecast"),
+        weaknesses=("Without leverage it can only reduce risk, so in calm years it is simply equal weight",
+                    "Late in sudden crashes: the volatility it reacts to has already happened",
+                    "Can sell after a shock and miss the rebound (2020)"),
+        suits="Long, volatile bear markets. It adds little in calm markets and loses some of the recovery after "
+              "short, sharp shocks.",
+        in_practice="Volatility targeting by risk-parity funds, managed-volatility index funds and many pension "
+                    "plans' risk overlays; usually with leverage in calm periods.",
+        references=("Moreira and Muir (2017), Volatility-managed portfolios, Journal of Finance 72(4)",
+                    "Harvey et al. (2018), The impact of volatility targeting, Journal of Portfolio Management "
+                    "45(1)",
+                    "Cederburg et al. (2020), On the performance of volatility-managed portfolios, Journal of "
+                    "Financial Economics 138(1)"))
+    CODE = """
+# Volatility-managed equal weight: invest {target_vol} / the equal-weight portfolio's
+# volatility over the last {vol_days} days, at most 100%, split equally. The rest stays in cash.
+def initialize(context):
+    context.lookback = {vol_days} + 1
+
+def target_weights(context, data):
+    prices = data.history()
+    daily = prices.pct_change().iloc[-{vol_days}:].mean(axis=1)
+    vol = daily.std() * 252 ** 0.5
+    invested = min(1.0, {target_vol} / vol) if vol > 0 else 1.0
+    return equal_weight(data.assets, total=invested)
+"""
+
+    @property
+    def lookback(self):
+        return self.vol_days + 1
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        vol = prices.pct_change().iloc[-self.vol_days:].mean(axis=1).std() * np.sqrt(252)
+        invested = min(1.0, self.target_vol / vol) if vol > 0 else 1.0
+        return pd.Series(invested / prices.shape[1], index=prices.columns)
+
+
+class BlackLitterman(BuiltIn):
+    """Equal weight tilted towards assets with strong momentum, by Black-Litterman's blend of views and risk.
+
+    The neutral starting point is equal weight (there is no market-cap
+    data, so not the market portfolio of the original method). Each
+    asset's momentum over the window becomes a view on its return, held
+    with less confidence the noisier the asset; the blended returns go into
+    a long-only mean-variance optimisation, each asset at most the largest
+    position.
+    """
+
+    name = "black_litterman"
+    REBALANCE = "monthly"
+    PARAMS = {
+        "window": Param("Window (days)", 126, 42, 252,
+                        help="The days of returns used for both the momentum views and the risk estimate. "
+                             "Shorter reacts faster but is noisier.",
+                        source="126 days (6 months): inside the 3-12 month momentum range of Jegadeesh and "
+                               "Titman (1993); not tested here"),
+        "ic": Param("View strength (information coefficient)", 0.05, 0.01, 0.20, integer=False,
+                    help="How well momentum is assumed to predict returns: an asset one standard deviation "
+                         "ahead on momentum is expected to beat neutral by this times its volatility a year. "
+                         "Higher tilts further towards the winners; low values stay close to equal weight.",
+                    source="0.05: a typical skilled signal in Grinold and Kahn (2000); not estimated here"),
+        "max_weight": Param("Largest position", 0.40, 0.05, 1.0, integer=False,
+                            help="No asset gets more than this. Optimisers concentrate easily; a cap keeps the "
+                                 "result diversified.",
+                            source="40%: the service's default risk limit; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="Plain mean-variance optimisation turns small errors in expected returns into extreme "
+                  "portfolios. Black-Litterman starts from a neutral portfolio and moves away from it only as "
+                  "far as the views, weighed by their confidence, justify.",
+        strengths=("Stable, diversified weights from an optimiser that is otherwise fragile",
+                   "Views and their confidence are explicit and auditable",
+                   "The standard way institutions combine forecasts with a risk model"),
+        weaknesses=("Only as good as its views: momentum views share momentum's crashes",
+                    "Equal weight stands in for the market portfolio, which the method assumes",
+                    "Several settings (confidence, risk aversion) are judgement, not estimates"),
+        suits="Markets with persistent trends, where the momentum views are right. It does badly at sharp "
+              "reversals, when the views point the wrong way.",
+        in_practice="Goldman Sachs Asset Management, where it was developed, and many multi-asset and pension "
+                    "fund allocators, with views from analysts or quantitative signals.",
+        references=("Black and Litterman (1992), Global portfolio optimization, Financial Analysts Journal 48(5)",
+                    "He and Litterman (1999), The intuition behind Black-Litterman model portfolios, Goldman "
+                    "Sachs working paper",
+                    "Idzorek (2005), A step-by-step guide to the Black-Litterman model",
+                    "Grinold and Kahn (2000), Active portfolio management, 2nd edition (views from signals)"))
+    CODE = """
+# Black-Litterman: equal weight as the neutral portfolio, momentum views from the
+# last {window} days (information coefficient {ic}), long-only, each asset at most {max_weight}.
+def initialize(context):
+    context.lookback = {window} + 1
+
+def target_weights(context, data):
+    return black_litterman(data.history(), days={window}, ic={ic}, max_weight={max_weight})
+"""
+
+    @property
+    def lookback(self):
+        return self.window + 1
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        weights = black_litterman(prices.iloc[-self.lookback:], days=self.window, ic=self.ic,
+                                  max_weight=self.max_weight)
+        return pd.Series(weights).reindex(prices.columns)
+
+
+class StrategyBlend(BuiltIn):
+    """Several strategies at once: the average of their weights, as if the money were split equally between them.
+
+    Each included strategy runs with its default settings and the blend
+    holds the average of their weights, which is the same as giving each
+    an equal share of the money and rebalancing between them. Strategies
+    built on different ideas (risk balance, relative momentum, trend)
+    tend to fail at different times, so the blend is steadier than its
+    parts.
+    """
+
+    name = "blend"
+    REBALANCE = "monthly"
+    PARTS = (("risk_parity", "Risk parity"), ("momentum", "Momentum"), ("vol_trend", "Volatility-scaled trend"),
+             ("min_variance", "Minimum variance"))
+    PARAMS = {
+        "risk_parity": Param("Include risk parity", 1, 0, 1, switch=True,
+                             help="Risk parity with its default settings: every asset contributes the same risk.",
+                             source="On: the risk-balanced part of the blend"),
+        "momentum": Param("Include momentum", 1, 0, 1, switch=True,
+                          help="Momentum with its default settings: the three best six-month performers.",
+                          source="On: the relative-strength part of the blend"),
+        "vol_trend": Param("Include volatility-scaled trend", 1, 0, 1, switch=True,
+                           help="Volatility-scaled trend with its default settings: assets in a 12-month uptrend, "
+                                "sized by risk.",
+                           source="On: the trend-following part of the blend"),
+        "min_variance": Param("Include minimum variance", 0, 0, 1, switch=True,
+                              help="Minimum variance with its default settings: the lowest-volatility mix. It "
+                                   "overlaps with risk parity, so it adds less.",
+                              source="Off: it largely repeats risk parity's bias to calm assets"),
+    }
+    ABOUT = About(
+        principle="No single strategy works in every market, and strategies built on different ideas fail at "
+                  "different times. Splitting the money between them diversifies across ideas, not only across "
+                  "assets, without having to predict which one will work next.",
+        strengths=("Usually steadier than any one strategy, with smaller drawdowns",
+                   "No forecasting of which strategy will work: no extra parameters to fit",
+                   "Each part stays readable; the blend is their simple average"),
+        weaknesses=("Never as good as the best part in hindsight",
+                    "Parts that hold similar assets add less diversification than they seem to",
+                    "Equal shares ignore that some parts are riskier than others"),
+        suits="Changing markets, where leadership rotates between trending, calm and turbulent periods. In a "
+              "long, single regime one part alone would have done better.",
+        in_practice="Multi-strategy and multi-factor funds, and pension funds allocating between managers; often "
+                    "with risk-based rather than equal shares.",
+        references=("DeMiguel, Garlappi and Uppal (2009), Optimal versus naive diversification, Review of "
+                    "Financial Studies 22(5)",
+                    "Asness, Moskowitz and Pedersen (2013), Value and momentum everywhere, Journal of Finance "
+                    "68(3)",
+                    "Timmermann (2006), Forecast combinations, Handbook of Economic Forecasting"))
+    # Each part's rule for the editor, filled in with that part's own default settings.
+    PART_CODE = {
+        "risk_parity": "    parts.append(risk_parity(prices, days={window}))\n",
+        "momentum": ("    scores = momentum(prices, days={window})\n"
+                     "    winners = [a for a in top(scores, {k}) if scores[a] > 0]\n"
+                     "    parts.append({{a: 1.0 / min({k}, len(data.assets)) for a in winners}})\n"),
+        "vol_trend": ("    up = returns(prices, days={window}) > 0\n"
+                      "    vol = volatility(prices, days={vol_days})\n"
+                      "    trend = {{a: min({target_vol} / len(data.assets) / vol[a], {max_weight})\n"
+                      "             for a in data.assets if up[a] and vol[a] > 0}}\n"
+                      "    total = sum(trend.values())\n"
+                      "    parts.append({{a: w / total for a, w in trend.items()}} if total > 1 else trend)\n"),
+        "min_variance": "    parts.append(min_variance(prices, days={window}, max_weight={max_weight}))\n",
+    }
+
+    def check(self):
+        if not self.included():
+            raise ValueError("blend: include at least one strategy")
+
+    def included(self):
+        return [name for name, _ in self.PARTS if self.params[name]]
+
+    def parts(self):
+        return [BUILT_IN[name]() for name in self.included()]
+
+    @property
+    def lookback(self):
+        return max(part.lookback for part in self.parts())
+
+    def editor_code(self):
+        names = ", ".join(label for name, label in self.PARTS if self.params[name]).lower()
+        body = "".join(self.PART_CODE[part.name].format(**part.params) for part in self.parts())
+        return (f"# Strategy blend: the average of the weights of {names},\n"
+                f"# each with its default settings.\n"
+                f"def initialize(context):\n    context.lookback = {self.lookback}\n\n"
+                f"def target_weights(context, data):\n    prices = data.history()\n    parts = []\n{body}"
+                f"    return {{a: sum(p.get(a, 0.0) for p in parts) / len(parts) for a in data.assets}}\n")
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        weights = [part.target_weights(prices).reindex(prices.columns).fillna(0.0) for part in self.parts()]
+        return sum(weights) / len(weights)
+
+
 BUILT_IN: Dict[str, type] = {
     cls.name: cls
     for cls in (EqualWeight, RiskParity, Momentum, TrendFilter, InverseVolatility, MovingAverageCrossover,
-                HierarchicalRiskParity, MinimumVariance, ShortTermReversal, StockRanker, VolatilityScaledTrend)
+                HierarchicalRiskParity, MinimumVariance, ShortTermReversal, StockRanker, VolatilityScaledTrend,
+                VolatilityManaged, BlackLitterman, StrategyBlend)
 }
 # Names used before strategies had settings; existing portfolios still name them.
 ALIASES: Dict[str, Tuple[str, dict]] = {"momentum_top3": ("momentum", {"k": 3, "window": 126})}
