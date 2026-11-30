@@ -242,6 +242,7 @@ export interface Strategy {
   name: string;
   title: string;             // what the app shows: "Risk Parity" for risk_parity
   strategy_code?: string;    // shown under the title: "risk_parity_base" for the default settings
+  category?: string;         // its family: "Momentum", "Machine learning", ...
   variants?: StrategyVariant[];  // named versions with fixed settings ("market_hedge_adv")
   kind: "learned" | "built-in" | "code";
   summary: string;

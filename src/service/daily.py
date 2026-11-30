@@ -424,6 +424,18 @@ def _universe(store: Store, portfolio_ids) -> List[str]:
     return tickers
 
 
+def _history_days(store: Store, settings: Settings, portfolio_ids) -> int:
+    """Trading days of prices to load: the settings' default, or more if a strategy looks further back."""
+    days = settings.history_days
+    for pid in portfolio_ids:
+        config = store.portfolio_config(pid)
+        try:
+            days = max(days, get_strategy(config.strategy, store, config.strategy_params).lookback + 5)
+        except ValueError:
+            pass  # an unknown strategy fails on its own day, with its own error
+    return days
+
+
 def _download(store, settings, market_data, tickers, start, cutoff) -> PriceHistory:
     raw = CachedMarketData(store, market_data).history(tickers, start, cutoff)
     return clean_history(raw, tickers, cutoff)
@@ -491,7 +503,7 @@ def _run_daily(store, settings, market_data, now, rates, alpaca) -> List[DayResu
         return waiting or [DayResult(pid, cutoff, "skipped", "already recorded") for pid in _active(store, settings)]
     tickers = _universe(store, ids)
     session = last_finished_session(now)
-    start = session - timedelta(days=calendar_days_for(settings.history_days))
+    start = session - timedelta(days=calendar_days_for(_history_days(store, settings, ids)))
     history = with_cash_rate(_download(store, settings, market_data, tickers, start, session), rates)
     if history.last_date < session:
         # The session traded but its prices are not complete yet: never trade an older day in its place.
@@ -514,7 +526,8 @@ def backfill(store: Store, settings: Settings, market_data: MarketData, start: d
     cutoff = last_finished_session(now or datetime.now(timezone.utc))
     tickers = _universe(store, ids)
     history = with_cash_rate(_download(store, settings, market_data, tickers,
-                                       start - timedelta(days=calendar_days_for(settings.history_days)), cutoff),
+                                       start - timedelta(days=calendar_days_for(_history_days(store, settings, ids))),
+                                       cutoff),
                              rates)
     results = []
     for stamp in history.close.index[history.close.index >= str(start)]:

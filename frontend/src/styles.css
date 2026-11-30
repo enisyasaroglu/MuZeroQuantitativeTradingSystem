@@ -216,7 +216,7 @@ legend { font-size: 12px; font-weight: 650; color: var(--muted); padding: 0 6px;
 @media (max-width: 1250px) { .builder { grid-template-columns: minmax(0, 1fr) 300px; } .builder-list { grid-column: 1 / -1; } }
 @media (max-width: 900px) { .builder { grid-template-columns: 1fr; } }
 .builder-list h3 { margin-top: 0; }
-.builder.library { grid-template-columns: 220px minmax(0, 1fr); }
+.builder.library { grid-template-columns: 270px minmax(0, 1fr); }
 .builder.library .builder-list { grid-column: auto; }
 @media (max-width: 900px) { .builder.library { grid-template-columns: 1fr; } }
 .list-item {

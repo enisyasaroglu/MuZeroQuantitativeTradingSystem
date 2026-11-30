@@ -46,6 +46,18 @@ export function StrategyName({ name, title, code }: { name?: string; title?: str
   );
 }
 
+/** The order strategy families are listed in. */
+export const CATEGORY_ORDER = ["Benchmark", "Risk-based allocation", "Momentum", "Trend following", "Hedging",
+  "Mean reversion", "Factor", "Bayesian allocation", "Multi-strategy", "Machine learning"];
+
+/** Strategies grouped by family, in CATEGORY_ORDER, then any other family; your own code last. */
+export function byCategory<T extends { category?: string; kind: string }>(list: T[]): [string, T[]][] {
+  const name = (s: T) => s.kind === "code" ? "Your code" : s.category ?? "Other";
+  const names = [...new Set(list.map(name))];
+  const rank = (c: string) => c === "Your code" ? 1e9 : CATEGORY_ORDER.indexOf(c) < 0 ? 1e6 : CATEGORY_ORDER.indexOf(c);
+  return names.sort((a, b) => rank(a) - rank(b)).map((c) => [c, list.filter((s) => name(s) === c)]);
+}
+
 /** One number field per setting, limited to the range the server accepts. Empty means the default. */
 export function ParamFields({ spec, value, onChange, explain = false }: {
   spec: ParamSpec[]; value: StrategyParams; onChange: (v: StrategyParams) => void;

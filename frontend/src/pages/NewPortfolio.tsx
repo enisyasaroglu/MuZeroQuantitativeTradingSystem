@@ -6,7 +6,7 @@ import { api } from "../api";
 import { AssetPicker } from "../components/AssetPicker";
 import { DEFAULT_LIMITS, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { ErrorBox, Panel } from "../components/ui";
-import { ParamFields, paramsFromUrl, PresetSelect, useParamSpec, useStrategyName } from "../components/StrategySettings";
+import { byCategory, ParamFields, paramsFromUrl, PresetSelect, useParamSpec, useStrategyName } from "../components/StrategySettings";
 import type { Broker, Execution, RebalanceFrequency, RiskLimits, StrategyParams } from "../types";
 
 /** When orders are filled. Next close is realistic: an order decided after the close can only trade the next day. */
@@ -33,7 +33,7 @@ export function StrategySelect({ value, onChange, onRequiredTickers, onNeedsTick
   const coded = useQuery({ queryKey: ["code-strategies"], queryFn: api.codeStrategies });
   const known = new Set([...(strategies.data ?? []).flatMap((s) => [s.name, ...(s.variants ?? []).map((v) => v.name)]),
     ...(coded.data ?? []).map((c) => c.reference)]);
-  const learned = (strategies.data ?? []).filter((s) => s.kind === "learned");
+
   const pick = (name: string) => {
     onChange(name);
     const base = strategies.data?.find((s) => s.name === name || s.variants?.some((v) => v.name === name));
@@ -43,16 +43,12 @@ export function StrategySelect({ value, onChange, onRequiredTickers, onNeedsTick
   return (
     <select value={value} onChange={(e) => pick(e.target.value)}>
       {!known.has(value) && <option value={value}>{value}</option>}
-      {!!learned.length && (
-        <optgroup label="Learned agent (fixed assets)">
-          {learned.map((s) => <option key={s.name} value={s.name}>{s.title ?? s.name}</option>)}
-        </optgroup>
-      )}
-      <optgroup label="Built-in">
-        {(strategies.data ?? []).filter((s) => s.kind === "built-in")
-          .flatMap((s) => [<option key={s.name} value={s.name}>{s.title ?? s.name}</option>,
+      {byCategory((strategies.data ?? []).filter((s) => s.kind !== "code")).map(([category, list]) => (
+        <optgroup key={category} label={category}>
+          {list.flatMap((s) => [<option key={s.name} value={s.name}>{s.title ?? s.name}</option>,
             ...(s.variants ?? []).map((v) => <option key={v.name} value={v.name}>{v.title}</option>)])}
-      </optgroup>
+        </optgroup>
+      ))}
       {!!coded.data?.length && (
         <optgroup label="Your strategies (latest version)">
           {coded.data.map((c) => <option key={c.reference} value={c.reference}>{c.name} v{c.latest_version}</option>)}

@@ -21,8 +21,9 @@ def trending(up=("SPY", "GLD"), days=320):
 
 def prices_for(strategy, days=320):
     """Synthetic prices with the assets the strategy needs: exactly its fixed
-    assets if it has them, else the test assets plus any it requires."""
-    prices = synthetic_prices(days).adjusted
+    assets if it has them, else the test assets plus any it requires; at least
+    a few days more than its lookback."""
+    prices = synthetic_prices(max(days, strategy.lookback + 10)).adjusted
     required = getattr(strategy, "required_tickers", ())
     extra = [t for t in (*required, *getattr(strategy, "needs_tickers", ())) if t not in prices]
     rng = np.random.default_rng(1)
@@ -180,6 +181,7 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     ("market_hedge", {}), ("market_hedge", {"window": 20, "band": 0.01, "hedge": 0.5}),
     ("dual_momentum", {}), ("dual_momentum", {"window": 63, "multi_horizon": 1}),
     ("trend_hedge", {}), ("trend_hedge", {"window": 20, "hedge": 0.5}),
+    ("exp_gradient", {}), ("exp_gradient", {"window": 30, "eta": 0.5}),
 ])
 def test_the_editor_copy_of_a_built_in_gives_the_same_weights(name, params):
     """The code shown as a strategy's logic, and copied into the editor, is the
@@ -389,3 +391,44 @@ def test_a_portfolio_must_hold_the_assets_its_strategy_needs():
                         tickers=("SPY", "EFA")).validate()
     PortfolioConfig(strategy="trend_hedge", initial_cash=1000, fee_rate=0, slippage=0,
                     tickers=("SPY", "GLD", "SH")).validate()
+
+
+def test_every_strategy_has_a_category():
+    from src.service.strategies import CATEGORIES, all_strategies
+
+    assert set(all_strategies()) <= set(CATEGORIES)
+    assert describe(get_strategy("ml_ranker"))["category"] == "Machine learning"
+
+
+def test_ml_ranker_trains_only_on_the_past_and_holds_predicted_risers():
+    """Assets with steady drifts: the model learns that the rising ones keep rising.
+    A change to prices after the training cutoff must not change the model."""
+    ranker = get_strategy("ml_ranker", params={"k": 2, "train_years": 1})
+    prices = trending(up=("SPY", "GLD"), days=ranker.lookback + 30)
+    rng = np.random.default_rng(0)
+    prices = prices * np.exp(rng.normal(0, 0.002, prices.shape))
+    weights = ranker.target_weights(prices)
+    assert set(weights[weights > 0].index) == {"SPY", "GLD"} and weights.sum() == pytest.approx(1.0)
+    model = ranker.model(prices)
+    shocked = prices.copy()
+    shocked.iloc[-1] *= 2  # today's prices are after the cutoff (end of last month)
+    assert ranker.model(shocked) is model
+
+
+def test_exponentiated_gradient_moves_toward_winners_and_stays_equal_with_no_learning():
+    prices = trending(up=("SPY",), days=80)
+    learned = get_strategy("exp_gradient", params={"window": 60, "eta": 1.0}).target_weights(prices)
+    assert learned["SPY"] == learned.max() and learned.sum() == pytest.approx(1.0)
+    flat = get_strategy("exp_gradient", params={"window": 60, "eta": 0.0}).target_weights(prices)
+    assert flat.tolist() == pytest.approx([1 / 6] * 6)
+
+
+def test_strategy_bandit_shares_follow_results_and_zero_learning_is_an_equal_blend():
+    bandit = get_strategy("strategy_bandit")
+    prices = prices_for(bandit)
+    shares = bandit.shares(prices)
+    assert shares.sum() == pytest.approx(1.0) and set(shares.index) == set(bandit.EXPERTS)
+    blend = get_strategy("strategy_bandit", params={"eta": 0.0})
+    assert blend.shares(prices).tolist() == pytest.approx([1 / 6] * 6)
+    expected = sum(bandit.expert_weights(n, prices, prices.index[-1]) for n in bandit.EXPERTS) / 6
+    pd.testing.assert_series_equal(blend.target_weights(prices), expected)

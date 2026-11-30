@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { api } from "../api";
-import { formatParams, ParamFields, StrategyName, useStrategyTitle } from "../components/StrategySettings";
+import { byCategory, formatParams, ParamFields, StrategyName, useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Table } from "../components/ui";
 import type { Preset, Strategy, StrategyAbout, StrategyParams } from "../types";
 
@@ -79,9 +79,7 @@ export default function StrategyLibrary() {
   };
 
   if (strategies.isLoading) return <Loading />;
-  const groups = (["learned", "built-in", "code"] as const)
-    .map((kind) => [kind, (strategies.data ?? []).filter((s) => s.kind === kind)] as const)
-    .filter(([, list]) => list.length);
+  const groups = byCategory(strategies.data ?? []);
 
   return (
     <div className="stack">
@@ -90,9 +88,9 @@ export default function StrategyLibrary() {
 
       <div className="builder library">
         <aside className="builder-list panel tight">
-          {groups.map(([kind, list]) => (
-            <div key={kind}>
-              <h3>{KIND_LABEL[kind]}</h3>
+          {groups.map(([category, list]) => (
+            <div key={category}>
+              <h3>{category}</h3>
               {list.map((s) => (
                 <div key={s.name}>
                   <button className={`list-item ${s.name === selectedName ? "on" : ""}`} onClick={() => select(s.name)}>
@@ -116,7 +114,8 @@ export default function StrategyLibrary() {
         {selected && (
           <section className="stack" style={{ gap: 14, minWidth: 0 }}>
             <Panel title={<span className="row"><StrategyName title={variant?.title ?? selected.title ?? selected.name}
-              code={variant?.name ?? selected.strategy_code ?? selected.name} /><Badge>{KIND_LABEL[selected.kind]}</Badge></span>}
+              code={variant?.name ?? selected.strategy_code ?? selected.name} />
+              {selected.category && <Badge>{selected.category}</Badge>}<Badge>{KIND_LABEL[selected.kind]}</Badge></span>}
               extra={selected.lookback_days ? `needs ${selected.lookback_days} days of history` : undefined}>
               <p>{selected.summary}</p>
               {selected.details && <p className="muted">{selected.details}</p>}
@@ -147,7 +146,7 @@ export default function StrategyLibrary() {
               <div className="row" style={{ marginTop: 12 }}>
                 <button type="button" onClick={() => open("/strategies/backtest")}>Backtest</button>
                 <button type="button" onClick={evaluate}>Evaluate</button>
-                {selected.kind !== "learned" && <button type="button" onClick={edit}>
+                {(selected.kind === "code" || !!selected.code) && <button type="button" onClick={edit}>
                   {selected.kind === "code" ? "Edit code" : "Customise in editor"}</button>}
                 <button type="button" onClick={() => open("/portfolios/new")}>New portfolio</button>
               </div>
@@ -222,6 +221,15 @@ function Logic({ strategy, params }: { strategy: Strategy; params: StrategyParam
     queryKey: ["code-strategy", strategy.name], queryFn: () => api.codeStrategy(strategy.name),
     enabled: strategy.kind === "code",
   });
+  if (strategy.name !== "muzero" && (strategy.kind === "learned" || !strategy.code) && strategy.kind !== "code") {
+    return (
+      <Panel title="How it decides">
+        <p>{strategy.details || strategy.summary}</p>
+        <p className="small muted">It learns from data, so it has no fixed rule to show as code. Source:{" "}
+          <code>{strategy.kind === "learned" ? `src/service/${strategy.name}_strategy.py` : "src/service/strategies.py"}</code>.</p>
+      </Panel>
+    );
+  }
   if (strategy.kind === "learned") {
     return (
       <Panel title="How it decides">

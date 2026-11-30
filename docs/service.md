@@ -121,11 +121,21 @@ The contract (`src/service/strategies.py`): adjusted prices up to the decision d
 | `vol_trend` | Volatility-scaled trend following (Moskowitz, Ooi and Pedersen, 2012), long-only: each asset with a positive return over the window gets target volatility / N / its volatility, capped per asset, scaled down if over 100%. Starts on monthly rebalancing | `window` 252 (21–252), `vol_days` 63 (20–252), `target_vol` 0.10 (0.02–0.4), `max_weight` 0.4 (0.05–1) |
 | `vol_managed` | Volatility-managed equal weight (Moreira and Muir, 2017): invests target volatility / the equal-weight portfolio's volatility over the window, at most 100%, split equally; the rest in cash. Starts on monthly rebalancing | `vol_days` 21 (10–126), `target_vol` 0.10 (0.02–0.4) |
 | `black_litterman` | Black-Litterman (1992) with equal weight as the neutral portfolio (there is no market-cap data) and a momentum view on every asset, sized ic x volatility x momentum z-score (Grinold and Kahn); a long-only mean-variance optimisation of the blended returns at risk aversion 2.5, capped per asset. Starts on monthly rebalancing | `window` 126 (42–252), `ic` 0.05 (0.01–0.2), `max_weight` 0.4 (0.05–1) |
+| `market_hedge` | SPY while it is above its moving average, SH (inverse S&P 500) at `hedge` of the money while below; cash within `band` of the average. Trades exactly SPY and SH | `window` 200 (20–300), `band` 0 (0–0.1), `hedge` 1 (0–1) |
+| `dual_momentum` | Antonacci's Global Equities Momentum: if SPY beat BIL over the lookback, the stronger of SPY and EFA, else AGG. Multi-horizon scores by the average over the lookback and its half, quarter and twelfth. Trades exactly SPY, EFA, AGG, BIL; monthly | `window` 252 (63–252), `multi_horizon` off (switch) |
+| `trend_hedge` | The trend filter over every asset but SH; while SPY is below its average, `hedge` of the idle cash goes to SH. Needs SPY and SH among its assets | `window` 200 (20–300), `hedge` 1 (0–1) |
+| `ml_ranker` | Gradient-boosted trees (scikit-learn) fitted each month on data up to the previous month's last session, predicting each asset's next 21-day return from 1/3/6/12-month returns, 3-month volatility and distance from the 200-day average; an equal share in the best k with a positive prediction. Monthly | `k` 3 (1–20), `train_years` 3 (1–5) |
+| `exp_gradient` | Exponentiated gradient (Helmbold et al., 1998), replayed from equal weights over the window each day | `window` 252 (21–300), `eta` 0.05 (0–1) |
+| `strategy_bandit` | Hedge algorithm over six built-ins (equal weight, risk parity, momentum, trend filter, vol-scaled trend, minimum variance), each simulated with monthly rebalancing over the window; shares ∝ exp(eta × log growth). Monthly | `window` 126 (21–252), `eta` 10 (0–50) |
 | `blend` | The average of the weights of the strategies switched on, each with its default settings: the money split equally between them. Starts on monthly rebalancing | switches `risk_parity`, `momentum`, `vol_trend` (on), `min_variance` (off); at least one |
 
-Not built, and why: `momentum` already is Antonacci's dual momentum (relative rank plus cash for a negative return); carry needs each fund's yield, and quality or value factors need point-in-time company fundamentals, neither of which the price data has; a machine-learned ranker would need far more data than six ETFs and about a hundred stocks to beat its own overfitting.
+Not built, and why: carry needs each fund's yield, and quality or value factors need point-in-time company fundamentals, neither of which the price data has. Market making needs order books and intraday data. `ml_ranker` exists to show the method; with six ETFs it has too few examples to learn much, so expect results close to chance.
 
-`momentum_top3`, the name used before strategies had settings, still works and means `momentum` with k 3 and window 126, so existing portfolios are unchanged.
+**Codes and variants.** The app shows each strategy's title with a code underneath: `<name>_base` for its default settings (accepted wherever a strategy name is), and a variant's own name for a variant with fixed settings: `market_hedge_adv` (band 0.02), `dual_momentum_adv` (multi-horizon on), and `momentum_top3` (k 3, window 126; the name used before strategies had settings, so existing portfolios are unchanged).
+
+**Categories.** Every strategy belongs to one family (`CATEGORIES` in `strategies.py`), used to group the Library and the strategy menus: Benchmark, Risk-based allocation, Momentum, Trend following, Hedging, Mean reversion, Factor, Bayesian allocation, Multi-strategy, Machine learning.
+
+**History.** The daily run loads `history_days` (300) trading days, or more if an active portfolio's strategy looks further back (`ml_ranker` needs about four years).
 
 **Explanations.** Every built-in strategy and MuZero carry an `About` (in `strategies.py`): the principle, strengths, weaknesses, the market conditions it suits, how professional investors use the idea, and published references. Each setting has a `help` text (what it does, what changing it tends to do) and a `source` for its default. No default is called recommended: none has been shown here to work better out of sample. The Library shows all of it; `/api/strategies` returns it as `about` and in `param_spec`.
 
@@ -136,6 +146,10 @@ Not built, and why: `momentum` already is Antonacci's dual momentum (relative ra
 **Saved configurations.** A named set of settings for a built-in strategy (`strategy_presets` table), created, replaced and deleted in the Strategy Library or through the API. Forms can load one; the portfolio copies the settings, so changing or deleting a configuration does not affect portfolios made from it.
 
 Universe (`src/service/universe.py`): the six ETFs (SPY, EFA, EEM, IEF, TLT, GLD) and about a hundred US large-cap stocks. The stock list is today's large caps, so backtests over past years are optimistic (survivorship bias). On first start the service creates one portfolio per strategy (MuZero first) plus `momentum_managed` (momentum with every risk rule switched on, to show them at work).
+
+## PPO, the second learned agent
+
+`src/service/ppo_strategy.py` trades PPO models in `models/ppo_multi_asset/seed_<k>/` (`ppo.pth` and the training run's `config.json`), trained with `python main_ppo.py --dataset multi_asset --episodes 1000 --seed <k>`. It uses MuZero's environment, features, normalisation and nine actions, and reuses MuZero's observation and action code; it takes the policy network's most likely action, with no search, so comparing it with MuZero shows what planning adds. Each seed's final model is traded (none was chosen on validation data), so everything after its training data ends (2021-03-12) is out of sample. Setting: **seed** (1-3, default 1). Another folder can be set with `TRADING_PPO_MODEL`.
 
 ## MuZero, the learned agent
 

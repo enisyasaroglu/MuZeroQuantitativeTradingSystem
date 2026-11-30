@@ -19,6 +19,7 @@ and its current holdings. MuZero needs both because it was trained to
 observe its own portfolio. Risk limits stay hidden from every strategy.
 """
 
+import math
 from dataclasses import asdict, dataclass
 from typing import Dict, Optional, Protocol, Tuple
 
@@ -128,9 +129,10 @@ class BuiltIn:
     def check(self):
         """Rules between settings (e.g. fast below slow); raise ValueError."""
 
-    def editor_code(self) -> str:
-        """This strategy, with its current settings, as code for the strategy editor."""
-        return self.CODE.format(**self.params).lstrip()
+    def editor_code(self) -> Optional[str]:
+        """This strategy, with its current settings, as code for the strategy editor;
+        None for a strategy that learns from data and so has no fixed rule to show."""
+        return self.CODE.format(**self.params).lstrip() if self.CODE else None
 
 
 class EqualWeight(BuiltIn):
@@ -1286,11 +1288,265 @@ def target_weights(context, data):
         return weights
 
 
+class MLRanker(BuiltIn):
+    """A gradient-boosted model, retrained monthly on past prices only, holding the assets it expects to rise most.
+
+    For every asset and day it measures six features: returns over 1, 3, 6
+    and 12 months, 3-month volatility and the distance from the 200-day
+    average. Each month it fits a gradient-boosted tree model (scikit-learn)
+    that predicts the next month's return from them, using only months
+    whose outcome was already known: the training data ends on the last
+    session of the previous month, so the model never sees the future. It
+    then holds, in equal shares, the best-predicted assets whose predicted
+    return is positive; the rest stays in cash.
+    """
+
+    name = "ml_ranker"
+    REBALANCE = "monthly"
+    HORIZON = 21          # days ahead the model predicts
+    FEATURE_DAYS = 252    # history behind the longest feature
+    PARAMS = {
+        "k": Param("Assets held", 3, 1, 20,
+                   help="How many of the best-predicted assets are held. Fewer: more concentrated in the "
+                        "model's view, so more exposed to its mistakes.",
+                   source="3: as the momentum strategy, for comparison; not tested evidence"),
+        "train_years": Param("Training history (years)", 3, 1, 5,
+                             help="Years of past data each month's model learns from. Longer: more examples, "
+                                  "but older market regimes weigh as much as recent ones.",
+                             source="3 years: a common walk-forward window; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="Supervised machine learning: instead of a fixed rule, a model learns from past data how "
+                  "momentum, volatility and trend related to the following month's return, and the relation "
+                  "is re-learned every month as markets change. Tree ensembles can find non-linear patterns, "
+                  "such as momentum mattering only when volatility is low.",
+        strengths=("Walk-forward: every month's model is trained on earlier data only, so a backtest is "
+                   "honestly out of sample", "Can combine signals in ways no hand-written rule does",
+                   "Re-learns as markets change"),
+        weaknesses=("Monthly returns are mostly noise: with few assets the model has few examples and "
+                    "overfits easily", "A black box: its reasons for a pick cannot be read like a rule",
+                    "Published machine-learning gains are largest in thousands of stocks, not a few ETFs"),
+        suits="Many assets and long histories, where there is enough data to learn from. With a handful of "
+              "ETFs its results are close to chance.",
+        in_practice="Quantitative funds use gradient-boosted trees and neural networks on hundreds of features "
+                    "across thousands of stocks, with careful cross-validation against overfitting.",
+        references=("Gu, Kelly and Xiu (2020), Empirical asset pricing via machine learning, Review of "
+                    "Financial Studies 33(5)",
+                    "Friedman (2001), Greedy function approximation: a gradient boosting machine, Annals of "
+                    "Statistics 29(5)",
+                    "Lopez de Prado (2018), Advances in Financial Machine Learning, Wiley"))
+
+    def __init__(self, **params):
+        super().__init__(**params)
+        self._models = {}  # one fitted model per (training cutoff, assets)
+
+    @property
+    def lookback(self):
+        return self.FEATURE_DAYS + self.HORIZON + self.train_years * 252
+
+    @staticmethod
+    def features(prices: pd.DataFrame) -> pd.DataFrame:
+        """Rows (date, asset), six feature columns."""
+        daily = prices.pct_change()
+        parts = {f"ret_{d}": prices / prices.shift(d) - 1.0 for d in (21, 63, 126, 252)}
+        parts["vol_63"] = daily.rolling(63).std() * np.sqrt(252)
+        parts["trend_200"] = prices / prices.rolling(200).mean() - 1.0
+        return pd.concat({k: v.stack(future_stack=True) for k, v in parts.items()}, axis=1)
+
+    def model(self, prices: pd.DataFrame):
+        """The model fitted on data up to the last session before this month."""
+        from sklearn.ensemble import HistGradientBoostingRegressor
+
+        today = prices.index[-1]
+        cutoff = prices.index[prices.index < today.to_period("M").start_time]
+        cutoff = cutoff[-1] if len(cutoff) else prices.index[0]
+        key = (cutoff, tuple(prices.columns))
+        if key not in self._models:
+            known = prices.loc[:cutoff].iloc[-self.lookback:]
+            target = (known.shift(-self.HORIZON) / known - 1.0).stack(future_stack=True).rename("target")
+            data = self.features(known).join(target).dropna()
+            if len(data) < 100:
+                raise InsufficientHistory(f"{self.name} has only {len(data)} training examples before {cutoff.date()}")
+            fitted = HistGradientBoostingRegressor(max_iter=100, max_depth=3, learning_rate=0.05,
+                                                   random_state=0)
+            fitted.fit(data.drop(columns="target").to_numpy(), data["target"].to_numpy())
+            self._models = {key: fitted}  # keep only the current month's
+        return self._models[key]
+
+    def predictions(self, prices: pd.DataFrame) -> pd.Series:
+        """Predicted next-month return of every asset with complete features today."""
+        _require(prices, self.lookback, self.name)
+        today = self.features(prices.iloc[-self.FEATURE_DAYS - 1:]).loc[prices.index[-1]].dropna()
+        if today.empty:
+            return pd.Series(dtype=float)
+        return pd.Series(self.model(prices).predict(today.to_numpy()), index=today.index)
+
+    def target_weights(self, prices):
+        predicted = self.predictions(prices)
+        picks = predicted[predicted > 0].sort_values(ascending=False).head(self.k).index
+        weights = pd.Series(0.0, index=prices.columns)
+        weights[list(picks)] = 1.0 / self.k
+        return weights
+
+
+class ExponentiatedGradient(BuiltIn):
+    """An online learner that shifts money, day by day, toward the assets that have been doing well.
+
+    Helmbold et al.'s exponentiated gradient (1998): start equally weighted
+    at the beginning of the window, then after each day multiply every
+    asset's weight by exp(learning rate x its price change / the
+    portfolio's), and rescale to 100%. Assets that beat the portfolio gain
+    weight a little at a time. Replaying the last window from equal weights
+    each day keeps the decision a fixed function of recent prices.
+    """
+
+    name = "exp_gradient"
+    PARAMS = {
+        "window": Param("Learning window (days)", 252, 21, 300,
+                        help="Days the learner replays from equal weights. Longer: weights drift further from "
+                             "equal toward long-run winners.",
+                        source="252 days (one year); not tested evidence"),
+        "eta": Param("Learning rate", 0.05, 0.0, 1.0, integer=False,
+                     help="How strongly each day's result moves the weights. 0 stays at equal weight; high values "
+                          "chase recent winners.",
+                     source="0.05: the order used in Helmbold et al. (1998)'s experiments"),
+    }
+    ABOUT = About(
+        principle="Online learning: the portfolio is updated after every day from that day's results alone, with "
+                  "a guarantee that over time it does nearly as well as the best fixed mix chosen in hindsight. "
+                  "It needs no model of the market and no training phase.",
+        strengths=("Provable regret bound against the best constant-mix portfolio", "Simple, fast and fully "
+                   "readable: one line of update rule", "Starts from equal weight, a strong baseline"),
+        weaknesses=("The guarantee is relative to a constant mix, not to SPY", "Small learning rates stay close "
+                    "to equal weight; large ones chase noise", "Ignores costs: it trades a little every day"),
+        suits="Markets where some assets lead for long stretches. In choppy markets it stays near equal weight.",
+        in_practice="Studied widely in online portfolio selection research; used as a building block in adaptive "
+                    "allocation rather than on its own.",
+        references=("Helmbold, Schapire, Singer and Warmuth (1998), On-line portfolio selection using "
+                    "multiplicative updates, Mathematical Finance 8(4)",
+                    "Li and Hoi (2014), Online portfolio selection: a survey, ACM Computing Surveys 46(3)"))
+    CODE = """
+# Exponentiated gradient: start equally weighted {window} days ago; after each day multiply
+# every weight by exp({eta} x its price change / the portfolio's), then rescale to 100%.
+def initialize(context):
+    context.lookback = {window} + 1
+
+def target_weights(context, data):
+    prices = data.history()
+    weights = {{a: 1.0 / len(data.assets) for a in data.assets}}
+    for day in range(1, len(prices)):
+        change = prices.iloc[day] / prices.iloc[day - 1]
+        growth = sum(weights[a] * change[a] for a in data.assets)
+        weights = {{a: weights[a] * math.exp({eta} * change[a] / growth) for a in data.assets}}
+        total = sum(weights.values())
+        weights = {{a: w / total for a, w in weights.items()}}
+    return weights
+"""
+
+    @property
+    def lookback(self):
+        return self.window + 1
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        window = prices.iloc[-self.lookback:]
+        assets = list(prices.columns)
+        weights = {a: 1.0 / len(assets) for a in assets}
+        for day in range(1, len(window)):
+            change = window.iloc[day] / window.iloc[day - 1]
+            growth = sum(weights[a] * change[a] for a in assets)
+            weights = {a: weights[a] * math.exp(self.eta * change[a] / growth) for a in assets}
+            total = sum(weights.values())
+            weights = {a: w / total for a, w in weights.items()}
+        return pd.Series(weights).reindex(prices.columns)
+
+
+class StrategyBandit(BuiltIn):
+    """A learner that follows the built-in strategies that have been working, with more money on those that did best.
+
+    Hedge algorithm (Freund and Schapire, 1997) over six built-in strategies
+    with default settings: equal weight, risk parity, momentum, trend
+    filter, volatility-scaled trend and minimum variance. Over the window
+    it simulates each one, rebalanced on the first session of every month,
+    and gives it a share of the money proportional to exp(learning rate x
+    its log growth). The portfolio holds the share-weighted mix of their
+    current weights. A learning rate of 0 is an equal blend of all six.
+    """
+
+    name = "strategy_bandit"
+    REBALANCE = "monthly"
+    EXPERTS = ("equal_weight", "risk_parity", "momentum", "trend_filter", "vol_trend", "min_variance")
+    PARAMS = {
+        "window": Param("Scoring window (days)", 126, 21, 252,
+                        help="How far back each strategy's results are scored. Shorter reacts faster to which "
+                             "strategy works now, but follows luck more.",
+                        source="126 days (6 months); not tested evidence"),
+        "eta": Param("Learning rate", 10.0, 0.0, 50.0, integer=False,
+                     help="How strongly results decide the shares. 0 is an equal blend; 10 gives a strategy that "
+                          "grew 10% more about 2.7 times the share; high values follow the single best.",
+                     source="10: moderate; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="A multi-armed bandit, or learning with expert advice: treat each strategy as an expert, and "
+                  "shift trust toward the ones whose advice has paid recently. The Hedge algorithm guarantees "
+                  "results close to the best expert in hindsight when one stays best.",
+        strengths=("Picks up a regime in which one style keeps working", "Never bets everything on one "
+                   "strategy unless the learning rate is very high", "Readable: the shares show whom it trusts"),
+        weaknesses=("Strategies' leadership changes often, so it can follow last year's winner into its "
+                    "slump", "Its guarantee assumes the best expert stays best", "Slow: it simulates six "
+                    "strategies for every decision"),
+        suits="Long regimes in which one style keeps working (trend in 2008, momentum in 2020-21). It does "
+              "badly when leadership rotates quickly.",
+        in_practice="Multi-strategy funds reallocate capital between strategies by recent risk-adjusted results; "
+                    "bandit methods are used for the same problem in online advertising and recommendation.",
+        references=("Freund and Schapire (1997), A decision-theoretic generalization of on-line learning and an "
+                    "application to boosting, Journal of Computer and System Sciences 55(1)",
+                    "Cesa-Bianchi and Lugosi (2006), Prediction, Learning, and Games, Cambridge University Press"))
+
+    def __init__(self, **params):
+        super().__init__(**params)
+        self._experts = {name: BUILT_IN[name]() for name in self.EXPERTS}
+        self._cache = {}  # (expert, date, assets) -> its weights decided that day
+
+    @property
+    def lookback(self):
+        return max(e.lookback for e in self._experts.values()) + self.window + 1
+
+    def expert_weights(self, name: str, prices: pd.DataFrame, day) -> pd.Series:
+        key = (name, day, tuple(prices.columns))
+        if key not in self._cache:
+            self._cache[key] = self._experts[name].target_weights(prices.loc[:day]).reindex(prices.columns).fillna(0.0)
+        return self._cache[key]
+
+    def shares(self, prices: pd.DataFrame) -> pd.Series:
+        """Each strategy's share of the money, from its log growth over the window."""
+        _require(prices, self.lookback, self.name)
+        days = prices.index[-self.window - 1:]
+        daily = prices.loc[days].pct_change().iloc[1:]
+        months = pd.Series(days[:-1], index=days[:-1]).groupby(days[:-1].to_period("M")).first()
+        rebalance = sorted({days[0], *months.tolist()})
+        growth = {}
+        for name in self.EXPERTS:
+            held = pd.DataFrame([self.expert_weights(name, prices, d) for d in rebalance], index=rebalance)
+            held = held.reindex(days[:-1]).ffill()
+            returns = (held.to_numpy() * daily.to_numpy()).sum(axis=1)
+            growth[name] = float(np.log1p(returns).sum())
+        scores = pd.Series(growth)
+        raw = np.exp(self.eta * (scores - scores.max()))
+        return raw / raw.sum()
+
+    def target_weights(self, prices):
+        shares = self.shares(prices)
+        today = prices.index[-1]
+        return sum(shares[name] * self.expert_weights(name, prices, today) for name in self.EXPERTS)
+
+
 BUILT_IN: Dict[str, type] = {
     cls.name: cls
     for cls in (EqualWeight, RiskParity, Momentum, TrendFilter, InverseVolatility, MovingAverageCrossover,
                 HierarchicalRiskParity, MinimumVariance, ShortTermReversal, StockRanker, VolatilityScaledTrend,
-                VolatilityManaged, BlackLitterman, StrategyBlend, MarketHedge, DualMomentum, TrendHedge)
+                VolatilityManaged, BlackLitterman, StrategyBlend, MarketHedge, DualMomentum, TrendHedge,
+                MLRanker, ExponentiatedGradient, StrategyBandit)
 }
 # Named variants with fixed settings. A strategy's code is "<name>_base" for its
 # default settings and "<name>_adv" for its advanced variant; momentum_top3 is an
@@ -1309,9 +1565,12 @@ def learned_strategies() -> Dict[str, Strategy]:
     """Trained agents whose model files are present, with default settings (loaded on first use)."""
     global _LEARNED
     if _LEARNED is None:
+        from src.service import ppo_strategy
         from src.service.muzero_strategy import MuZeroStrategy, has_model
 
         _LEARNED = {"muzero": MuZeroStrategy()} if has_model() else {}
+        if ppo_strategy.has_model():
+            _LEARNED["ppo"] = ppo_strategy.PPOStrategy()
     return _LEARNED
 
 
@@ -1353,7 +1612,26 @@ TITLES: Dict[str, str] = {
     "reversal": "Short-Term Reversal", "stock_ranker": "Stock Ranker", "vol_trend": "Volatility-Scaled Trend",
     "vol_managed": "Volatility-Managed", "black_litterman": "Black-Litterman", "blend": "Strategy Blend",
     "market_hedge": "Market Hedge", "market_hedge_adv": "Market Hedge (Advanced)", "dual_momentum": "Dual Momentum",
-    "dual_momentum_adv": "Dual Momentum (Advanced)", "trend_hedge": "Trend with Hedge", "muzero": "MuZero Agent",
+    "dual_momentum_adv": "Dual Momentum (Advanced)", "trend_hedge": "Trend with Hedge",
+    "muzero": "MuZero Agent", "ppo": "PPO Agent",
+    "ml_ranker": "ML Ranker", "exp_gradient": "Exponentiated Gradient", "strategy_bandit": "Strategy Bandit",
+}
+
+# The family each strategy belongs to, for grouping in the app.
+CATEGORIES: Dict[str, str] = {
+    "equal_weight": "Benchmark",
+    "risk_parity": "Risk-based allocation", "inverse_volatility": "Risk-based allocation",
+    "hrp": "Risk-based allocation", "min_variance": "Risk-based allocation", "vol_managed": "Risk-based allocation",
+    "momentum": "Momentum", "dual_momentum": "Momentum",
+    "trend_filter": "Trend following", "ma_crossover": "Trend following", "vol_trend": "Trend following",
+    "market_hedge": "Hedging", "trend_hedge": "Hedging",
+    "reversal": "Mean reversion",
+    "stock_ranker": "Factor",
+    "black_litterman": "Bayesian allocation",
+    "blend": "Multi-strategy",
+    "muzero": "Machine learning", "ppo": "Machine learning", "ml_ranker": "Machine learning",
+    "exp_gradient": "Machine learning",
+    "strategy_bandit": "Machine learning",
 }
 
 
@@ -1374,12 +1652,13 @@ def describe(strategy: Strategy) -> dict:
     summary, _, details = doc.partition("\n\n")
     spec = getattr(strategy, "PARAMS", {})
     return {"name": strategy.name, "title": title(strategy.name), "strategy_code": code_of(strategy.name),
+            "category": CATEGORIES.get(strategy.name, "Other"),
             "variants": [{"name": a, "title": title(a), "params": fixed}
                          for a, (target, fixed) in ALIASES.items() if target == strategy.name],
             "summary": " ".join(summary.split()),
             "details": " ".join(details.split()), "params": strategy.params, "lookback_days": strategy.lookback,
             "param_spec": [p.spec(k) for k, p in spec.items()],
-            "code": strategy.editor_code() if hasattr(strategy, "editor_code") else None,
+            "code": strategy.editor_code(),
             "kind": getattr(strategy, "kind", "built-in"),
             "recommended_rebalance": getattr(strategy, "REBALANCE", "daily"),
             "about": asdict(strategy.ABOUT) if getattr(strategy, "ABOUT", None) else None,
