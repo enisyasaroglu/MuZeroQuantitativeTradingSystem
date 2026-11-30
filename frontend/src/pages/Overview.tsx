@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 
 import { api } from "../api";
 import { MultiLine, SERIES_COLORS, Legend, joinByDate } from "../components/charts";
+import { useStrategyTitle } from "../components/StrategySettings";
 import { ErrorBox, Loading, Panel, StatusBadge } from "../components/ui";
 import { money, num, pct, signedPct, tone } from "../format";
 import type { Position } from "../types";
@@ -29,6 +30,7 @@ function Holdings({ positions, equity }: { positions?: Position[]; equity: numbe
 }
 
 export default function Overview() {
+  const titleOf = useStrategyTitle();
   const portfolios = useQuery({ queryKey: ["portfolios"], queryFn: api.portfolios });
   const curves = useQueries({
     queries: (portfolios.data ?? []).map((p) => ({
@@ -70,7 +72,7 @@ export default function Overview() {
               <span><span className="swatch" style={{ background: SERIES_COLORS[i % 7] }} />{p.portfolio_id}</span>
               <StatusBadge p={p} />
             </div>
-            <div className="muted small">{p.strategy}</div>
+            <div className="muted small">{titleOf(p.strategy)}</div>
             <div className="equity">{money(p.equity)}</div>
             <div className="mini" style={{ marginTop: 8 }}>
               <span>Return <b className={tone(p.total_return)}>{signedPct(p.total_return)}</b></span>

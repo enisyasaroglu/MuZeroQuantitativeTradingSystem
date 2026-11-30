@@ -234,6 +234,8 @@ export interface RiskReport {
 
 export interface Strategy {
   name: string;
+  title: string;             // what the app shows: "Risk Parity" for risk_parity
+  aliases?: Record<string, string>;  // other names stored with portfolios, and their titles
   kind: "learned" | "built-in" | "code";
   summary: string;
   details: string;

@@ -173,8 +173,12 @@ tr:last-child td { border-bottom: none; }
 .bar.alt { background: var(--c3); }
 
 /* Forms */
-form .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px 14px; }
-label.field { display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); font-weight: 550; }
+form .fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 14px 16px; align-items: start; }
+form .fields.cols-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 900px) { form .fields.cols-3 { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); } }
+/* Label, control and hint stack from the top, so controls in a row line up whatever the hints say. */
+label.field { display: grid; gap: 5px; align-content: start; font-size: 12.5px; color: var(--muted); font-weight: 550; }
+label.field > input:not([type="checkbox"]):not([type="radio"]), label.field > select { height: 36px; }
 label.field .hint { font-weight: 400; font-size: 11.5px; }
 input, select, textarea {
   font: inherit; color: var(--text); background: var(--panel); border: 1px solid var(--line);
@@ -218,7 +222,10 @@ legend { font-size: 12px; font-weight: 650; color: var(--muted); padding: 0 6px;
 .list-item {
   display: flex; justify-content: space-between; width: 100%; border: none; background: none; border-radius: 6px;
   padding: 6px 8px; font-weight: 550; text-align: left; color: var(--text); font-size: 13px;
+  gap: 8px; align-items: baseline;
 }
+.list-item > :first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.list-item > :last-child:not(:first-child) { flex-shrink: 0; white-space: nowrap; }
 .list-item.on { background: var(--ink); color: var(--ink-text); }
 .list-item.on .muted { color: inherit; opacity: .7; }
 .list-item.static { cursor: default; color: var(--muted); }

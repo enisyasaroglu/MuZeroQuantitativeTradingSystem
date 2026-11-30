@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 
 import { api } from "../api";
 import { RiskLimitsForm } from "../components/RiskLimitsForm";
+import { useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Stat, Table } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
 import type { LimitUsage, PortfolioRisk, RiskLimits, RiskStatus } from "../types";
@@ -106,6 +107,7 @@ function UsageBar({ u }: { u: LimitUsage }) {
 }
 
 function PortfolioCard({ p, limits }: { p: PortfolioRisk; limits?: RiskLimits }) {
+  const titleOf = useStrategyTitle();
   const [editing, setEditing] = useState(false);
   const status: RiskStatus = p.kill_switch ? "breach" : p.status;
   return (
@@ -115,7 +117,7 @@ function PortfolioCard({ p, limits }: { p: PortfolioRisk; limits?: RiskLimits })
           <h2 className="row" style={{ gap: 8 }}><Link to={`/portfolios/${p.portfolio_id}`}>{p.portfolio_id}</Link>
             <Badge tone={STATUS_TONE[status]}>{p.kill_switch ? "Kill switch on" : STATUS_TEXT[status]}</Badge>
             {!p.active && <Badge>Paused</Badge>}</h2>
-          <div className="small muted">{p.strategy} · {money(p.equity)} · day{" "}
+          <div className="small muted">{titleOf(p.strategy)} · {money(p.equity)} · day{" "}
             <span className={tone(p.day_return)}>{signedPct(p.day_return, 2)}</span> · {p.last_date ?? "not traded yet"}</div>
         </div>
       </div>

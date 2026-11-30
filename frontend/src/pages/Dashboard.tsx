@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 
 import { api } from "../api";
 import { type Overlays, PriceChart, Sparkline } from "../components/PriceChart";
+import { useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Table } from "../components/ui";
 import { useMarketStream } from "../hooks/useMarketStream";
 import { money, num, pct, signedPct, tone } from "../format";
@@ -513,6 +514,7 @@ function Macro() {
 
 /** Totals over the dashboard's period (portfolios younger than it are left out), then each portfolio. */
 function Portfolios({ period }: { period: Period }) {
+  const titleOf = useStrategyTitle();
   const portfolios = useQuery({ queryKey: ["portfolios"], queryFn: api.portfolios });
   const all = portfolios.data ?? [];
   const covered = all.filter((p) => p.returns?.[period] != null);
@@ -534,7 +536,7 @@ function Portfolios({ period }: { period: Period }) {
         younger than {label}.</p>}
       <Table rows={portfolios.data} empty="No portfolios yet." columns={[
         { key: "portfolio_id", label: "Portfolio", render: (p) => <Link to={`/portfolios/${p.portfolio_id}`}>{p.portfolio_id}</Link> },
-        { key: "strategy", label: "Strategy" },
+        { key: "strategy", label: "Strategy", render: (p) => titleOf(p.strategy) },
         { key: "equity", label: "Equity", right: true, render: (p) => money(p.equity) },
         { key: "period", label: label, right: true, render: (p) => {
           const r = p.returns?.[period];

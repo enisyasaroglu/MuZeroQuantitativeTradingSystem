@@ -147,7 +147,7 @@ export default function StrategyBuilder() {
             <option value="">Start from…</option>
             <optgroup label="Copy of a built-in strategy">
               {(builtIn.data ?? []).filter((s) => s.code).map((s) => (
-                <option key={s.name} value={`built-in:${s.name}`}>{s.name}</option>))}
+                <option key={s.name} value={`built-in:${s.name}`}>{s.title ?? s.name}</option>))}
             </optgroup>
             <optgroup label="Template">
               {Object.keys(library.data?.templates ?? {}).map((t) => <option key={t} value={`template:${t}`}>{t}</option>)}
@@ -170,7 +170,7 @@ export default function StrategyBuilder() {
           <h3 style={{ marginTop: 16 }}>Start from a built-in</h3>
           {(builtIn.data ?? []).filter((s) => s.code).map((s) => (
             <button key={s.name} className="list-item" title={s.summary} onClick={() => copyBuiltIn(s.name)}>
-              <span>{s.name}</span><span className="muted small">copy</span>
+              <span>{s.title ?? s.name}</span><span className="muted small">copy</span>
             </button>
           ))}
           <p className="small muted" style={{ marginTop: 8 }}>Opens the built-in rule as editable code; your copy is

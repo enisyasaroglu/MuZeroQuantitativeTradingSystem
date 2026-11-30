@@ -5,7 +5,7 @@ import { Link, useParams } from "react-router-dom";
 import { api } from "../api";
 import { Bars, DrawdownArea, Heatmap, MultiLine } from "../components/charts";
 import { describeLimits } from "../components/RiskLimitsForm";
-import { formatParams } from "../components/StrategySettings";
+import { formatParams, useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Stat, StatusBadge, Table, Tabs, WeightBar } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
 import type { PortfolioSummary } from "../types";
@@ -13,6 +13,7 @@ import type { PortfolioSummary } from "../types";
 type Tab = "overview" | "risk" | "trades" | "events" | "settings";
 
 export default function PortfolioPage() {
+  const titleOf = useStrategyTitle();
   const { id = "" } = useParams();
   const [tab, setTab] = useState<Tab>("overview");
   const portfolio = useQuery({ queryKey: ["portfolio", id], queryFn: () => api.portfolio(id) });
@@ -28,7 +29,7 @@ export default function PortfolioPage() {
           <div className="small"><Link to="/portfolios">Portfolios</Link> /</div>
           <h1 className="row">{p.portfolio_id} <StatusBadge p={p} /></h1>
           <div className="sub">
-            Strategy <Link to="/strategies">{p.strategy}</Link> · started with {money(p.initial_cash)} ·{" "}
+            Strategy <Link to="/strategies">{titleOf(p.strategy)}</Link> · started with {money(p.initial_cash)} ·{" "}
             {p.live_since ? `live since ${p.live_since}` : "not traded live yet"}
           </div>
         </div>
@@ -260,6 +261,7 @@ function EventsTab({ id }: { id: string }) {
 }
 
 function SettingsTab({ p }: { p: PortfolioSummary }) {
+  const titleOf = useStrategyTitle();
   const id = p.portfolio_id;
   const changes = useQuery({ queryKey: ["changes", id], queryFn: () => api.changes(id) });
 
@@ -270,7 +272,7 @@ function SettingsTab({ p }: { p: PortfolioSummary }) {
       </Panel>
       <Panel title="Configuration">
         <div className="mini">
-          <span>Strategy <b>{p.config.strategy}</b></span>
+          <span>Strategy <b>{titleOf(p.config.strategy)}</b></span>
           <span>Settings <b>{formatParams(p.config.strategy_params)}</b></span>
           <span>Starting cash <b>{money(p.config.initial_cash)}</b></span>
           <span>Fee <b>{pct(p.config.fee_rate, 2)}</b></span>

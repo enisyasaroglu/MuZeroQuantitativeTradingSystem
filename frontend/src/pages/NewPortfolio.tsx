@@ -14,10 +14,10 @@ export function ExecutionSelect({ value, onChange }: { value: Execution; onChang
   return (
     <label className="field">Fills
       <select value={value} onChange={(e) => onChange(e.target.value as Execution)}>
-        <option value="next_close">Next session's close (realistic)</option>
+        <option value="next_close">Next close (realistic)</option>
         <option value="same_close">Same close (optimistic)</option>
       </select>
-      <span className="hint">decided after day d's close, filled at d+1's close or at d's</span>
+      <span className="hint">When an order decided after a close is filled</span>
     </label>
   );
 }
@@ -41,12 +41,12 @@ export function StrategySelect({ value, onChange, onRequiredTickers }: {
       {!known.has(value) && <option value={value}>{value}</option>}
       {!!learned.length && (
         <optgroup label="Learned agent (fixed assets)">
-          {learned.map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+          {learned.map((s) => <option key={s.name} value={s.name}>{s.title ?? s.name}</option>)}
         </optgroup>
       )}
       <optgroup label="Built-in">
         {(strategies.data ?? []).filter((s) => s.kind === "built-in")
-          .map((s) => <option key={s.name} value={s.name}>{s.name}</option>)}
+          .map((s) => <option key={s.name} value={s.name}>{s.title ?? s.name}</option>)}
       </optgroup>
       {!!coded.data?.length && (
         <optgroup label="Your strategies (latest version)">
@@ -127,43 +127,68 @@ export default function NewPortfolio() {
         </div>
       </div>
       <Panel title="Portfolio">
-        <div className="fields">
-          <label className="field">Portfolio id
-            <input required value={id} onChange={(e) => setId(e.target.value.toLowerCase())} placeholder="e.g. careful_momentum"
-              pattern="[a-z0-9][a-z0-9_\-]{1,62}" />
-            <span className="hint">lower case, digits, _ or -</span>
-          </label>
-          <label className="field">Strategy<StrategySelect value={strategy} onChange={pickStrategy} onRequiredTickers={setTickers} />
-            <span className="hint"><Link to="/library">what each one does</Link></span></label>
-          <PresetSelect onLoad={(p) => { setStrategy(p.strategy); setStrategyParams(p.params); }} />
-          <ParamFields spec={spec} value={strategyParams} onChange={setStrategyParams} />
-          <label className="field">Broker
-            <select value={broker} onChange={(e) => setBroker(e.target.value as Broker)}>
-              <option value="simulated">Built-in simulator</option>
-              <option value="alpaca_paper" disabled={!alpacaAvailable}>Alpaca paper account</option>
-            </select>
-            <span className="hint">{brokerStatus.data?.portfolio
-              ? `the paper account is used by ${brokerStatus.data.portfolio}`
-              : brokerStatus.data?.configured ? "orders go to Alpaca's paper simulator"
-                : <>Alpaca keys not set; see <Link to="/settings/trading">Settings</Link></>}</span>
-          </label>
-          <label className="field">Starting cash ($)
-            <input type="number" min="1000" step="1000" value={cash} disabled={onAlpaca}
-              onChange={(e) => setCash(Number(e.target.value))} />
-            {onAlpaca && <span className="hint">the paper account's equity</span>}</label>
-          {!onAlpaca && <>
-            <label className="field">Fee (% of traded value)
-              <input type="number" min="0" step="0.01" value={fee} onChange={(e) => setFee(Number(e.target.value))} /></label>
-            <label className="field">Slippage (%)
-              <input type="number" min="0" step="0.01" value={slippage} onChange={(e) => setSlippage(Number(e.target.value))} /></label>
-            <ExecutionSelect value={execution} onChange={setExecution} />
-          </>}
-          {onAlpaca && <p className="small muted" style={{ gridColumn: "1 / -1" }}>Orders are sent after 7pm ET as whole
-            shares for the next opening auction, and the ledger records Alpaca's actual fills. Start from a flat paper
-            account.</p>}
+        <div className="stack" style={{ gap: 14 }}>
+          <fieldset>
+            <legend>Basics</legend>
+            <div className="fields cols-3">
+              <label className="field">Portfolio ID
+                <input required value={id} onChange={(e) => setId(e.target.value.toLowerCase())}
+                  placeholder="e.g. careful_momentum" pattern="[a-z0-9][a-z0-9_\-]{1,62}" />
+                <span className="hint">Lower case letters, digits, _ or -</span>
+              </label>
+              <label className="field">Strategy
+                <StrategySelect value={strategy} onChange={pickStrategy} onRequiredTickers={setTickers} />
+                <span className="hint"><Link to="/library">What each strategy does</Link></span>
+              </label>
+              <PresetSelect onLoad={(p) => { setStrategy(p.strategy); setStrategyParams(p.params); }} />
+            </div>
+          </fieldset>
+          {spec.length > 0 && (
+            <fieldset>
+              <legend>Strategy settings</legend>
+              <div className="fields cols-3"><ParamFields spec={spec} value={strategyParams} onChange={setStrategyParams} /></div>
+            </fieldset>
+          )}
+          <fieldset>
+            <legend>Trading and costs</legend>
+            <div className="fields cols-3">
+              <label className="field">Broker
+                <select value={broker} onChange={(e) => setBroker(e.target.value as Broker)}>
+                  <option value="simulated">Built-in simulator</option>
+                  <option value="alpaca_paper" disabled={!alpacaAvailable}>Alpaca paper account</option>
+                </select>
+                <span className="hint">{brokerStatus.data?.portfolio
+                  ? `The paper account is used by ${brokerStatus.data.portfolio}`
+                  : brokerStatus.data?.configured ? "Orders go to Alpaca's paper simulator"
+                    : <>Alpaca keys not set; see <Link to="/settings/trading">Settings</Link></>}</span>
+              </label>
+              {!onAlpaca && <ExecutionSelect value={execution} onChange={setExecution} />}
+              <label className="field">Starting cash ($)
+                <input type="number" min="1000" step="1000" value={cash} disabled={onAlpaca}
+                  onChange={(e) => setCash(Number(e.target.value))} />
+                <span className="hint">{onAlpaca ? "The paper account's equity" : "Paper money, not real"}</span>
+              </label>
+              {!onAlpaca && <>
+                <label className="field">Fee (%)
+                  <input type="number" min="0" step="0.01" value={fee} onChange={(e) => setFee(Number(e.target.value))} />
+                  <span className="hint">Of each trade's value</span>
+                </label>
+                <label className="field">Slippage (%)
+                  <input type="number" min="0" step="0.01" value={slippage}
+                    onChange={(e) => setSlippage(Number(e.target.value))} />
+                  <span className="hint">Price moving against each order</span>
+                </label>
+              </>}
+            </div>
+            {onAlpaca && <p className="small muted" style={{ marginBottom: 0 }}>Orders are sent after 7pm ET as whole
+              shares for the next opening auction, and the ledger records Alpaca's actual fills. Start from a flat paper
+              account.</p>}
+          </fieldset>
+          <fieldset>
+            <legend>Assets</legend>
+            <AssetPicker value={tickers} onChange={setTickers} />
+          </fieldset>
         </div>
-        <h3 style={{ marginTop: 16 }}>Assets</h3>
-        <AssetPicker value={tickers} onChange={setTickers} />
       </Panel>
       <Panel title="Risk management"><RiskLimitsForm value={limits} onChange={setLimits} /></Panel>
       {create.isError && <ErrorBox error={create.error} />}

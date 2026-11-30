@@ -3,7 +3,7 @@ import { useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 
 import { api } from "../api";
-import { formatParams, ParamFields } from "../components/StrategySettings";
+import { formatParams, ParamFields, useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Table } from "../components/ui";
 import type { Preset, Strategy, StrategyAbout, StrategyParams } from "../types";
 
@@ -13,6 +13,7 @@ const KIND_LABEL: Record<Strategy["kind"], string> = {
 
 /** Browse every strategy, adjust a built-in one's settings, save them by name, and run them. */
 export default function StrategyLibrary() {
+  const titleOf = useStrategyTitle();
   const client = useQueryClient();
   const navigate = useNavigate();
   const [search, setSearch] = useSearchParams();
@@ -87,7 +88,7 @@ export default function StrategyLibrary() {
               {list.map((s) => (
                 <button key={s.name} className={`list-item ${s.name === selectedName ? "on" : ""}`}
                   onClick={() => select(s.name)}>
-                  <span>{s.name}</span><span className="muted small">{s.portfolios.length} pf</span>
+                  <span>{s.title ?? s.name}</span><span className="muted small">{s.portfolios.length} pf</span>
                 </button>
               ))}
             </div>
@@ -98,7 +99,7 @@ export default function StrategyLibrary() {
 
         {selected && (
           <section className="stack" style={{ gap: 14, minWidth: 0 }}>
-            <Panel title={<span className="row">{selected.name}<Badge>{KIND_LABEL[selected.kind]}</Badge></span>}
+            <Panel title={<span className="row">{selected.title ?? selected.name}<Badge>{KIND_LABEL[selected.kind]}</Badge></span>}
               extra={selected.lookback_days ? `needs ${selected.lookback_days} days of history` : undefined}>
               <p>{selected.summary}</p>
               {selected.details && <p className="muted">{selected.details}</p>}
@@ -161,7 +162,7 @@ export default function StrategyLibrary() {
         <Table rows={presets.data} empty="None yet. Adjust a built-in strategy's settings and save them."
           columns={[
             { key: "name", label: "Name" },
-            { key: "strategy", label: "Strategy" },
+            { key: "strategy", label: "Strategy", render: (p) => titleOf(p.strategy) },
             { key: "params", label: "Settings", render: (p) => formatParams(p.params) },
             { key: "description", label: "Description" },
             { key: "updated_at", label: "Saved", render: (p) => p.updated_at.slice(0, 10) },

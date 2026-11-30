@@ -1088,12 +1088,30 @@ def canonical_name(name: str) -> str:
     return ALIASES[name][0] if name in ALIASES else name
 
 
+# What the app shows; the names above stay the identifiers stored with portfolios.
+TITLES: Dict[str, str] = {
+    "equal_weight": "Equal Weight", "risk_parity": "Risk Parity", "momentum": "Momentum",
+    "momentum_top3": "Momentum (Top 3)", "trend_filter": "Trend Filter", "inverse_volatility": "Inverse Volatility",
+    "ma_crossover": "Moving-Average Crossover", "hrp": "Hierarchical Risk Parity", "min_variance": "Minimum Variance",
+    "reversal": "Short-Term Reversal", "stock_ranker": "Stock Ranker", "vol_trend": "Volatility-Scaled Trend",
+    "vol_managed": "Volatility-Managed", "black_litterman": "Black-Litterman", "blend": "Strategy Blend",
+    "muzero": "MuZero Agent",
+}
+
+
+def title(name: str) -> str:
+    """The display name of a strategy ("risk_parity" -> "Risk Parity")."""
+    return TITLES.get(name, name)
+
+
 def describe(strategy: Strategy) -> dict:
     """Name, plain-language description, settings and lookback, for the API."""
     doc = (type(strategy).__doc__ or "").strip()
     summary, _, details = doc.partition("\n\n")
     spec = getattr(strategy, "PARAMS", {})
-    return {"name": strategy.name, "summary": " ".join(summary.split()),
+    return {"name": strategy.name, "title": title(strategy.name),
+            "aliases": {a: title(a) for a, (target, _) in ALIASES.items() if target == strategy.name},
+            "summary": " ".join(summary.split()),
             "details": " ".join(details.split()), "params": strategy.params, "lookback_days": strategy.lookback,
             "param_spec": [p.spec(k) for k, p in spec.items()],
             "code": strategy.editor_code() if hasattr(strategy, "editor_code") else None,

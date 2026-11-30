@@ -25,7 +25,7 @@ export function RebalanceSelect({ value, onChange }: {
         <option value="weekly">Weekly (first session)</option>
         <option value="monthly">Monthly (first session)</option>
       </select>
-      <span className="hint">less often trades less; stops and the kill switch act any day</span>
+      <span className="hint">Stops and the kill switch act on any day</span>
     </label>
   );
 }

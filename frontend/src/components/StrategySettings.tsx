@@ -9,6 +9,21 @@ export function useParamSpec(strategy: string): ParamSpec[] {
   return strategies.data?.find((s) => s.name === strategy)?.param_spec ?? [];
 }
 
+/** Turns a stored strategy name into what the app shows: "risk_parity" -> "Risk Parity",
+ * "user:my_mom@3" -> "my_mom v3". Unknown names are shown as they are. */
+export function useStrategyTitle(): (name: string) => string {
+  const strategies = useQuery({ queryKey: ["strategies"], queryFn: api.strategies });
+  const titles = new Map<string, string>();
+  for (const s of strategies.data ?? []) {
+    titles.set(s.name, s.title ?? s.name);
+    for (const [alias, title] of Object.entries(s.aliases ?? {})) titles.set(alias, title);
+  }
+  return (name: string) => {
+    const coded = /^user:(.+)@(\d+)$/.exec(name);
+    return coded ? `${coded[1]} v${coded[2]}` : titles.get(name) ?? name;
+  };
+}
+
 /** One number field per setting, limited to the range the server accepts. Empty means the default. */
 export function ParamFields({ spec, value, onChange, explain = false }: {
   spec: ParamSpec[]; value: StrategyParams; onChange: (v: StrategyParams) => void;
@@ -49,6 +64,7 @@ export function ParamFields({ spec, value, onChange, explain = false }: {
 /** Pick a saved configuration; `onLoad` receives its strategy and settings. */
 export function PresetSelect({ onLoad }: { onLoad: (preset: Preset) => void }) {
   const presets = useQuery({ queryKey: ["presets"], queryFn: api.presets });
+  const titleOf = useStrategyTitle();
   if (!presets.data?.length) return null;
   return (
     <label className="field">Saved configuration
@@ -57,7 +73,7 @@ export function PresetSelect({ onLoad }: { onLoad: (preset: Preset) => void }) {
         if (preset) onLoad(preset);
       }}>
         <option value="">load one…</option>
-        {presets.data.map((p) => <option key={p.name} value={p.name}>{p.name} ({p.strategy})</option>)}
+        {presets.data.map((p) => <option key={p.name} value={p.name}>{p.name} ({titleOf(p.strategy)})</option>)}
       </select>
     </label>
   );
