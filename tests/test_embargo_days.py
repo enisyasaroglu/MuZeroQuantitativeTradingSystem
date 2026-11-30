@@ -7,4 +7,3 @@ def test_bad_split_rejected():
 
 def test_embargo_follows_lookback():
     assert ProjectConfig(LOOKBACK_WINDOW=30).EMBARGO_DAYS == 30
-    

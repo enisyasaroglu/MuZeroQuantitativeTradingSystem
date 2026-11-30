@@ -1,0 +1,82 @@
+# The trading service: database, API + dashboard, and the daily scheduler.
+#
+#   cp .env.example .env            # then set a password and an API token
+#   docker compose up -d --build    # `migrate` runs first; api and scheduler wait for it
+#   docker compose run --rm scheduler python -m src.service backfill --start 2025-01-02
+#   open http://localhost:8000
+#
+# The same image runs the research code and tests; only the command differs.
+# In the cloud the same containers map to: RDS (db), ECS service (api),
+# EventBridge-scheduled ECS task running `run-daily` (scheduler).
+
+x-service: &service
+  build: .
+  restart: unless-stopped
+  environment:
+    TRADING_DATABASE_URL: postgresql+psycopg://trading:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/trading
+    TRADING_API_TOKEN: ${TRADING_API_TOKEN:-}
+    TRADING_STRATEGIES: ${TRADING_STRATEGIES:-equal_weight,risk_parity,momentum_top3}
+    TRADING_INITIAL_CASH: ${TRADING_INITIAL_CASH:-100000}
+    TRADING_ALPACA_KEY_ID: ${TRADING_ALPACA_KEY_ID:-}
+    TRADING_ALPACA_SECRET_KEY: ${TRADING_ALPACA_SECRET_KEY:-}
+    TRADING_TELEGRAM_BOT_TOKEN: ${TRADING_TELEGRAM_BOT_TOKEN:-}
+    TRADING_TELEGRAM_CHAT_ID: ${TRADING_TELEGRAM_CHAT_ID:-}
+    TRADING_SMTP_HOST: ${TRADING_SMTP_HOST:-}
+    TRADING_SMTP_PORT: ${TRADING_SMTP_PORT:-}
+    TRADING_SMTP_USER: ${TRADING_SMTP_USER:-}
+    TRADING_SMTP_PASSWORD: ${TRADING_SMTP_PASSWORD:-}
+    TRADING_ALERT_EMAIL: ${TRADING_ALERT_EMAIL:-}
+    TRADING_ALERT_EMAIL_FROM: ${TRADING_ALERT_EMAIL_FROM:-}
+    TRADING_BACKUP_DIR: /app/data/service/backups
+  volumes:
+    - backups:/app/data/service/backups
+  depends_on:
+    db:
+      condition: service_healthy
+    migrate:
+      condition: service_completed_successfully
+
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: trading
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      POSTGRES_DB: trading
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trading -d trading"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # Brings the schema up to date (after a backup) and exits; nothing else starts until it has.
+  migrate:
+    <<: *service
+    restart: "no"
+    command: python -m src.service migrate
+    depends_on:
+      db:
+        condition: service_healthy
+
+  api:
+    <<: *service
+    command: python -m src.service serve --host 0.0.0.0 --port 8000
+    ports:
+      - "127.0.0.1:8000:8000"   # local machine only; put a login proxy in front to expose it
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+
+  scheduler:
+    <<: *service
+    # Checks every 30 minutes; trades each finished session exactly once.
+    command: python -m src.service scheduler --interval 1800
+
+volumes:
+  pgdata:
+  backups:

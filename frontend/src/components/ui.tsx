@@ -1,0 +1,106 @@
+import type { ReactNode } from "react";
+
+import type { Grade, PortfolioSummary } from "../types";
+
+export function Panel({ title, extra, children, tight }: {
+  title?: ReactNode; extra?: ReactNode; children: ReactNode; tight?: boolean;
+}) {
+  return (
+    <section className={`panel${tight ? " tight" : ""}`}>
+      {(title || extra) && (
+        <div className="panel-head">
+          {title && <h2>{title}</h2>}
+          {extra && <div className="row small muted">{extra}</div>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+export function Stat({ k, v, cls = "", small }: { k: string; v: ReactNode; cls?: string; small?: boolean }) {
+  return (
+    <div className="stat">
+      <div className="k">{k}</div>
+      <div className={`v ${small ? "sm" : ""} ${cls}`}>{v}</div>
+    </div>
+  );
+}
+
+export function Badge({ children, tone = "" }: { children: ReactNode; tone?: string }) {
+  return <span className={`badge ${tone}`}>{children}</span>;
+}
+
+/** A backtest's grade against SPY: green good, yellow fine, orange danger, red fail. */
+export function GradeBadge({ grade }: { grade?: Grade | null }) {
+  if (!grade) return <span className="badge" title="Under a year, or run before grading existed">Not graded</span>;
+  return <span className={`badge grade-${grade.level}`} title={grade.reason}>{grade.label}</span>;
+}
+
+export function StatusBadge({ p }: { p: PortfolioSummary }) {
+  if (p.kill_switch) return <Badge tone="bad">Kill switch</Badge>;
+  if (!p.active) return <Badge tone="warn">Paused</Badge>;
+  return <Badge tone="good">Active</Badge>;
+}
+
+export interface Column<T> {
+  key: string;
+  label: string;
+  render?: (row: T) => ReactNode;
+  right?: boolean;
+  wrap?: boolean;
+}
+
+export function Table<T>({ rows, columns, empty = "Nothing yet.", onRowClick }: {
+  rows: T[] | undefined; columns: Column<T>[]; empty?: string; onRowClick?: (row: T) => void;
+}) {
+  if (!rows) return <Loading />;
+  if (!rows.length) return <div className="empty">{empty}</div>;
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead>
+          <tr>{columns.map((c) => <th key={c.key + c.label} className={c.right ? "r" : ""}>{c.label}</th>)}</tr>
+        </thead>
+        <tbody>
+          {rows.map((row, i) => (
+            <tr key={i} className={onRowClick ? "clickable" : undefined} onClick={onRowClick && (() => onRowClick(row))}>
+              {columns.map((c) => (
+                <td key={c.key + c.label} className={`${c.right ? "r" : ""} ${c.wrap ? "wrap" : ""}`}>
+                  {c.render ? c.render(row) : String((row as Record<string, unknown>)[c.key] ?? "–")}
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+export function Loading() {
+  return <div className="empty">Loading…</div>;
+}
+
+export function ErrorBox({ error }: { error: unknown }) {
+  const message = error instanceof Error ? error.message : String(error);
+  return <div className="notice bad">{message}</div>;
+}
+
+export function Tabs<T extends string>({ tabs, value, onChange }: {
+  tabs: { id: T; label: string }[]; value: T; onChange: (id: T) => void;
+}) {
+  return (
+    <div className="tabs" role="tablist">
+      {tabs.map((t) => (
+        <button key={t.id} role="tab" aria-selected={value === t.id} className={value === t.id ? "on" : ""}
+          onClick={() => onChange(t.id)}>{t.label}</button>
+      ))}
+    </div>
+  );
+}
+
+export function WeightBar({ value, max = 1, alt }: { value: number; max?: number; alt?: boolean }) {
+  const width = Math.max(0, Math.min(1, value / max)) * 120;
+  return <span className={`bar ${alt ? "alt" : ""}`} style={{ width }} />;
+}

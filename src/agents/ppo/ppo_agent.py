@@ -3,12 +3,37 @@ import torch.nn as nn
 import torch.optim as optim
 import numpy as np
 from torch.distributions import Categorical
-import sys
-import os
-
-sys.path.append(os.path.join(os.path.dirname(__file__), '../../'))
 from configs.ppo_config import ppo_config
 from src.networks.ppo_networks import PPOActorCritic
+
+def compute_gae(rewards, values, dones, bootstrap_values, gamma, gae_lambda):
+    """Generalized Advantage Estimation over one or more joined episodes.
+
+    dones[t] = 1 marks the last step of an episode. The advantage chain is
+    cut there, and the value of the state after that step is
+    bootstrap_values[t]: the critic's value of the final observation when
+    the episode was truncated by a time limit, or 0 when it truly
+    terminated. The last step of the buffer is always treated as an
+    episode end.
+
+    All arguments are 1-D tensors of equal length, except gamma and
+    gae_lambda. Returns the advantage tensor.
+    """
+    advantages = torch.zeros_like(rewards)
+    last_gae = 0.0
+    n = len(rewards)
+    for t in reversed(range(n)):
+        if t == n - 1 or dones[t] > 0.5:
+            next_value = bootstrap_values[t]
+            carry = 0.0
+        else:
+            next_value = values[t + 1]
+            carry = 1.0
+        delta = rewards[t] + gamma * next_value - values[t]
+        last_gae = delta + gamma * gae_lambda * carry * last_gae
+        advantages[t] = last_gae
+    return advantages
+
 
 class PPOAgent:
     def __init__(self, obs_shape, action_dim, cfg=ppo_config):
@@ -46,6 +71,14 @@ class PPOAgent:
 
         return action.item(), log_prob.item(), val.item()
 
+    def estimate_value(self, state):
+        """Critic's value for a single observation, without choosing an action."""
+        self.policy.eval()
+        state = torch.FloatTensor(state).unsqueeze(0).to(self.device)
+        with torch.no_grad():
+            _, value = self.policy(state)
+        return value.item()
+
     def evaluate(self, states, actions):
         logits, state_values = self.policy(states)
         dist = Categorical(logits=logits)
@@ -61,28 +94,22 @@ class PPOAgent:
         old_log_probs = torch.tensor(memory['log_probs'], dtype=torch.float32).to(self.device)
         rewards = torch.tensor(memory['rewards'], dtype=torch.float32).to(self.device)
         dones = torch.tensor(memory['dones'], dtype=torch.float32).to(self.device)
+        # Episodes that ended on a time limit (truncated) are bootstrapped
+        # from the value of their final observation. Episodes that truly
+        # terminated, and memories recorded without this key, use zero.
+        bootstrap = torch.tensor(
+            memory.get('bootstrap_values', [0.0] * len(memory['rewards'])),
+            dtype=torch.float32,
+        ).to(self.device)
 
         # 1. Compute State Values for full trajectory
         with torch.no_grad():
             _, values = self.policy(states)
             values = values.squeeze(-1)
 
-        # 2. Compute Generalized Advantage Estimation (GAE)
-        advantages = torch.zeros_like(rewards).to(self.device)
-        last_gae = 0.0
-        trajectory_len = len(rewards)
-
-        for t in reversed(range(trajectory_len)):
-            if t == trajectory_len - 1:
-                next_non_terminal = 1.0 - dones[t]
-                next_value = 0.0
-            else:
-                next_non_terminal = 1.0 - dones[t]
-                next_value = values[t + 1]
-
-            delta = rewards[t] + self.gamma * next_value * next_non_terminal - values[t]
-            last_gae = delta + self.gamma * self.gae_lambda * next_non_terminal * last_gae
-            advantages[t] = last_gae
+        # 2. Generalized Advantage Estimation
+        advantages = compute_gae(rewards, values, dones, bootstrap,
+                                 self.gamma, self.gae_lambda)
 
         # Target returns for Critic (unnormalized)
         returns = advantages + values
@@ -133,8 +160,8 @@ class PPOAgent:
 
                 # Combined Loss
                 total_loss = (
-                    policy_loss 
-                    + self.value_loss_coef * value_loss 
+                    policy_loss
+                    + self.value_loss_coef * value_loss
                     - self.entropy_coef * mean_entropy
                 )
 

@@ -56,4 +56,3 @@ def test_short_matches_exact_simple_return():
     exact_gross = 1.0 - (np.exp(DAY_RETURN) - 1.0)
     expected = config.INITIAL_CAPITAL * exact_gross * np.exp(-fee)
     assert one_day_value(0) == pytest.approx(expected, rel=1e-6)
-    

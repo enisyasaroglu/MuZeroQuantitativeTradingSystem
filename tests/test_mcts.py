@@ -79,7 +79,8 @@ def test_minmax_normalises_to_unit_interval():
 
 # ---- selection (green) ----
 def test_select_child_follows_prior_when_nothing_visited():
-    parent = Node(0.0); parent.visit_count = 4
+    parent = Node(0.0)
+    parent.visit_count = 4
     parent.children = {0: Node(0.1), 1: Node(0.7), 2: Node(0.2)}
     action, _ = select_child(make_cfg(), parent, MinMaxStats())
     assert action == 1
@@ -88,7 +89,8 @@ def test_select_child_follows_prior_when_nothing_visited():
 # ---- the suspects (expected: RED today) ----
 def test_ucb_prefers_child_with_higher_immediate_reward():
     cfg = make_cfg(discount_factor=0.9)
-    parent = Node(0.0); parent.visit_count = 4
+    parent = Node(0.0)
+    parent.visit_count = 4
     a = child(reward=0.0, visits=1, value=1.0, prior=0.5)   # Q = 0.0 + 0.9*1.0 = 0.9
     b = child(reward=1.0, visits=1, value=1.0, prior=0.5)   # Q = 1.0 + 0.9*1.0 = 1.9
     stats = MinMaxStats(SimpleNamespace(min=0.0, max=3.0))
@@ -96,7 +98,8 @@ def test_ucb_prefers_child_with_higher_immediate_reward():
     assert gap == pytest.approx(1.0 / 3.0)                  # (1.9 - 0.9) / 3
 
 def test_ucb_unvisited_child_gets_zero_value_term():
-    parent = Node(0.0); parent.visit_count = 5
+    parent = Node(0.0)
+    parent.visit_count = 5
     fresh = Node(0.0)                                       # prior 0 => exploration term is 0
     stats = MinMaxStats(SimpleNamespace(min=-1.0, max=1.0))
     assert ucb_score(make_cfg(), parent, fresh, stats) == pytest.approx(0.0)

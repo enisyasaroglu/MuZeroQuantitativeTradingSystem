@@ -1,4 +1,3 @@
-import random
 import numpy as np
 from src.env.rewards import DifferentialSharpeRatio
 

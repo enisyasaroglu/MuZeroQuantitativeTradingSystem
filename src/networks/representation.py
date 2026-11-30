@@ -9,7 +9,7 @@ class RepresentationNetwork(nn.Module):
         super().__init__()
         # obs_shape is (Lookback, Features)
         self.input_features = obs_shape[1]
-        
+
         self.encoder = TimeSeriesEncoder(
             input_features=self.input_features,
             hidden_size=hidden_dim

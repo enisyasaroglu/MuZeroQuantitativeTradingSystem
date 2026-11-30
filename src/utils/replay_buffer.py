@@ -3,7 +3,7 @@ import random
 
 
 class ReplayBuffer:
-    def __init__(self, capacity, batch_size, unroll_steps, discount, td_steps=5):     
+    def __init__(self, capacity, batch_size, unroll_steps, discount, td_steps=5):
         self.capacity = capacity
         self.batch_size = batch_size
         self.unroll_steps = unroll_steps
@@ -23,6 +23,8 @@ class ReplayBuffer:
             - rewards
             - policies
             - values
+            - bootstrap_value (optional): value of the observation the
+              episode ended in, used when the episode was truncated
 
         The stored MCTS values are used as bootstrap values when
         building n-step value targets in sample_batch().
@@ -41,8 +43,10 @@ class ReplayBuffer:
             G_t = r_t + gamma*r_{t+1} + ... + gamma^(n-1)*r_{t+n-1}
                   + gamma^n * V_{t+n}
 
-        V_{t+n} is the stored MCTS value at that step. No bootstrap
-        term is added when t+n falls beyond the end of the episode.
+        V_{t+n} is the stored MCTS value at that step. When t+n falls
+        beyond the end of the episode, the sum stops at the last reward and
+        bootstraps from game["bootstrap_value"], the value of the final
+        observation (zero for a true terminal or when the key is absent).
         """
         if len(self.buffer) == 0:
             raise ValueError("Cannot sample from an empty replay buffer.")
@@ -101,6 +105,14 @@ class ReplayBuffer:
                     value_target += (
                         self.gamma ** self.td_steps
                     ) * float(game["values"][bootstrap_idx])
+                else:
+                    # The n-step window runs past the last recorded step.
+                    # Bootstrap from the value of the observation the game
+                    # ended in: nonzero when the episode was cut by a time
+                    # limit, zero (or absent) when it truly terminated.
+                    value_target += (
+                        self.gamma ** (game_len - current_idx)
+                    ) * float(game.get("bootstrap_value", 0.0))
 
                 val_seq.append(float(value_target))
 

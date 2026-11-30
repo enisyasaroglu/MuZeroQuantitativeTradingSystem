@@ -1,8 +1,13 @@
+import os
+
+import numpy as np
 import torch
 import torch.optim as optim
-import numpy as np
-import sys
-import os
+
+from src.agents.muzero.mcts import MinMaxStats, run_mcts
+from src.networks.dynamics import DynamicsNetwork
+from src.networks.prediction import PredictionNetwork
+from src.networks.representation import RepresentationNetwork
 
 
 def scale_gradient(tensor, scale):
@@ -22,26 +27,20 @@ def scale_gradient(tensor, scale):
     """
     return tensor * scale + tensor.detach() * (1 - scale)
 
-# Internal imports
-sys.path.append(os.path.join(os.path.dirname(__file__), '../../'))
-from src.networks.representation import RepresentationNetwork
-from src.networks.dynamics import DynamicsNetwork
-from src.networks.prediction import PredictionNetwork
-from src.agents.muzero.mcts import run_mcts, MinMaxStats
 
 class MuZeroNetwork(torch.nn.Module):
     """
-    The 'Brain' of the agent. 
+    The 'Brain' of the agent.
     It groups the three sub-networks into one manageable module.
     """
     def __init__(self, obs_shape, action_dim, hidden_dim, learning_rate, weight_decay=0.0):
         super().__init__()
-        
+
         # 1. Initialize the three networks
         self.representation = RepresentationNetwork(obs_shape, hidden_dim)
         self.dynamics = DynamicsNetwork(hidden_dim, action_dim)
         self.prediction = PredictionNetwork(hidden_dim, action_dim)
-        
+
         # 2. Setup Optimizer (Adam is standard for MuZero)
         self.optimizer = optim.Adam(self.parameters(), lr=learning_rate, weight_decay=weight_decay)
 
@@ -57,7 +56,7 @@ class MuZeroAgent:
         self.config = config
         self.obs_shape = obs_shape
         self.action_dim = config.action_space_dim
-        
+
         # Initialize the network container
         self.network = MuZeroNetwork(
             obs_shape=obs_shape,
@@ -66,7 +65,7 @@ class MuZeroAgent:
             learning_rate=config.learning_rate,
             weight_decay=getattr(config, 'weight_decay', 0.0)
         )
-        
+
         # Move to GPU if available
         self.device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
         self.network.to(self.device)
@@ -86,13 +85,9 @@ class MuZeroAgent:
           - temperature == 0: deterministic argmax over visit counts.
             Used for evaluation/deployment.
 
-        This distinction matters: an always-argmax version of this method
-        let a random initialisation collapse the policy to a single
-        action, filling the replay buffer with degenerate, all-one-action
-        trajectories that reinforced that collapse with every training
-        step -- observed directly in a real 500-episode run, where the
-        trained agent picked one action for 100% of a full evaluation
-        episode.
+        Always playing the argmax during training lets an early, random
+        lead in visits become self-reinforcing: the replay buffer fills
+        with one action and the policy learns to imitate it.
 
         add_exploration_noise controls a SEPARATE mechanism -- Dirichlet
         noise mixed into the MCTS root priors (see mcts.run_mcts). Like
@@ -107,21 +102,21 @@ class MuZeroAgent:
         the supervision signal used to train the policy head.
         """
         self.network.eval()
-        
+
         # Prepare MinMaxStats to normalize values during this specific search
         min_max_stats = MinMaxStats()
-        
+
         with torch.no_grad():
             # 1. Convert Observation to Tensor
             obs_tensor = torch.FloatTensor(observation).unsqueeze(0).to(self.device)
-            
+
             # 2. Generate Initial Hidden State (s_0)
             root_state = self.network.representation(obs_tensor)
-            
+
             # 3. Run Monte Carlo Tree Search
             root = run_mcts(self.config, root_state, self.network, min_max_stats,
                              add_exploration_noise=add_exploration_noise)
-            
+
             # 4. Extract Visit Counts (The 'Policy')
             visit_counts = [
                 root.children[a].visit_count if a in root.children else 0
@@ -129,7 +124,7 @@ class MuZeroAgent:
             ]
 
             sum_visits = sum(visit_counts)
-            
+
             if sum_visits == 0:
                 probs = [1.0 / self.action_dim] * self.action_dim
             else:
@@ -152,7 +147,7 @@ class MuZeroAgent:
                         action = int(np.random.choice(self.action_dim, p=play_policy))
 
             return action, probs, root.value()
-    
+
 
     def update(self, batch, k_steps=None):
         """
@@ -206,10 +201,10 @@ class MuZeroAgent:
             loss_value = torch.mean((pred_value - t_val) ** 2)
             log_probs = torch.nn.functional.log_softmax(pred_logits, dim=1)
             probs = torch.softmax(pred_logits, dim=1)
-            
+
             loss_policy_ce = torch.sum(-t_pol * log_probs, dim=1).mean()
             policy_entropy = -torch.sum(probs * log_probs, dim=1).mean()
-            
+
             # Subtract weighted entropy to maximize policy variance
             loss_policy = loss_policy_ce - (entropy_w * policy_entropy)
 
@@ -242,8 +237,8 @@ class MuZeroAgent:
         self.network.optimizer.step()
 
         return total_loss.item(), loss_components
-    
-    
+
+
 # --- Module-level Checkpoint Utilities ---
 def load_muzero_checkpoint(agent: MuZeroAgent, checkpoint_path: str) -> MuZeroAgent:
     """

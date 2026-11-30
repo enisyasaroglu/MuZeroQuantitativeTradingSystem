@@ -1,9 +1,6 @@
-import sys
-import os
 import numpy as np
 import pandas as pd
 
-sys.path.append(os.path.join(os.path.dirname(__file__), '../'))
 from src.env.trading_env import StockTradingEnv
 from configs.base_config import config
 
@@ -71,11 +68,9 @@ def test_transaction_cost_applied_only_on_position_change():
     """Holding the same position across steps should not repeatedly
     incur the transaction fee; changing position should."""
     df = _make_synthetic_df()
+    df['log_return'] = 0.0  # zero returns isolate the cost
     env = StockTradingEnv(df, use_dsr=False)  # raw log-return reward for a direct check
     env.reset()
-
-    # Force log_return to 0 for a clean check of cost-only effect
-    env.df['log_return'] = 0.0
 
     _, r_first_long, _, _, _ = env.step(2)   # Neutral -> Long: position changes, cost applied
     _, r_hold_long, _, _, _ = env.step(2)    # Long -> Long: no change, no cost

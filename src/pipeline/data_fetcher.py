@@ -1,21 +1,14 @@
 import os
-import sys
 import time
-import warnings
-import contextlib
-import io
 import pandas as pd
 import numpy as np
 import yfinance as yf
-from finrl.meta.preprocessor.yahoodownloader import YahooDownloader
 from rich.console import Console
 from rich.panel import Panel
 from rich.table import Table
 from rich import box
 
-warnings.filterwarnings("ignore")
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
 from configs.base_config import config
 from src.pipeline.asset_registry import AssetClass, get_tickers
 from src.pipeline.validation import validate_multi_asset_frame
@@ -24,7 +17,7 @@ console = Console()
 
 
 class DataFetcher:
-    """Handles downloading raw market data using FinRL-Meta, with local caching."""
+    """Downloads daily OHLCV data from Yahoo Finance, with local caching."""
 
     def __init__(self):
         self.save_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../data/raw'))
@@ -34,11 +27,8 @@ class DataFetcher:
         """Downloads OHLCV data for one or more tickers, reusing a cached
         file if one already exists for this exact ticker-set/date-range."""
         start_time = time.time()
-        # Filename encodes ALL tickers, not just the first -- fetching
-        # ["SPY","QQQ","GLD"] and later ["SPY","AAPL"] over the same date
-        # range previously collided on the same cache file (both named
-        # from ticker_list[0] alone), silently returning the wrong data
-        # for whichever call ran second.
+        # The cache name includes every ticker, so different baskets over
+        # the same dates never share a file.
         file_name = f"raw_data_{'_'.join(ticker_list)}_{start_date}_{end_date}.csv"
         full_path = os.path.join(self.save_path, file_name)
 
@@ -52,7 +42,7 @@ class DataFetcher:
             header.add_row("Date Range", f"{start_date}  →  {end_date}")
             header.add_row("Destination", full_path)
             console.print(Panel(header, box=box.ROUNDED, expand=False, border_style="cyan"))
-            
+
         if os.path.exists(full_path):
             df = pd.read_csv(full_path, parse_dates=["date"])
             if verbose:

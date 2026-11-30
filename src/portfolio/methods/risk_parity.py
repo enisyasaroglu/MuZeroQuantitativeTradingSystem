@@ -43,13 +43,17 @@ class RiskParityOptimizer:
         return weights * marginal, portfolio_var
 
     def _objective(self, weights, cov_matrix):
-        """Sum of squared deviations between each asset's risk
-        contribution and the equal-contribution target
-        (total_variance / n) -- zero exactly at the ERC solution."""
+        """Sum of squared deviations between each asset's SHARE of total
+        risk and the equal share 1/n -- zero exactly at the ERC solution.
+
+        Shares, not raw contributions: with daily returns the raw
+        contributions are around 1e-8, so their squared gaps (~1e-16) sit
+        below the solver's tolerance at the starting point and SLSQP
+        stopped immediately, returning equal weights for any covariance
+        matrix. Shares are scale-free."""
         rc, port_var = self._risk_contributions(weights, cov_matrix)
         n = len(weights)
-        target = port_var / n
-        return np.sum((rc - target) ** 2)
+        return float(np.sum((rc / port_var - 1.0 / n) ** 2))
 
     def optimize(self, inputs, constraints) -> OptimizationResult:
         if inputs.cov_matrix is None:
