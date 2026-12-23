@@ -1,4 +1,7 @@
-import type { ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
+import { Link } from "react-router-dom";
+
+import { ApiError } from "../api";
 
 import type { Grade, PortfolioSummary } from "../types";
 
@@ -51,6 +54,30 @@ export interface Column<T> {
   wrap?: boolean;
 }
 
+/** One line of text cut with "…"; on hover it slides along to show the rest. */
+export function Slide({ text, className = "" }: { text: string; className?: string }) {
+  const measure = (e: MouseEvent<HTMLSpanElement>) => {
+    const box = e.currentTarget;
+    const inner = box.firstElementChild as HTMLElement;
+    const shift = Math.max(0, inner.scrollWidth - box.clientWidth);
+    box.style.setProperty("--shift", `-${shift}px`);
+    box.style.setProperty("--slide-time", `${Math.max(0.4, shift / 60)}s`);
+  };
+  return (
+    <span className={`slide ${className}`} title={text} onMouseEnter={measure}><span>{text}</span></span>
+  );
+}
+
+/** A portfolio's name in bold with what it trades underneath. */
+export function PortfolioName({ p }: { p: PortfolioSummary }) {
+  return (
+    <span className="strategy-name">
+      <b>{p.name}</b>
+      <Slide className="small muted" text={p.scope} />
+    </span>
+  );
+}
+
 export function Table<T>({ rows, columns, empty = "Nothing yet.", onRowClick }: {
   rows: T[] | undefined; columns: Column<T>[]; empty?: string; onRowClick?: (row: T) => void;
 }) {
@@ -84,7 +111,12 @@ export function Loading() {
 
 export function ErrorBox({ error }: { error: unknown }) {
   const message = error instanceof Error ? error.message : String(error);
-  return <div className="notice bad">{message}</div>;
+  // Not signed in (or the session ended): say where to sign in.
+  const signIn = error instanceof ApiError && error.status === 401;
+  return (
+    <div className="notice bad">{message}
+      {signIn && <> · <Link to="/settings/access">Sign in on Settings › Access</Link></>}</div>
+  );
 }
 
 export function Tabs<T extends string>({ tabs, value, onChange }: {

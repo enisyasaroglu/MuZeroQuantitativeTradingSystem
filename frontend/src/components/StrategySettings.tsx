@@ -35,13 +35,16 @@ export function useStrategyTitle(): (name: string) => string {
 }
 
 /** A strategy's title in bold with its code underneath. */
-export function StrategyName({ name, title, code }: { name?: string; title?: string; code?: string }) {
+export function StrategyName({ name, title, code, detail }: {
+  name?: string; title?: string; code?: string; detail?: string;
+}) {
   const nameOf = useStrategyName();
   const named = name !== undefined ? nameOf(name) : { title: title ?? "", code: code ?? "" };
   return (
     <span className="strategy-name">
       <b>{named.title}</b>
       <code>{named.code}</code>
+      {detail && <span className="small muted">{detail}</span>}
     </span>
   );
 }

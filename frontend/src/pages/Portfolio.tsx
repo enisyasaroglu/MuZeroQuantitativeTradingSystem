@@ -27,9 +27,9 @@ export default function PortfolioPage() {
       <div className="page-head">
         <div>
           <div className="small"><Link to="/portfolios">Portfolios</Link> /</div>
-          <h1 className="row">{p.portfolio_id} <StatusBadge p={p} /></h1>
+          <h1 className="row">{p.name} <StatusBadge p={p} /></h1>
           <div className="sub">
-            Strategy <Link to="/strategies">{nameOf(p.strategy).title}</Link> <code>{nameOf(p.strategy).code}</code> · started with {money(p.initial_cash)} ·{" "}
+            <code>{p.portfolio_id}</code> · {p.scope} · Strategy <Link to="/strategies">{nameOf(p.strategy).title}</Link> <code>{nameOf(p.strategy).code}</code> · started with {money(p.initial_cash)} ·{" "}
             {p.live_since ? `live since ${p.live_since}` : "not traded live yet"}
           </div>
         </div>

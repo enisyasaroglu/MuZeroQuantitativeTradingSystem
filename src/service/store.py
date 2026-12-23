@@ -23,6 +23,13 @@ evaluations        strategy comparisons: request, status, progress and report
 backtests          saved backtest requests and results
 code_strategies    strategies written in the Strategy Builder
 strategy_versions  every saved version of their code (portfolios pin a version)
+assessments        the valuation agent's ledger (valuation.py): every verdict with its
+                   numbers and reasons, never edited, so it can be scored later
+baskets            forward long-short baskets formed from the valuation ledger (baskets.py)
+trades             the trade journal: trades placed by hand, planned with the
+                   trade planner (trade_plan.py), with the rule checks as they were
+users              accounts that sign in to the app: name, password hash, role, time zone
+sessions           signed-in sessions, by a hash of their token (accounts.py)
 alembic_version    schema revision (see schema.py and src/service/migrations)
 
 A trading day is written in one transaction: all of it or none of it.
@@ -40,6 +47,7 @@ import sqlalchemy as sa
 from src.execution.orders import Order, Side
 from src.service import schema
 from src.service.config import PORTFOLIO_ID, AppSettings, PortfolioConfig, RiskLimits
+from src.service.trade_plan import TradeRules
 
 metadata = sa.MetaData()
 
@@ -211,6 +219,7 @@ code_strategies = sa.Table(
     sa.Column("description", sa.Text, nullable=False),
     sa.Column("created_at", sa.String(32), nullable=False),
     sa.Column("latest_version", sa.Integer, nullable=False),
+    sa.Column("archived", sa.Boolean, nullable=False, server_default=sa.false()),  # hidden from lists, still runs
 )
 strategy_versions = sa.Table(
     "strategy_versions", metadata,
@@ -220,6 +229,74 @@ strategy_versions = sa.Table(
     sa.Column("lookback", sa.Integer, nullable=False),
     sa.Column("saved_at", sa.String(32), nullable=False),
     sa.Column("note", sa.Text, nullable=False),
+)
+
+trades = sa.Table(  # the trade journal (trade_plan.py): manual trades, planned and checked
+    "trades", metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("created_at", sa.String(32), nullable=False),
+    sa.Column("opened_on", sa.String(10), nullable=False, index=True),
+    sa.Column("symbol", sa.String(32), nullable=False),
+    sa.Column("direction", sa.String(5), nullable=False),  # long / short
+    sa.Column("entry", sa.Float, nullable=False),
+    sa.Column("stop", sa.Float, nullable=False),
+    sa.Column("target", sa.Float),
+    sa.Column("leverage", sa.Float, nullable=False),
+    sa.Column("units", sa.Float, nullable=False),
+    sa.Column("risk_amount", sa.Float, nullable=False),     # lost if the stop is hit
+    sa.Column("position_value", sa.Float, nullable=False),
+    sa.Column("verdict", sa.String(8), nullable=False),      # ok / warn / block, when planned
+    sa.Column("checks", sa.Text, nullable=False),            # JSON list of the rule checks
+    sa.Column("reason", sa.Text, nullable=False),            # why the trade was taken
+    sa.Column("closed_on", sa.String(10)),
+    sa.Column("exit_price", sa.Float),
+    sa.Column("fees", sa.Float),
+    sa.Column("pnl", sa.Float),
+    sa.Column("notes", sa.Text),
+)
+
+assessments = sa.Table(  # the valuation agent's ledger (valuation.py): one verdict per stock per day
+    "assessments", metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("created_at", sa.String(32), nullable=False),
+    sa.Column("as_of", sa.String(10), nullable=False, index=True),
+    sa.Column("ticker", sa.String(16), nullable=False),
+    sa.Column("sector", sa.String(64), nullable=False),
+    sa.Column("verdict", sa.String(12), nullable=False),       # cheap / fair / expensive / cant_assess
+    sa.Column("value_score", sa.Float),                         # 0-100, higher = cheaper
+    sa.Column("confidence", sa.String(8), nullable=False),
+    sa.Column("price", sa.Float, nullable=False),
+    sa.Column("model_version", sa.String(32), nullable=False),
+    sa.Column("detail", sa.Text, nullable=False),               # JSON: metrics, percentiles, reasons
+    sa.UniqueConstraint("as_of", "ticker", "model_version", name="uq_assessments_day"),
+)
+
+baskets = sa.Table(  # forward long-short baskets from the valuation ledger (baskets.py); never edited
+    "baskets", metadata,
+    sa.Column("id", sa.Integer, primary_key=True, autoincrement=True),
+    sa.Column("created_at", sa.String(32), nullable=False),
+    sa.Column("name", sa.String(128), nullable=False),
+    sa.Column("formed_on", sa.String(10), nullable=False),     # the verdicts' date; entry is the next session
+    sa.Column("model_version", sa.String(32), nullable=False),
+    sa.Column("size", sa.Integer, nullable=False),
+    sa.Column("rules", sa.Text, nullable=False),               # JSON: costs and borrow rate
+    sa.Column("members", sa.Text, nullable=False),             # JSON: [{ticker, side, score}]
+)
+users = sa.Table(
+    "users", metadata,
+    sa.Column("username", sa.String(64), primary_key=True),
+    sa.Column("display_name", sa.String(80), nullable=False),
+    sa.Column("password_hash", sa.String(256), nullable=False),  # accounts.hash_password
+    sa.Column("role", sa.String(16), nullable=False),            # admin (also manages accounts) or trader
+    sa.Column("timezone", sa.String(64), nullable=False),        # IANA name, for times shown in the app
+    sa.Column("created_at", sa.String(32), nullable=False),
+)
+sessions = sa.Table(
+    "sessions", metadata,
+    sa.Column("token_hash", sa.String(64), primary_key=True),    # sha256 of the token; the token is never stored
+    sa.Column("username", sa.ForeignKey("users.username"), nullable=False),
+    sa.Column("created_at", sa.String(32), nullable=False),
+    sa.Column("expires_at", sa.String(32), nullable=False),
 )
 
 
@@ -350,6 +427,20 @@ class Store:
                         portfolio_id=portfolio_id, changed_at=_now(), field=f"risk.{key}",
                         old_value=json.dumps(before.get(key)), new_value=json.dumps(after[key]), reason=reason))
 
+    def rename_portfolio(self, portfolio_id: str, name: str, reason: str = "renamed"):
+        """Change the name the app shows (the id, which records refer to, stays)."""
+        name = name.strip()
+        if len(name) > 80:
+            raise ValueError("Name: at most 80 characters")
+        old = self.portfolio_config(portfolio_id)
+        new = replace(old, name=name)
+        with self.engine.begin() as conn:
+            conn.execute(portfolios.update().where(portfolios.c.portfolio_id == portfolio_id)
+                         .values(config=json.dumps(new.to_dict(), sort_keys=True)))
+            conn.execute(portfolio_changes.insert().values(
+                portfolio_id=portfolio_id, changed_at=_now(), field="name", old_value=json.dumps(old.name),
+                new_value=json.dumps(name), reason=reason))
+
     def set_active(self, portfolio_id: str, active: bool, reason: str):
         self._set_flag(portfolio_id, {"active": active}, "active", active, reason)
 
@@ -370,6 +461,26 @@ class Store:
         else:
             with self.engine.begin() as own:
                 apply(own)
+
+    def reset_portfolio(self, portfolio_id: str, reason: str) -> int:
+        """Delete a portfolio's trading record (equity, positions, targets, orders, fills,
+        risk events, income and run log) and release its kill switch, keeping its
+        configuration, so it can be replayed from a new start. One transaction;
+        returns the rows deleted. Portfolios on a broker account are refused: the
+        account would still hold the positions."""
+        if self.portfolio_config(portfolio_id).broker != "simulated":
+            raise ValueError(f"{portfolio_id} trades on a broker account; reset only simulated portfolios")
+        own_orders = sa.select(orders.c.order_id).where(orders.c.portfolio_id == portfolio_id)
+        deleted = 0
+        with self.engine.begin() as conn:
+            deleted += conn.execute(fills.delete().where(fills.c.order_id.in_(own_orders))).rowcount
+            for table in (orders, equity, positions, targets, risk_events, income, run_log):
+                deleted += conn.execute(table.delete().where(table.c.portfolio_id == portfolio_id)).rowcount
+            self.set_kill_switch(portfolio_id, False, reason, conn)
+            conn.execute(portfolio_changes.insert().values(
+                portfolio_id=portfolio_id, changed_at=_now(), field="reset", old_value=None,
+                new_value=json.dumps(deleted), reason=reason))
+        return deleted
 
     def changes(self, portfolio_id: str, limit: int = 100) -> List[dict]:
         return self._rows(sa.select(portfolio_changes).where(portfolio_changes.c.portfolio_id == portfolio_id)
@@ -594,6 +705,107 @@ class Store:
                 conn.execute(app_settings.insert().values(key="app", **record))
         return self.app_settings()
 
+    # ---------- trade planner and journal ----------
+
+    def trade_rules(self) -> TradeRules:
+        """The trader's rules for manual trades; defaults until they are first saved."""
+        rows = self._rows(sa.select(app_settings).where(app_settings.c.key == "trade_rules"))
+        return TradeRules.from_dict(json.loads(rows[0]["value"])) if rows else TradeRules()
+
+    def save_trade_rules(self, rules: TradeRules) -> TradeRules:
+        rules.validate()
+        record = dict(value=json.dumps(rules.to_dict(), sort_keys=True), updated_at=_now())
+        with self.engine.begin() as conn:
+            if conn.execute(sa.select(app_settings.c.key).where(app_settings.c.key == "trade_rules")).first():
+                conn.execute(app_settings.update().where(app_settings.c.key == "trade_rules").values(**record))
+            else:
+                conn.execute(app_settings.insert().values(key="trade_rules", **record))
+        return self.trade_rules()
+
+    def add_trade(self, record: dict) -> dict:
+        values = {**record, "checks": json.dumps(record["checks"]), "created_at": _now()}
+        with self.engine.begin() as conn:
+            trade_id = conn.execute(trades.insert().values(**values)).inserted_primary_key[0]
+        return self.trade(trade_id)
+
+    def trade(self, trade_id: int) -> Optional[dict]:
+        rows = self._rows(sa.select(trades).where(trades.c.id == trade_id))
+        return {**rows[0], "checks": json.loads(rows[0]["checks"])} if rows else None
+
+    def trades(self) -> List[dict]:
+        """The whole journal, newest first."""
+        rows = self._rows(sa.select(trades).order_by(trades.c.opened_on.desc(), trades.c.id.desc()))
+        return [{**r, "checks": json.loads(r["checks"])} for r in rows]
+
+    def close_trade(self, trade_id: int, closed_on: str, exit_price: float, fees: float, pnl: float,
+                    notes: Optional[str]) -> Optional[dict]:
+        with self.engine.begin() as conn:
+            done = conn.execute(trades.update().where((trades.c.id == trade_id) & trades.c.closed_on.is_(None))
+                                .values(closed_on=closed_on, exit_price=exit_price, fees=fees, pnl=pnl,
+                                        notes=notes)).rowcount
+        return self.trade(trade_id) if done else None
+
+    def delete_trade(self, trade_id: int) -> bool:
+        with self.engine.begin() as conn:
+            return conn.execute(trades.delete().where(trades.c.id == trade_id)).rowcount > 0
+
+    # ---------- valuation ledger ----------
+
+    def save_assessments(self, records: List[dict]) -> int:
+        """Add verdicts to the ledger; one already recorded for that day and model is kept as it
+        was (the ledger is never edited). Returns how many were added."""
+        added = 0
+        with self.engine.begin() as conn:
+            for r in records:
+                exists = conn.execute(sa.select(assessments.c.id).where(
+                    (assessments.c.as_of == r["as_of"]) & (assessments.c.ticker == r["ticker"])
+                    & (assessments.c.model_version == r["model_version"]))).first()
+                if exists:
+                    continue
+                detail = {k: r[k] for k in ("metrics", "percentiles", "reasons")}
+                conn.execute(assessments.insert().values(
+                    created_at=_now(), as_of=r["as_of"], ticker=r["ticker"], sector=r["sector"],
+                    verdict=r["verdict"], value_score=r["value_score"], confidence=r["confidence"],
+                    price=r["price"], model_version=r["model_version"], detail=json.dumps(detail)))
+                added += 1
+        return added
+
+    def latest_assessments(self) -> List[dict]:
+        """Every stock's most recent verdict: the latest day, from the model version that ran last on it."""
+        newest = self._rows(sa.select(assessments.c.as_of, assessments.c.model_version)
+                            .order_by(assessments.c.as_of.desc(), assessments.c.id.desc()).limit(1))
+        if not newest:
+            return []
+        rows = self._rows(sa.select(assessments).where(
+            (assessments.c.as_of == newest[0]["as_of"]) & (assessments.c.model_version == newest[0]["model_version"]))
+            .order_by(assessments.c.ticker))
+        return [{**r, **json.loads(r.pop("detail"))} for r in rows]
+
+    def assessment_history(self, ticker: str) -> List[dict]:
+        """One stock's verdicts, newest first, without the detail."""
+        return self._rows(sa.select(assessments.c.as_of, assessments.c.verdict, assessments.c.value_score,
+                                    assessments.c.confidence, assessments.c.price, assessments.c.model_version)
+                          .where(assessments.c.ticker == ticker).order_by(assessments.c.as_of.desc()))
+
+    # ---------- forward baskets ----------
+
+    def create_basket(self, name: str, formed_on: str, model_version: str, size: int, rules: dict,
+                      members: List[dict]) -> dict:
+        with self.engine.begin() as conn:
+            basket_id = conn.execute(baskets.insert().values(
+                created_at=_now(), name=name, formed_on=formed_on, model_version=model_version, size=size,
+                rules=json.dumps(rules), members=json.dumps(members))).inserted_primary_key[0]
+        return self.basket(basket_id)
+
+    def basket(self, basket_id: int) -> Optional[dict]:
+        rows = self._rows(sa.select(baskets).where(baskets.c.id == basket_id))
+        return {**rows[0], "rules": json.loads(rows[0]["rules"]), "members": json.loads(rows[0]["members"])} \
+            if rows else None
+
+    def list_baskets(self) -> List[dict]:
+        rows = self._rows(sa.select(baskets).order_by(baskets.c.id.desc()))
+        return [{**r, "rules": json.loads(r["rules"]), "members": json.loads(r["members"])} for r in rows]
+
     # ---------- alerts ----------
 
     def record_alert(self, level: str, key: Optional[str], subject: str, message: str, delivered: dict):
@@ -655,6 +867,62 @@ class Store:
 
     def list_code_strategies(self) -> List[dict]:
         return self._rows(sa.select(code_strategies).order_by(code_strategies.c.name))
+
+    def set_code_strategy_archived(self, name: str, archived: bool):
+        """Hide a code strategy from the lists (or show it again). Portfolios trading it carry on."""
+        with self.engine.begin() as conn:
+            if not conn.execute(code_strategies.update().where(code_strategies.c.name == name)
+                                .values(archived=archived)).rowcount:
+                raise KeyError(name)
+
+    def delete_code_strategy(self, name: str):
+        """Delete a code strategy and every version of it. The caller checks that no portfolio trades it."""
+        with self.engine.begin() as conn:
+            conn.execute(strategy_versions.delete().where(strategy_versions.c.name == name))
+            if not conn.execute(code_strategies.delete().where(code_strategies.c.name == name)).rowcount:
+                raise KeyError(name)
+
+    # ---------- accounts ----------
+
+    def create_user(self, username: str, display_name: str, password_hash: str, role: str, tz: str):
+        with self.engine.begin() as conn:
+            if conn.execute(sa.select(users.c.username).where(users.c.username == username)).first():
+                raise ValueError(f"Account {username!r} already exists")
+            conn.execute(users.insert().values(username=username, display_name=display_name,
+                                               password_hash=password_hash, role=role, timezone=tz,
+                                               created_at=_now()))
+
+    def user(self, username: str) -> Optional[dict]:
+        found = self._rows(sa.select(users).where(users.c.username == username))
+        return found[0] if found else None
+
+    def list_users(self) -> List[dict]:
+        return self._rows(sa.select(users).order_by(users.c.username))
+
+    def update_user(self, username: str, **values):
+        """Change display_name, timezone, role or password_hash."""
+        with self.engine.begin() as conn:
+            conn.execute(users.update().where(users.c.username == username).values(**values))
+
+    def delete_user(self, username: str):
+        with self.engine.begin() as conn:
+            conn.execute(sessions.delete().where(sessions.c.username == username))
+            conn.execute(users.delete().where(users.c.username == username))
+
+    def add_session(self, token_hash: str, username: str, expires_at: str):
+        with self.engine.begin() as conn:
+            conn.execute(sessions.insert().values(token_hash=token_hash, username=username, created_at=_now(),
+                                                  expires_at=expires_at))
+
+    def session_user(self, token_hash: str) -> Optional[dict]:
+        """The account of an unexpired session, or None."""
+        found = self._rows(sa.select(users).join(sessions, sessions.c.username == users.c.username)
+                           .where((sessions.c.token_hash == token_hash) & (sessions.c.expires_at > _now())))
+        return found[0] if found else None
+
+    def end_session(self, token_hash: str):
+        with self.engine.begin() as conn:
+            conn.execute(sessions.delete().where(sessions.c.token_hash == token_hash))
 
     # ---------- backtests ----------
 

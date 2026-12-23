@@ -34,9 +34,10 @@ class FakeLive:
         self.calls["bars"] += 1
         if symbol == "NOPE":
             return pd.DataFrame()
-        frame = ohlcv(np.linspace(100, 130, 300))
-        if interval != "1d":
-            frame.index = pd.date_range("2026-11-16 14:30", periods=300, freq="5min", tz="UTC")
+        if interval == "1d":
+            return ohlcv(np.linspace(100, 130, 300))
+        frame = ohlcv(np.linspace(100, 130, 600))  # bars around the clock, ending in a New York afternoon
+        frame.index = pd.date_range(end="2026-11-17 20:55", periods=600, freq="5min", tz="UTC")
         return frame
 
     def intraday(self, symbols):
@@ -167,6 +168,9 @@ def test_market_endpoints(client):
     assert isinstance(daily["bars"][-1]["time"], str) and daily["bars"][-1]["sma200"] is not None
     intraday = http.get("/api/market/history/SPY?range=1d").json()
     assert isinstance(intraday["bars"][0]["time"], int)
+    # One New York session is shown, with every average already warmed up on its first bar.
+    days = {pd.Timestamp(b["time"], unit="s", tz="UTC").tz_convert("America/New_York").date() for b in intraday["bars"]}
+    assert len(days) == 1 and intraday["bars"][0]["sma200"] is not None
     http.get("/api/market/history/aapl?range=1y")
     assert live.calls["bars"] == 2  # the second 1y request came from the cache
     assert http.get("/api/market/history/SPY?range=7y").status_code == 422

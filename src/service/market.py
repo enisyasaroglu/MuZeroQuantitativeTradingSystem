@@ -26,7 +26,7 @@ import numpy as np
 import pandas as pd
 
 from src.service.market_data import MARKET_TZ
-from src.service.universe import INSTRUMENTS
+from src.service.universe import CORE_STOCKS, INSTRUMENTS
 
 log = logging.getLogger("trading.market")
 
@@ -39,14 +39,17 @@ SECTORS = [("XLK", "Technology"), ("XLC", "Communication"), ("XLY", "Consumer di
 VOLATILITY = [("^VIX9D", "9 days"), ("^VIX", "30 days"), ("^VIX3M", "3 months"), ("^VIX6M", "6 months")]
 NAMES: Dict[str, str] = {**dict(INDICES), **dict(SECTORS), **{i.ticker: i.name for i in INSTRUMENTS},
                          **{s: f"VIX {h}" for s, h in VOLATILITY if s != "^VIX"}}
-STOCKS = [i.ticker for i in INSTRUMENTS if i.kind == "stock"]
+STOCKS = list(CORE_STOCKS)  # breadth and live quotes: the core large caps only, to stay within Yahoo's limits
 QUOTED = list(dict.fromkeys([s for s, _ in INDICES] + [s for s, _ in SECTORS] + [s for s, _ in VOLATILITY]
-                            + [i.ticker for i in INSTRUMENTS]))
+                            + [i.ticker for i in INSTRUMENTS if i.kind == "etf"] + STOCKS))
 SYMBOL = re.compile(r"^[A-Z0-9.^=\-]{1,12}$")
 
-# range -> (download period, bar interval, bars shown); "ytd" shows the bars of the current year
-RANGES = {"1d": ("1d", "5m", None), "5d": ("5d", "30m", None), "1mo": ("1y", "1d", 22), "3mo": ("1y", "1d", 63),
-          "6mo": ("2y", "1d", 126), "1y": ("2y", "1d", 252), "5y": ("5y", "1d", 1260), "ytd": ("2y", "1d", "ytd")}
+# range -> (download period, bar interval, what is shown): a number of bars, "ytd" for the bars of the
+# current year, or ("sessions", n) for the last n trading days. More is downloaded than shown, so the
+# indicators (up to the 200-bar average) are already warmed up on the first bar shown.
+RANGES = {"1d": ("5d", "5m", ("sessions", 1)), "5d": ("60d", "30m", ("sessions", 5)),  # Yahoo keeps 60 days of 30m bars
+          "1mo": ("1y", "1d", 22), "3mo": ("1y", "1d", 63), "6mo": ("2y", "1d", 126), "1y": ("2y", "1d", 252),
+          "5y": ("10y", "1d", 1260), "ytd": ("2y", "1d", "ytd")}
 
 
 # ---------- caching ----------

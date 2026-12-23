@@ -11,6 +11,10 @@ Values are published with a delay (daily series a day later, monthly ones
 weeks later); the date shown is the date the value refers to.
 """
 
+import glob
+import logging
+import os
+import time
 from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Callable, List
@@ -18,6 +22,8 @@ from typing import Callable, List
 import pandas as pd
 
 from src.pipeline.macro import FredSource
+
+log = logging.getLogger("trading.alternative")
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,37 @@ def macro_snapshot(fetch: Callable[[str, str, str], pd.Series], today: date) -> 
     return rows
 
 
+RETRY_SECONDS = 600
+SAVED_DAYS = 10
+
+
 def fred_fetcher(cache_dir: str = "data/raw/alternative") -> Callable[[str, str, str], pd.Series]:
-    source = FredSource(cache_dir=cache_dir)
-    return source.fetch
+    """Downloads FRED series, each request once (then from its saved file). When FRED refuses,
+    the newest saved file of the series that covers the period is used, if it ends at most
+    SAVED_DAYS before it, and FRED is left alone for RETRY_SECONDS instead of being asked
+    again for every portfolio."""
+    source = FredSource(cache_dir=cache_dir, retries=1, timeout=8)  # pages wait for this: one quick try
+    refused = {}  # "last": when FRED last refused, and the error
+
+    def fetch(series: str, start: str, end: str) -> pd.Series:
+        at, error = refused.get("last", (None, None))
+        saved = os.path.exists(os.path.join(cache_dir, f"fred_{series}_{start}_{end}.csv"))
+        if saved or at is None or time.monotonic() - at > RETRY_SECONDS:
+            try:
+                found = source.fetch(series, start, end)
+                if not saved:
+                    refused.clear()
+                return found
+            except RuntimeError as exc:
+                refused["last"], error = (time.monotonic(), exc), exc
+        files = [os.path.basename(p)[:-4].split("_")[-2:] for p in
+                 glob.glob(os.path.join(cache_dir, f"fred_{series}_*_*.csv"))]
+        oldest_end = (date.fromisoformat(end) - timedelta(days=SAVED_DAYS)).isoformat()
+        covering = [(until, since) for since, until in files if since <= start and until >= oldest_end]
+        if not covering:
+            raise error
+        until, since = max(covering)
+        log.warning("FRED refused %s; using the saved file to %s", series, until)
+        return source.fetch(series, since, until).loc[start:end]
+
+    return fetch

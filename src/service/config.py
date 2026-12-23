@@ -135,6 +135,7 @@ class PortfolioConfig:
     execution: str = "next_close"
     strategy_params: Dict[str, float] = field(default_factory=dict)  # a built-in strategy's settings
     broker: str = "simulated"
+    name: str = ""  # what the app shows; empty shows the portfolio id. Can be changed later.
 
     FIXED = ("strategy", "strategy_params", "initial_cash", "fee_rate", "slippage", "tickers", "execution",
              "broker")
@@ -154,7 +155,7 @@ class PortfolioConfig:
                    # Records written before the option existed were filled at the same close.
                    execution=record.get("execution", "same_close"),
                    strategy_params=dict(record.get("strategy_params") or {}),
-                   broker=record.get("broker", "simulated"))
+                   broker=record.get("broker", "simulated"), name=record.get("name", ""))
 
     def pinned(self, store=None) -> "PortfolioConfig":
         """The same config with every built-in setting written out, defaults

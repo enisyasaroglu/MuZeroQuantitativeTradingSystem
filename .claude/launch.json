@@ -1,0 +1,18 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "trading-dashboard",
+      "runtimeExecutable": ".venv/bin/python",
+      "runtimeArgs": ["-m", "src.service", "serve", "--port", "8000"],
+      "port": 8000
+    },
+    {
+      "name": "trading-dashboard-preview",
+      "runtimeExecutable": "/usr/bin/env",
+      "runtimeArgs": ["TRADING_DATABASE_URL=sqlite:///data/service/preview/trading.db", "TRADING_API_TOKEN=preview-token",
+                      ".venv/bin/python", "-m", "src.service", "serve", "--port", "8010"],
+      "port": 8010
+    }
+  ]
+}

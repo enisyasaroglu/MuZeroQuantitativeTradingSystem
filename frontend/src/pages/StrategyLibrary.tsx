@@ -53,6 +53,20 @@ export default function StrategyLibrary() {
     mutationFn: (name: string) => api.deletePreset(name),
     onSuccess: () => client.invalidateQueries({ queryKey: ["presets"] }),
   });
+  // Your own code: archived strategies are hidden from the list (portfolios keep trading them).
+  const [showArchived, setShowArchived] = useState(false);
+  const archive = useMutation({
+    mutationFn: ({ name, archived }: { name: string; archived: boolean }) => api.archiveCodeStrategy(name, archived),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["strategies"] }),
+  });
+  const removeCode = useMutation({
+    mutationFn: (name: string) => api.deleteCodeStrategy(name),
+    onSuccess: () => {
+      setSearch({});
+      client.invalidateQueries({ queryKey: ["strategies"] });
+      client.invalidateQueries({ queryKey: ["code-strategies"] });
+    },
+  });
 
   // Code strategies are referenced by version; the learned agent and built-ins by name.
   const reference = (s: Strategy) => s.kind === "code" ? `user:${s.name}@${s.params.latest_version}` : s.name;
@@ -79,7 +93,8 @@ export default function StrategyLibrary() {
   };
 
   if (strategies.isLoading) return <Loading />;
-  const groups = byCategory(strategies.data ?? []);
+  const archivedCount = (strategies.data ?? []).filter((s) => s.archived).length;
+  const groups = byCategory((strategies.data ?? []).filter((s) => !s.archived || showArchived || s.name === selectedName));
 
   return (
     <div className="stack">
@@ -94,7 +109,8 @@ export default function StrategyLibrary() {
               {list.map((s) => (
                 <div key={s.name}>
                   <button className={`list-item ${s.name === selectedName ? "on" : ""}`} onClick={() => select(s.name)}>
-                    <StrategyName title={s.title ?? s.name} code={s.strategy_code ?? s.name} />
+                    <StrategyName title={s.title ?? s.name} code={s.strategy_code ?? s.name}
+                      detail={s.archived ? "archived" : undefined} />
                     <span className="muted small">{s.portfolios.length} pf</span>
                   </button>
                   {s.variants?.map((v) => (
@@ -109,6 +125,9 @@ export default function StrategyLibrary() {
           ))}
           <p className="small muted" style={{ marginTop: 8 }}>Write your own in the{" "}
             <Link to="/strategies/editor">Editor</Link>.</p>
+          {!!archivedCount && (
+            <label className="small muted row" style={{ gap: 6, marginTop: 6 }}><input type="checkbox" checked={showArchived}
+              onChange={(e) => setShowArchived(e.target.checked)} /> Show archived ({archivedCount})</label>)}
         </aside>
 
         {selected && (
@@ -125,6 +144,22 @@ export default function StrategyLibrary() {
                 <p className="small muted">Trained model: {Object.entries(selected.model)
                   .map(([k, v]) => `${k.replace(/_/g, " ")} ${Array.isArray(v) ? v.join("/") : String(v)}`)
                   .join(" · ")}</p>)}
+              {selected.kind === "code" && (
+                <div className="row" style={{ marginTop: 8 }}>
+                  <button type="button" disabled={archive.isPending}
+                    onClick={() => archive.mutate({ name: selected.name, archived: !selected.archived })}>
+                    {selected.archived ? "Restore" : "Archive"}</button>
+                  <button type="button" className="danger" disabled={removeCode.isPending || !!selected.portfolios.length}
+                    title={selected.portfolios.length ? "A portfolio trades it: archive it instead" : undefined}
+                    onClick={() => {
+                      if (confirm(`Delete ${selected.name} and all ${selected.params.latest_version} version(s) of its code? `
+                        + "This cannot be undone. Saved backtests keep their results.")) removeCode.mutate(selected.name);
+                    }}>Delete</button>
+                  <span className="small muted">{selected.archived
+                    ? "Archived: hidden from the list; portfolios trading it carry on."
+                    : selected.portfolios.length ? "Traded by a portfolio, so it can be archived but not deleted." : ""}</span>
+                </div>)}
+              {(archive.error || removeCode.error) && <ErrorBox error={archive.error ?? removeCode.error} />}
               {!!selected.portfolios.length && (
                 <p className="small">Used by: {selected.portfolios.map((id, i) => (
                   <span key={id}>{i > 0 && ", "}<Link to={`/portfolios/${id}`}>{id}</Link></span>))}</p>)}
@@ -225,8 +260,9 @@ function Logic({ strategy, params }: { strategy: Strategy; params: StrategyParam
     return (
       <Panel title="How it decides">
         <p>{strategy.details || strategy.summary}</p>
-        <p className="small muted">It learns from data, so it has no fixed rule to show as code. Source:{" "}
-          <code>{strategy.kind === "learned" ? `src/service/${strategy.name}_strategy.py` : "src/service/strategies.py"}</code>.</p>
+        <p className="small muted">{strategy.name === "quality_value" ? "It reads the Valuation page's verdicts, which editor code can't."
+          : "It learns from data, so it has no fixed rule to show as code."} Source:{" "}
+          <code>{strategy.kind === "learned" ? `src/service/${strategy.name.split("_")[0]}_strategy.py` : "src/service/strategies.py"}</code>.</p>
       </Panel>
     );
   }

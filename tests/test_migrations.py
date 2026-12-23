@@ -23,6 +23,8 @@ from src.service.store import SchemaMismatch, Store, metadata
 from tests.test_service import TICKERS, FakeMarket, after_close, synthetic_prices
 
 POSTGRES = os.environ.get("TRADING_TEST_DATABASE_URL")
+# Tables added by revisions after 0001, which databases before Alembic never had.
+AFTER_BASELINE = ("trades", "assessments", "baskets", "sessions", "users")
 
 
 @pytest.fixture(params=["sqlite", "postgresql"])
@@ -42,6 +44,7 @@ def url(request, tmp_path):
 def make_pre_alembic(url: str, version: int, drop=()):
     """Turn a database into what the code before Alembic left at `version`: no alembic_version, a
     schema_info table, and without the tables that version did not have yet."""
+    drop = tuple(drop) + AFTER_BASELINE
     engine = sa.create_engine(url)
     with engine.begin() as conn:
         conn.execute(sa.text("DROP TABLE alembic_version"))

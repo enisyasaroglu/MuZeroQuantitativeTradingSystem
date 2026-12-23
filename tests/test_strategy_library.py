@@ -32,15 +32,30 @@ def prices_for(strategy, days=320):
     return prices[list(required)] if required else prices
 
 
-@pytest.mark.parametrize("name", sorted(BUILT_IN))
+def weights_of(strategy, prices):
+    """Call a strategy the way the daily engine does: with a context (dividends, cash rate,
+    holdings) for the strategies that need one."""
+    if not getattr(strategy, "uses_context", False):
+        return strategy.target_weights(prices)
+    from src.service.market_data import PriceHistory
+    from src.service.strategies import StrategyContext
+
+    paid = pd.DataFrame(0.0, index=prices.index, columns=prices.columns)
+    paid.iloc[::21] = prices.iloc[::21] * 0.002  # about 2.4% a year
+    history = PriceHistory(prices, prices, None, paid, pd.Series(0.01, index=prices.index))
+    return strategy.target_weights(prices, StrategyContext(history, pd.Series(0.0, index=prices.columns)))
+
+
+# quality_value reads the valuation ledger, not prices: tests/test_four_strategies.py
+@pytest.mark.parametrize("name", sorted(set(BUILT_IN) - {"quality_value"}))
 def test_every_built_in_gives_long_only_weights_with_defaults(name):
     strategy = get_strategy(name)
     prices = prices_for(strategy)
-    weights = strategy.target_weights(prices)
+    weights = weights_of(strategy, prices)
     assert list(weights.index) == list(prices.columns)
     assert (weights >= 0).all() and weights.sum() <= 1 + 1e-9
     with pytest.raises(InsufficientHistory):
-        strategy.target_weights(prices.iloc[:strategy.lookback - 1])
+        weights_of(strategy, prices.iloc[:strategy.lookback - 1])
     info = describe(strategy)
     assert {p["name"] for p in info["param_spec"]} == set(strategy.params)
 
@@ -182,6 +197,7 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     ("dual_momentum", {}), ("dual_momentum", {"window": 63, "multi_horizon": 1}),
     ("trend_hedge", {}), ("trend_hedge", {"window": 20, "hedge": 0.5}),
     ("exp_gradient", {}), ("exp_gradient", {"window": 30, "eta": 0.5}),
+    ("multi_trend", {}), ("multi_trend", {"vol_days": 20, "target_vol": 0.3, "max_weight": 0.5}),
 ])
 def test_the_editor_copy_of_a_built_in_gives_the_same_weights(name, params):
     """The code shown as a strategy's logic, and copied into the editor, is the
@@ -432,3 +448,62 @@ def test_strategy_bandit_shares_follow_results_and_zero_learning_is_an_equal_ble
     assert blend.shares(prices).tolist() == pytest.approx([1 / 6] * 6)
     expected = sum(bandit.expert_weights(n, prices, prices.index[-1]) for n in bandit.EXPERTS) / 6
     pd.testing.assert_series_equal(blend.target_weights(prices), expected)
+
+
+def test_regime_switch_records_past_months_by_condition_and_holds_the_best_predicted():
+    switch = get_strategy("regime_switch", params={"train_years": 3})
+    prices = prices_for(switch)
+    past, now = switch.table(prices)
+    assert set(past["condition"]) <= set(switch.CONDITIONS) and now in switch.CONDITIONS
+    assert 34 <= len(past) <= 37 and set(switch.EXPERTS) <= set(past.columns)
+    decision = switch.decide(prices)
+    same = past[past["condition"] == now]
+    assert decision["months"] == len(same)
+    if decision["pick"] is None:
+        assert len(same) < switch.min_months
+    else:
+        assert decision["pick"] == same[list(switch.EXPERTS)].mean().idxmax()
+        pd.testing.assert_series_equal(switch.target_weights(prices),
+                                       switch.expert_weights(decision["pick"], prices, prices.index[-1]))
+
+
+def test_regime_switch_picks_the_best_average_in_todays_condition_or_blends_when_rare():
+    switch = get_strategy("regime_switch", params={"train_years": 3})
+    prices = prices_for(switch)
+    experts = list(switch.EXPERTS)
+    rows = ([{"condition": "up-calm", **{n: 0.0 for n in experts}, "momentum": 0.02} for _ in range(6)]
+            + [{"condition": "down-wild", **{n: 0.0 for n in experts}, "trend_filter": 0.03} for _ in range(5)])
+    past = pd.DataFrame(rows)
+    switch.table = lambda p: (past, "up-calm")
+    assert switch.decide(prices)["pick"] == "momentum"
+    pd.testing.assert_series_equal(switch.target_weights(prices),
+                                   switch.expert_weights("momentum", prices, prices.index[-1]))
+    switch.table = lambda p: (past, "down-wild")   # only 5 months: fewer than 6
+    assert switch.decide(prices)["pick"] is None
+    blend = sum(switch.expert_weights(n, prices, prices.index[-1]) for n in experts) / 6
+    pd.testing.assert_series_equal(switch.target_weights(prices), blend)
+
+
+def test_steady_core_keeps_gold_fixed_and_cuts_spy_in_proportion_to_its_volatility():
+    prices = prices_for(get_strategy("steady_core"))
+    vol = prices["SPY"].pct_change().iloc[-21:].std() * np.sqrt(252)
+    wild = get_strategy("steady_core", params={"target_vol": vol / 2}).target_weights(prices)
+    assert wild["GLD"] == pytest.approx(0.20) and wild["SPY"] == pytest.approx(0.80 * 0.5)
+    assert wild.sum() == pytest.approx(0.60)   # the rest is cash, and nothing else is held
+    calm = get_strategy("steady_core", params={"target_vol": min(0.4, vol * 2)}).target_weights(prices)
+    assert calm["SPY"] == pytest.approx(0.80)
+    plain = get_strategy("steady_core", params={"target_vol": vol / 2, "manage": 0}).target_weights(prices)
+    assert plain["GLD"] == pytest.approx(0.20) and plain["SPY"] == pytest.approx(0.80)
+
+
+def test_a_new_portfolio_without_a_losing_day_is_summarised_as_valid_json():
+    import json
+
+    from src.service.api import summarise
+    curve = [{"date": f"2026-12-{d}", "equity": e, "cash": e, "drawdown": 0.0, "source": "live"}
+             for d, e in ((14, 100_000.0), (15, 100_017.0), (16, 100_034.0))]
+    portfolio = {"portfolio_id": "new", "strategy": "vol_managed", "config": '{"tickers": ["SPY"]}', "active": True,
+                 "kill_switch": False, "kill_reason": None, "initial_cash": 100_000.0}
+    out = summarise(portfolio, curve)   # no T-bill rate, as when FRED refuses
+    assert out["sortino"] is None and out["total_return"] > 0
+    json.dumps(out, allow_nan=False)

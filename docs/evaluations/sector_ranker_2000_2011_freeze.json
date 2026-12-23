@@ -1,0 +1,48 @@
+{
+  "strategies": [
+    {
+      "strategy": "stock_ranker",
+      "params": {
+        "k": 3
+      },
+      "label": "Sector Ranker"
+    },
+    {
+      "strategy": "equal_weight",
+      "label": "Equal weight of the 9 sectors"
+    }
+  ],
+  "start": "2000-02-01",
+  "end": "2011-12-30",
+  "tickers": [
+    "XLB",
+    "XLE",
+    "XLF",
+    "XLI",
+    "XLK",
+    "XLP",
+    "XLU",
+    "XLV",
+    "XLY"
+  ],
+  "initial_cash": 100000,
+  "fee_rate": 0.001,
+  "slippage": 0.0002,
+  "execution": "next_close",
+  "risk": {
+    "max_weight": 1.0,
+    "max_drawdown": 1.0,
+    "max_daily_loss": 0.04,
+    "rebalance_frequency": "monthly"
+  },
+  "window_months": 12,
+  "train_months": 24,
+  "cost_multipliers": [
+    0,
+    1,
+    2
+  ],
+  "sensitivity": false,
+  "bootstrap_samples": 2000,
+  "seed": 0
+}

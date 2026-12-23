@@ -63,6 +63,7 @@ export default function NewPortfolio() {
   const client = useQueryClient();
   const [params] = useSearchParams();  // the Strategy Builder can pre-fill strategy and assets
   const [id, setId] = useState("");
+  const [name, setName] = useState("");
   const [strategy, setStrategy] = useState(params.get("strategy") ?? "equal_weight");
   const [strategyParams, setStrategyParams] = useState<StrategyParams>(paramsFromUrl(params.get("params")));
   const spec = useParamSpec(strategy);
@@ -107,7 +108,7 @@ export default function NewPortfolio() {
   const create = useMutation({
     mutationFn: () => api.createPortfolio({
       portfolio_id: id, strategy, initial_cash: cash, fee_rate: fee / 100, slippage: slippage / 100, tickers, risk: limits,
-      execution: onAlpaca ? "next_close" : execution, strategy_params: strategyParams, broker,
+      execution: onAlpaca ? "next_close" : execution, strategy_params: strategyParams, broker, name,
     }),
     onSuccess: (p) => {
       client.invalidateQueries();
@@ -138,6 +139,11 @@ export default function NewPortfolio() {
                 <input required value={id} onChange={(e) => setId(e.target.value.toLowerCase())}
                   placeholder="e.g. careful_momentum" pattern="[a-z0-9][a-z0-9_\-]{1,62}" />
                 <span className="hint">Lower case letters, digits, _ or -</span>
+              </label>
+              <label className="field">Name
+                <input value={name} onChange={(e) => setName(e.target.value)} maxLength={80}
+                  placeholder="e.g. Careful Momentum, US stocks" />
+                <span className="hint">What the app shows; the ID if left empty</span>
               </label>
               <label className="field">Strategy
                 <StrategySelect value={strategy} onChange={pickStrategy} onRequiredTickers={setTickers}

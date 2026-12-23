@@ -38,9 +38,10 @@ WARM_UP = 400  # rows before a split: the ranker needs 253 and the observation 6
 
 
 def stock_tickers():
-    from src.service.universe import INSTRUMENTS
+    """The fixed list of about a hundred large caps the dataset (and the trained agents) were built on."""
+    from src.service.universe import CORE_STOCKS
 
-    return [i.ticker for i in INSTRUMENTS if i.kind == "stock"]
+    return list(CORE_STOCKS)
 
 
 def download(tickers, start: date, end: date) -> pd.DataFrame:

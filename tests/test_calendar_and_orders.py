@@ -136,3 +136,28 @@ def test_unfilled_and_partly_filled_orders_are_reported(tmp_path):
 def test_the_finished_session_is_found_from_any_time_zone():
     night = datetime(2026, 11, 27, 1, 0, tzinfo=timezone.utc)  # 8pm ET the evening before
     assert last_finished_session(night) == date(2026, 11, 25)
+
+
+class OneLateStock(FakeMarket):
+    """Every asset has the newest session except the last one."""
+
+    def history(self, tickers, start, end):
+        part = super().history(tickers, start, end)
+        close, adjusted = part.close.copy(), part.adjusted.copy()
+        if TICKERS[-1] in close:
+            close.iloc[-1, close.columns.get_loc(TICKERS[-1])] = float("nan")
+            adjusted.iloc[-1, adjusted.columns.get_loc(TICKERS[-1])] = float("nan")
+        return PriceHistory(adjusted, close, part.bars)
+
+
+def test_one_stocks_missing_price_stops_only_the_portfolios_that_hold_it(tmp_path):
+    settings = Settings(database_url=f"sqlite:///{tmp_path / 'trading.db'}", tickers=TICKERS)
+    store = Store(settings.database_url)
+    store.create_portfolio("solo", PortfolioConfig("equal_weight", tickers=(TICKERS[0],)))
+    market = OneLateStock(synthetic_prices(60))
+    session = market.full.close.index[-1].date()
+    late = session_final_at(session) + DATA_GRACE + timedelta(minutes=1)
+    results = {r.portfolio_id: r for r in run_daily(store, settings, market, now=late)}
+    assert results["solo"].status == "completed" and store.state("solo").date == session.isoformat()
+    others = [r for pid, r in results.items() if pid != "solo"]
+    assert others and all(r.status == "failed" and "still incomplete" in r.message for r in others)

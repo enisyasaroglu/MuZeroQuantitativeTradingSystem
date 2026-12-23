@@ -11,6 +11,15 @@ Portfolios
     POST   /api/portfolios                       create one                                  (token)
     GET    /api/portfolios/{id}                  one portfolio
     PUT    /api/portfolios/{id}/risk             change risk limits, audited                 (token)
+    POST   /api/auth/login                       sign in: a session token for the Authorization header
+    POST   /api/auth/logout                      end this session                                (signed in)
+    GET    /api/auth/me                          the signed-in account                           (signed in)
+    PUT    /api/auth/me                          change your name and time zone                  (signed in)
+    PUT    /api/auth/password                    change your password                            (signed in)
+    GET    /api/users                            accounts                                        (admin)
+    POST   /api/users                            add an account                                  (admin)
+    DELETE /api/users/{username}                 remove an account                               (admin)
+    PUT    /api/portfolios/{id}/name             change the name shown, audited              (token)
     POST   /api/portfolios/{id}/active           pause or resume                             (token)
     POST   /api/portfolios/{id}/kill-switch      engage or release                           (token)
     GET    /api/portfolios/{id}/equity | positions | targets | orders | risk-events | changes
@@ -21,10 +30,26 @@ Strategies and backtests
     GET    /api/code-strategies/library          functions and templates for writing strategies
     GET    /api/code-strategies/{name}           code of the latest (or ?version=) version, and all versions
     POST   /api/code-strategies                  save a new version, after checking it runs     (token)
+    PUT    /api/code-strategies/{name}/archived  archive or restore                             (token)
+    DELETE /api/code-strategies/{name}           delete every version, if no portfolio uses it   (token)
     POST   /api/code-strategies/check            run code on the latest prices, without saving   (token)
     GET    /api/universe                         tradable assets
     POST   /api/backtests                        run and save a backtest                     (token)
     GET    /api/backtests, /api/backtests/{id}
+Trade planner and journal (manual trades)
+    GET    /api/trade-rules, PUT /api/trade-rules  your rules for manual trades            (PUT: token)
+    POST   /api/trades/plan                      size a trade from its risk and check it against the rules
+    GET    /api/trades                           the journal, with its statistics
+    POST   /api/trades                           record a planned trade                      (token)
+    POST   /api/trades/{id}/close                record its exit                             (token)
+    DELETE /api/trades/{id}                                                                (token)
+Valuation agent (research, not advice)
+    GET    /api/valuation                        every stock's latest verdict (refresh: python -m src.service valuation)
+    GET    /api/valuation/backtest               the historical long-short test's report (python -m src.service
+                                                 valuation-backtest)
+    GET    /api/baskets, /api/baskets/{id}       forward long-short baskets and how they've done (python -m
+                                                 src.service basket)
+    GET    /api/valuation/{ticker}               one stock's latest verdict with all its numbers, and its past verdicts
 Market and alternative data (dashboard)
     GET    /api/market/snapshot                  latest quotes: indices, sectors, volatility, every tradable asset
     GET    /api/market/stream                    the same, pushed as server-sent events whenever it refreshes
@@ -33,6 +58,7 @@ Market and alternative data (dashboard)
     GET    /api/market/breadth                   advancers/decliners, % above moving averages, movers
     GET    /api/alt/macro                        FRED: rates, curve, credit, inflation, labour, sentiment, growth
     GET    /api/alt/news?symbol=                 headlines with a word-list tone score
+    GET    /api/alt/outlooks                     banks' 2027 outlooks: forecasts, stances, themes, with links
 Research (offline experiments: MuZero, PPO, SAC, baselines)
     GET    /api/research                         available result sets
     GET    /api/research/{dataset}/{cost}/{split}
@@ -48,13 +74,15 @@ Operations
 import asyncio
 import glob
 import hmac
+import secrets
 import json
 import logging
+import math
 import os
 import re
 import threading
 import time
-from dataclasses import replace
+from dataclasses import asdict, replace
 from datetime import date, datetime, timezone
 from typing import Callable, Dict, List, Literal, Optional
 
@@ -73,13 +101,20 @@ from src.service.evaluation import (STRATEGY_ONLY, EvaluationSpec, StrategySpec,
 from src.service.market import (INDICES, NAMES, RANGES, SECTORS, STOCKS, SYMBOL, VOLATILITY, LiveSource, QuoteHub,
                                 TTLCache, breadth, headline_tone, with_indicators)
 from src.service.market import performance as period_returns
+from src.service import accounts
 from src.service.code_strategy import NAME as STRATEGY_NAME
 from src.service.code_strategy import StrategyCodeError, inspect_code, reference, run_sandbox
+from src.service.outlooks import snapshot as outlook_snapshot
 from src.service.providers import provider_status
 from src.service.strategy_library import TEMPLATES, describe_library
+from src.service.baskets import performance as basket_performance
+from src.service.baskets import tickers as basket_tickers
+from src.service.baskets import window as basket_window
+from src.service.trade_plan import Plan, PlanRequest, TradeRules, journal_stats, plan_trade, trade_pnl
 from src.service.alpaca import KEY_ENV, SECRET_ENV, AlpacaPaper, in_order_window
 from src.service.config import AppSettings, PortfolioConfig, RiskLimits, Settings
-from src.service.universe import ASSET_CLASSES, INSTRUMENTS
+from src.service.universe import ASSET_CLASSES, BY_TICKER, INSTRUMENTS
+from src.service.universe import describe as describe_universe
 from src.service.market_data import MAX_STALENESS_DAYS, MarketData, last_finished_session
 from src.service.risk_overview import overview as risk_overview
 from src.service.store import Store
@@ -121,12 +156,44 @@ class PortfolioBody(BaseModel):
     execution: Literal["next_close", "same_close"] = "next_close"
     strategy_params: Dict[str, float] = {}
     broker: Literal["simulated", "alpaca_paper"] = "simulated"
+    name: str = Field("", max_length=80)
 
     def config(self, settings: Settings) -> PortfolioConfig:
         return PortfolioConfig(strategy=self.strategy, initial_cash=self.initial_cash, fee_rate=self.fee_rate,
                                slippage=self.slippage, tickers=tuple(self.tickers or settings.tickers),
                                risk=self.risk.limits(), execution=self.execution,
-                               strategy_params=self.strategy_params, broker=self.broker)
+                               strategy_params=self.strategy_params, broker=self.broker, name=self.name.strip())
+
+
+class LoginBody(BaseModel):
+    username: str = Field(..., max_length=64)
+    password: str = Field(..., max_length=256)
+
+
+class ProfileBody(BaseModel):
+    display_name: str = Field(..., max_length=80)
+    timezone: str = Field(..., max_length=64)
+
+
+class PasswordBody(BaseModel):
+    current: str = Field(..., max_length=256)
+    new: str = Field(..., max_length=256)
+
+
+class NewUserBody(BaseModel):
+    username: str = Field(..., max_length=64)
+    display_name: str = Field(..., max_length=80)
+    password: str = Field(..., max_length=256)
+    role: str = "trader"
+    timezone: str = "America/New_York"
+
+
+class ArchiveBody(BaseModel):
+    archived: bool
+
+
+class NameBody(BaseModel):
+    name: str = Field(..., max_length=80)
 
 
 class AppSettingsBody(BaseModel):
@@ -197,6 +264,7 @@ class EvaluationBody(BaseModel):
     train_months: int = 24
     cost_multipliers: List[float] = [0.0, 1.0, 2.0, 4.0]
     sensitivity: bool = True
+    monte_carlo_paths: int = Field(2000, ge=0, le=20_000)  # 0: no Monte Carlo section
 
     def spec(self, settings: Settings) -> EvaluationSpec:
         risk = self.risk.limits() if self.risk is not None else STRATEGY_ONLY
@@ -208,7 +276,8 @@ class EvaluationBody(BaseModel):
             start=self.start, end=self.end, tickers=tuple(self.tickers or settings.tickers),
             initial_cash=self.initial_cash, fee_rate=self.fee_rate, slippage=self.slippage,
             execution=self.execution, window_months=self.window_months, train_months=self.train_months,
-            cost_multipliers=tuple(self.cost_multipliers), sensitivity=self.sensitivity, **extra)
+            cost_multipliers=tuple(self.cost_multipliers), sensitivity=self.sensitivity,
+            monte_carlo_paths=self.monte_carlo_paths, **extra)
 
 
 class BacktestBody(BaseModel):
@@ -229,6 +298,50 @@ class PresetBody(BaseModel):
     strategy: str
     params: Dict[str, float] = {}
     description: str = Field("", max_length=1000)
+
+
+BACKTEST_REPORT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))),
+                               "docs", "evaluations", "valuation_long_short.report.json")
+VALUATION_SUMMARY = ("earnings_yield", "fcf_yield", "ebit_ev", "momentum_12_1", "return_on_capital", "market_value")
+
+
+class TradeRulesBody(BaseModel):
+    account_size: float = Field(10_000, gt=0)
+    currency: str = Field("GBP", min_length=1, max_length=8)
+    risk_per_trade: float = Field(0.01, gt=0, le=1)
+    max_position: float = Field(0.10, gt=0, le=1)
+    max_leverage: float = Field(1.0, ge=1, le=100)
+    max_trades_per_week: int = Field(5, ge=1, le=500)
+    daily_loss_limit: float = Field(0.03, gt=0, le=1)
+    big_win: float = Field(0.05, gt=0, le=1)
+    cooldown_days: int = Field(3, ge=0, le=90)
+    min_reward_risk: float = Field(1.5, ge=0, le=20)
+
+
+class TradePlanBody(BaseModel):
+    symbol: str = Field(min_length=1, max_length=32)
+    direction: Literal["long", "short"] = "long"
+    entry: float = Field(gt=0)
+    stop: float = Field(gt=0)
+    target: Optional[float] = Field(None, gt=0)
+    leverage: float = Field(1.0, ge=1, le=100)
+    risk_per_trade: Optional[float] = Field(None, gt=0, le=1)
+
+    def request(self) -> PlanRequest:
+        fields = self.model_dump(include=set(TradePlanBody.model_fields))
+        return PlanRequest(**{**fields, "symbol": self.symbol.strip().upper()})
+
+
+class TradeBody(TradePlanBody):
+    reason: str = Field(min_length=3, max_length=2000)
+    opened_on: Optional[date] = None
+
+
+class TradeCloseBody(BaseModel):
+    exit_price: float = Field(gt=0)
+    closed_on: Optional[date] = None
+    fees: float = Field(0.0, ge=0)
+    notes: Optional[str] = Field(None, max_length=2000)
 
 
 # ---------- helpers ----------
@@ -264,14 +377,17 @@ def summarise(portfolio: dict, curve: list, rates: Optional[Callable] = None) ->
         daily, _ = risk_free_daily(rates, pd.DatetimeIndex([row["date"] for row in curve]))
         risk_free = daily.to_numpy() * TRADING_DAYS
     live = [row for row in curve if row["source"] == "live"]
+    config = json.loads(portfolio["config"])
     return {
         "portfolio_id": portfolio["portfolio_id"],
+        "name": config.get("name") or portfolio["portfolio_id"],
+        "scope": describe_universe(config.get("tickers", [])),
         "strategy": portfolio["strategy"],
         "active": bool(portfolio["active"]),
         "kill_switch": bool(portfolio["kill_switch"]),
         "kill_reason": portfolio["kill_reason"],
         "initial_cash": portfolio["initial_cash"],
-        "config": json.loads(portfolio["config"]),
+        "config": config,
         "days": len(curve),
         "live_days": len(live),
         "live_since": live[0]["date"] if live else None,
@@ -280,7 +396,8 @@ def summarise(portfolio: dict, curve: list, rates: Optional[Callable] = None) ->
         "cash": curve[-1]["cash"] if curve else portfolio["initial_cash"],
         "drawdown": curve[-1]["drawdown"] if curve else 0.0,
         "returns": period_returns_of(curve, portfolio["initial_cash"]),
-        **performance(values, risk_free),
+        # An undefined ratio (e.g. Sortino before any losing day) is sent as null: JSON has no NaN.
+        **{k: v if math.isfinite(v) else None for k, v in performance(values, risk_free).items()},
     }
 
 
@@ -375,11 +492,102 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
             raise HTTPException(404, f"No portfolio {portfolio_id!r}")
         return row
 
-    def require_token(authorization: Optional[str] = Header(default=None)):
-        if not settings.api_token:
-            raise HTTPException(403, "Changes are disabled: TRADING_API_TOKEN is not set on the server")
-        if authorization is None or not hmac.compare_digest(authorization, f"Bearer {settings.api_token}"):
-            raise HTTPException(401, "Missing or wrong API token")
+    def identify(authorization: Optional[str]) -> Optional[dict]:
+        """Who sends a request: a signed-in account, the API token (acts as an admin), or nobody."""
+        if not authorization or not authorization.startswith("Bearer "):
+            return None
+        token = authorization[len("Bearer "):]
+        if settings.api_token and hmac.compare_digest(token, settings.api_token):
+            return {"username": None, "role": "admin", "display_name": "API token"}
+        return store.session_user(accounts.token_hash(token))
+
+    def require_token(authorization: Optional[str] = Header(default=None)) -> dict:
+        """Changes need a signed-in account or the API token."""
+        who = identify(authorization)
+        if who is None:
+            if not settings.api_token and not store.list_users():
+                raise HTTPException(403, "Changes are disabled: there are no accounts and TRADING_API_TOKEN is "
+                                         "not set on the server")
+            raise HTTPException(401, "Sign in to make changes")
+        return who
+
+    def require_admin(who: dict = Depends(require_token)) -> dict:
+        if who["role"] != "admin":
+            raise HTTPException(403, "Only an admin can manage accounts")
+        return who
+
+    def require_account(who: dict = Depends(require_token)) -> dict:
+        if who["username"] is None:
+            raise HTTPException(400, "The API token is not an account: sign in instead")
+        return who
+
+    # ----- accounts -----
+
+    @app.post("/api/auth/login")
+    def login(body: LoginBody):
+        user = store.user(body.username.strip().lower())
+        # The same answer and about the same time for an unknown name and a wrong password.
+        stored = user["password_hash"] if user else accounts.hash_password(secrets.token_hex(8))
+        if not accounts.check_password(body.password, stored) or user is None:
+            raise HTTPException(401, "Wrong username or password")
+        token = accounts.new_session_token()
+        store.add_session(accounts.token_hash(token), user["username"], accounts.session_expiry())
+        return {"token": token, "user": accounts.public(user)}
+
+    @app.post("/api/auth/logout", status_code=204)
+    def logout(authorization: Optional[str] = Header(default=None)):
+        if authorization and authorization.startswith("Bearer "):
+            store.end_session(accounts.token_hash(authorization[len("Bearer "):]))
+
+    @app.get("/api/auth/me")
+    def me(who: dict = Depends(require_account)):
+        return accounts.public(who)
+
+    @app.put("/api/auth/me")
+    def update_me(body: ProfileBody, who: dict = Depends(require_account)):
+        try:
+            accounts.validate(display_name=body.display_name, tz=body.timezone)
+        except ValueError as exc:
+            invalid(exc)
+        store.update_user(who["username"], display_name=body.display_name.strip(), timezone=body.timezone)
+        return accounts.public(store.user(who["username"]))
+
+    @app.put("/api/auth/password", status_code=204)
+    def change_password(body: PasswordBody, who: dict = Depends(require_account)):
+        if not accounts.check_password(body.current, store.user(who["username"])["password_hash"]):
+            raise HTTPException(401, "The current password is wrong")
+        try:
+            accounts.validate(password=body.new)
+        except ValueError as exc:
+            invalid(exc)
+        store.update_user(who["username"], password_hash=accounts.hash_password(body.new))
+
+    @app.get("/api/users", dependencies=[Depends(require_admin)])
+    def list_users():
+        return [accounts.public(u) for u in store.list_users()]
+
+    @app.post("/api/users", status_code=201, dependencies=[Depends(require_admin)])
+    def add_user(body: NewUserBody):
+        username = body.username.strip().lower()
+        try:
+            accounts.validate(username=username, password=body.password, role=body.role,
+                              display_name=body.display_name, tz=body.timezone)
+            store.create_user(username, body.display_name.strip(), accounts.hash_password(body.password),
+                              body.role, body.timezone)
+        except ValueError as exc:
+            invalid(exc)
+        return accounts.public(store.user(username))
+
+    @app.delete("/api/users/{username}", status_code=204)
+    def remove_user(username: str, who: dict = Depends(require_admin)):
+        user = store.user(username)
+        if user is None:
+            raise HTTPException(404, f"No account {username!r}")
+        if username == who["username"]:
+            invalid(ValueError("You cannot remove your own account"))
+        if user["role"] == "admin" and sum(u["role"] == "admin" for u in store.list_users()) == 1:
+            invalid(ValueError("The last admin cannot be removed"))
+        store.delete_user(username)
 
     def invalid(exc: Exception):
         raise HTTPException(422, str(exc))
@@ -396,7 +604,8 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         stale = newest is None or (expected - date.fromisoformat(newest)).days > MAX_STALENESS_DAYS
         return {"status": "ok" if database_ok and not stale else "degraded", "database": database_ok,
                 "last_trading_day": newest, "expected_trading_day": expected.isoformat(), "stale": stale,
-                "writes_enabled": bool(settings.api_token)}
+                "writes_enabled": bool(settings.api_token) or bool(store.list_users()),
+                "accounts": len(store.list_users())}
 
     @app.get("/api/providers")
     def providers():
@@ -535,6 +744,15 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
             invalid(exc)
         return get_portfolio(portfolio_id)
 
+    @app.put("/api/portfolios/{portfolio_id}/name", dependencies=[Depends(require_token)])
+    def rename_portfolio(portfolio_id: str, body: NameBody):
+        portfolio_or_404(portfolio_id)
+        try:
+            store.rename_portfolio(portfolio_id, body.name)
+        except ValueError as exc:
+            invalid(exc)
+        return get_portfolio(portfolio_id)
+
     @app.post("/api/portfolios/{portfolio_id}/active", dependencies=[Depends(require_token)])
     def set_active(portfolio_id: str, body: ActiveBody):
         portfolio_or_404(portfolio_id)
@@ -618,7 +836,7 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
                                                    if canonical_name(p["strategy"]) == name]}
                     for name, s in all_strategies().items()]
         coded = [{"name": s["name"], "title": s["name"], "strategy_code": f"user:{s['name']}", "kind": "code",
-                  "summary": s["description"], "details": "",
+                  "summary": s["description"], "details": "", "archived": bool(s["archived"]),
                   "params": {"latest_version": s["latest_version"]}, "lookback_days": None,
                   "portfolios": using_code(s["name"], portfolios)} for s in store.list_code_strategies()]
         return built_in + coded
@@ -661,6 +879,124 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         if not store.delete_preset(name):
             raise HTTPException(404, f"No saved configuration {name!r}")
 
+    # ----- trade planner and journal -----
+
+    def checked_plan(body: TradePlanBody, today: date) -> Plan:
+        try:
+            return plan_trade(body.request(), store.trade_rules(), store.trades(), today)
+        except ValueError as exc:
+            invalid(exc)
+
+    def plan_json(plan: Plan) -> dict:
+        return {**asdict(plan), "rules": store.trade_rules().to_dict()}
+
+    @app.get("/api/trade-rules")
+    def get_trade_rules():
+        return store.trade_rules().to_dict()
+
+    @app.put("/api/trade-rules", dependencies=[Depends(require_token)])
+    def put_trade_rules(body: TradeRulesBody):
+        try:
+            return store.save_trade_rules(TradeRules(**body.model_dump())).to_dict()
+        except ValueError as exc:
+            invalid(exc)
+
+    @app.post("/api/trades/plan")
+    def plan_a_trade(body: TradePlanBody):
+        return plan_json(checked_plan(body, date.today()))
+
+    @app.get("/api/trades")
+    def trade_journal():
+        journal = store.trades()
+        return {"trades": journal, "stats": journal_stats(journal), "rules": store.trade_rules().to_dict()}
+
+    @app.post("/api/trades", status_code=201, dependencies=[Depends(require_token)])
+    def record_trade(body: TradeBody):
+        opened_on = body.opened_on or date.today()
+        plan = checked_plan(body, opened_on)  # checked again here: the record keeps what the rules said
+        req = body.request()
+        return store.add_trade(dict(
+            opened_on=opened_on.isoformat(), symbol=req.symbol, direction=req.direction, entry=req.entry,
+            stop=req.stop, target=req.target, leverage=req.leverage, units=plan.units,
+            risk_amount=plan.risk_amount, position_value=plan.position_value, verdict=plan.verdict,
+            checks=[asdict(c) for c in plan.checks], reason=body.reason.strip()))
+
+    @app.post("/api/trades/{trade_id}/close", dependencies=[Depends(require_token)])
+    def close_trade(trade_id: int, body: TradeCloseBody):
+        trade = store.trade(trade_id)
+        if trade is None:
+            raise HTTPException(404, f"No trade {trade_id}")
+        if trade["closed_on"] is not None:
+            raise HTTPException(409, f"Trade {trade_id} is already closed")
+        closed_on = (body.closed_on or date.today()).isoformat()
+        if closed_on < trade["opened_on"]:
+            invalid(ValueError("a trade cannot close before it opened"))
+        pnl = trade_pnl(trade["direction"], trade["entry"], body.exit_price, trade["units"], body.fees)
+        return store.close_trade(trade_id, closed_on, body.exit_price, body.fees, pnl, body.notes)
+
+    @app.delete("/api/trades/{trade_id}", status_code=204, dependencies=[Depends(require_token)])
+    def delete_trade(trade_id: int):
+        if not store.delete_trade(trade_id):
+            raise HTTPException(404, f"No trade {trade_id}")
+
+    # ----- valuation agent -----
+
+    @app.get("/api/valuation")
+    def valuation_list():
+        rows = store.latest_assessments()
+        names = {t: i.name for t, i in BY_TICKER.items()}
+        first = rows[0] if rows else {}
+        return {"as_of": first.get("as_of"), "model_version": first.get("model_version"),
+                "stocks": [{k: r[k] for k in ("ticker", "sector", "verdict", "value_score", "confidence", "price")}
+                           | {"name": names.get(r["ticker"], r["ticker"]),
+                              "group": BY_TICKER[r["ticker"]].group if r["ticker"] in BY_TICKER else "",
+                              "metrics": {k: r["metrics"].get(k) for k in VALUATION_SUMMARY},
+                              "top_reason": r["reasons"][0]["text"] if r["reasons"] else None}
+                           for r in rows]}
+
+    @app.get("/api/valuation/backtest")
+    def valuation_backtest_report():
+        path = BACKTEST_REPORT
+        if not os.path.exists(path):
+            raise HTTPException(404, "No historical test yet; run `python -m src.service valuation-backtest`")
+        with open(path) as fh:
+            report = json.load(fh)
+        months = path.replace(".report.json", ".months.csv")
+        if os.path.exists(months):  # growth of $1 by month, for the chart
+            m = pd.read_csv(months)
+            report["growth"] = [{"date": e, **{k: float(v) for k, v in row.items()}}
+                                for e, row in zip(m["exit"], (1 + m[["long_short", "long", "spy"]]).cumprod()
+                                                  .to_dict("records"))]
+        return report
+
+    @app.get("/api/baskets")
+    def basket_list():
+        return [{k: b[k] for k in ("id", "name", "formed_on", "model_version", "size", "created_at")}
+                for b in store.list_baskets()]
+
+    @app.get("/api/baskets/{basket_id}")
+    def basket_detail(basket_id: int):
+        basket = store.basket(basket_id)
+        if basket is None:
+            raise HTTPException(404, f"No basket {basket_id}")
+        start, end = basket_window(basket, last_finished_session(datetime.now(timezone.utc)))
+        try:
+            history = load_history(store, market_data, basket_tickers(basket), start, end, warmup=1)
+            adjusted = history.adjusted
+        except (BacktestError, ValueError) as exc:
+            if end > start:
+                raise HTTPException(503, f"Prices unavailable: {exc}")
+            adjusted = pd.DataFrame()
+        return {**basket, **basket_performance(basket, adjusted)}
+
+    @app.get("/api/valuation/{ticker}")
+    def valuation_detail(ticker: str):
+        found = next((r for r in store.latest_assessments() if r["ticker"] == ticker.upper()), None)
+        if found is None:
+            raise HTTPException(404, f"No valuation for {ticker}; run `python -m src.service valuation`")
+        return {**found, "name": BY_TICKER[found["ticker"]].name if found["ticker"] in BY_TICKER else found["ticker"],
+                "history": store.assessment_history(found["ticker"])}
+
     @app.get("/api/code-strategies")
     def code_strategies():
         portfolios = store.list_portfolios()
@@ -690,6 +1026,25 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         response = dry_run(body.code, body.tickers, days=1)
         version = store.save_code_strategy(body.name, body.description, body.code, response["lookback"], body.note)
         return code_strategy(body.name, version)
+
+    @app.put("/api/code-strategies/{name}/archived", dependencies=[Depends(require_token)])
+    def archive_code_strategy(name: str, body: ArchiveBody):
+        try:
+            store.set_code_strategy_archived(name, body.archived)
+        except KeyError:
+            raise HTTPException(404, f"No saved strategy {name!r}") from None
+        return code_strategy(name)
+
+    @app.delete("/api/code-strategies/{name}", status_code=204, dependencies=[Depends(require_token)])
+    def delete_code_strategy(name: str):
+        users = using_code(name, store.list_portfolios())
+        if users:
+            raise HTTPException(409, f"{name} is traded by {', '.join(users)}: archive it instead, or delete "
+                                     "those portfolios first")
+        try:
+            store.delete_code_strategy(name)
+        except KeyError:
+            raise HTTPException(404, f"No saved strategy {name!r}") from None
 
     def dry_run(code: str, tickers: List[str], days: int) -> dict:
         try:
@@ -883,8 +1238,13 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         if bars.empty:
             raise HTTPException(404, f"No prices for {symbol}")
         table = with_indicators(bars)
-        if shown == "ytd":  # indicators are computed on the longer history first, then the year is shown
+        # Indicators are computed on the longer history first, then only the range is shown.
+        if shown == "ytd":
             table = table[table.index.year == table.index[-1].year]
+        elif isinstance(shown, tuple):  # the last n trading days, by New York date
+            local = table.index.tz_convert("America/New_York") if table.index.tz else table.index
+            days = sorted(set(local.date))[-shown[1]:]
+            table = table[pd.Index(local.date).isin(days)]
         elif shown:
             table = table.iloc[-shown:]
         daily = interval == "1d"
@@ -921,6 +1281,10 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         if fred is None:
             raise HTTPException(503, "No macro data source is configured")
         return cache.get("macro", 6 * 3600, lambda: macro_snapshot(fred, date.today()))
+
+    @app.get("/api/alt/outlooks")
+    def alt_outlooks():
+        return outlook_snapshot()
 
     @app.get("/api/alt/news")
     def alt_news(symbol: str = "SPY"):

@@ -4,7 +4,10 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import App from "./App";
+import { applyTheme } from "./prefs";
 import "./styles.css";
+
+applyTheme();  // before the first paint, so a chosen theme does not flash
 
 // Data refreshes every minute and when the window regains focus; the
 // service only changes once a day, so this is plenty.

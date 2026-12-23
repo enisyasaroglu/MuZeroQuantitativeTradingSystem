@@ -238,3 +238,26 @@ def test_portfolios_can_hold_any_large_cap(tmp_path):
     store.create_portfolio("tech", replace(PortfolioConfig("equal_weight"), tickers=("AAPL", "MSFT", "NVDA")))
     with pytest.raises(ValueError, match="Unknown tickers"):
         store.create_portfolio("bad", replace(PortfolioConfig("equal_weight"), tickers=("AAPL", "NOPE")))
+
+
+def test_code_strategies_can_be_archived_and_deleted_unless_a_portfolio_trades_them(client, monkeypatch):
+    import src.service.api as api_module
+
+    http, store, frame = client
+    monkeypatch.setattr(api_module, "last_finished_session", lambda now: frame.index[-1].date())
+    for name in ("keep", "used"):
+        assert http.post("/api/code-strategies", headers=AUTH,
+                         json={"name": name, "code": MOMENTUM, "tickers": TICKERS}).status_code == 201
+    assert http.post("/api/portfolios", headers=AUTH,
+                     json={"portfolio_id": "p1", "strategy": "user:used@1", "tickers": TICKERS}).status_code == 201
+
+    assert http.put("/api/code-strategies/keep/archived", json={"archived": True}).status_code == 401
+    assert http.put("/api/code-strategies/keep/archived", headers=AUTH, json={"archived": True}).status_code == 200
+    listed = {s["name"]: s for s in http.get("/api/strategies").json() if s["kind"] == "code"}
+    assert listed["keep"]["archived"] and not listed["used"]["archived"]
+
+    refused = http.delete("/api/code-strategies/used", headers=AUTH)
+    assert refused.status_code == 409 and "p1" in refused.json()["detail"]
+    assert http.delete("/api/code-strategies/keep", headers=AUTH).status_code == 204
+    assert http.get("/api/code-strategies/keep").status_code == 404
+    assert http.delete("/api/code-strategies/keep", headers=AUTH).status_code == 404

@@ -262,3 +262,64 @@ class MuZeroStrategy(BuiltIn):
         action = self.decide(context.history, context.holdings)
         weights = self.action_weights(action, context.history.adjusted)
         return pd.Series(weights, index=list(self.required_tickers)).reindex(prices.columns)
+
+
+class MuZeroEnsemble(BuiltIn):
+    """Averages the decisions of MuZero's three trained copies, and holds less when markets are volatile.
+
+    The copies differ only by the luck of training, yet they often disagree.
+    Each day every copy picks its portfolio from the same prices and current
+    holdings; the three are averaged, then scaled by target volatility / the
+    mix's volatility over the last month, at most 100% (no leverage). The
+    rest is cash. Nothing is retrained, so it knows no more than the copies.
+    """
+
+    name = "muzero_ensemble"
+    kind = "learned"
+    uses_context = True
+    PARAMS = {
+        "simulations": MuZeroStrategy.PARAMS["simulations"],
+        "target_vol": Param("Target volatility (annual)", 0.10, 0.02, 0.40, integer=False,
+                            help="The risk it aims at. It is fully invested while the mix is calmer than this and "
+                                 "holds cash in proportion when it is wilder.",
+                            source="10%: fixed in the pre-registration"),
+        "vol_days": Param("Volatility window (days)", 21, 10, 126,
+                          help="The period over which the mix's volatility is measured.",
+                          source="21 days: fixed in the pre-registration"),
+    }
+    ABOUT = About(
+        principle="Averaging several models trained on the same data cancels part of each one's luck. A volatility "
+                  "rule on top keeps risk steadier, because wild periods tend to cluster.",
+        strengths=("Depends less on one lucky or unlucky training run", "Holds a blend instead of jumping all in to "
+                   "one fund", "Cuts exposure when markets turn wild"),
+        weaknesses=("Its pre-registered test failed (Nov 2023 to Dec 2026): Sharpe 0.31, no better than the single "
+                    "agent's 0.32, against 0.86 for equal weight and 0.98 for SPY (docs/evaluations/"
+                    "four_strategies_2026_12.md)",
+                    "Cannot know more than its three copies, and none of them has shown an edge",
+                    "Their training data ends in March 2021", "Late in sudden crashes",
+                    "No readable rule, and three times the computing"),
+        suits="Unknown, as for MuZero itself: no edge has been shown in any kind of market.",
+        in_practice="Ensembles are standard wherever machine learning is used in investing; a single trained model is "
+                    "rarely trusted.",
+        references=("Schrittwieser et al. (2020), Mastering Atari, Go, chess and shogi by planning with a learned "
+                    "model, Nature 588",
+                    "Lakshminarayanan, Pritzel and Blundell (2017), Simple and scalable predictive uncertainty "
+                    "estimation using deep ensembles, NeurIPS 30"))
+
+    def __init__(self, model_dir: str = MODEL_DIR, **params):
+        super().__init__(**params)
+        self.copies = [MuZeroStrategy(model_dir, seed=seed, simulations=self.simulations)
+                       for seed in available_seeds(model_dir)]
+        first = self.copies[0]
+        self.required_tickers, self.lookback = first.required_tickers, first.lookback
+        self.out_of_sample_from = first.out_of_sample_from
+        self.model_info = {**first.model_info, "copies": len(self.copies)}
+
+    def editor_code(self):
+        return None
+
+    def target_weights(self, prices: pd.DataFrame, context: Optional[StrategyContext] = None) -> pd.Series:
+        mix = sum(copy.target_weights(prices, context) for copy in self.copies) / len(self.copies)
+        daily = prices.pct_change().iloc[-self.vol_days:] @ mix
+        vol = daily.std() * np.sqrt(252)
+        return mix * (min(1.0, self.target_vol / vol) if vol > 0 else 1.0)

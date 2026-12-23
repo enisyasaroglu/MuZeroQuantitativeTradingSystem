@@ -26,6 +26,7 @@ export interface PortfolioConfig {
   execution: Execution;
   strategy_params?: StrategyParams;  // missing on portfolios created before strategies had settings
   broker?: Broker;                   // missing on portfolios created before brokers could be chosen
+  name?: string;                     // missing on portfolios created before they had names
 }
 
 /** Where a portfolio's orders go: the service's simulator or Alpaca's paper account. */
@@ -124,6 +125,8 @@ export interface Performance {
 
 export interface PortfolioSummary extends Performance {
   portfolio_id: string;
+  name: string;   // the name shown; the id when none was given
+  scope: string;  // what it trades, e.g. "US stocks, gold · 2 ETFs"
   strategy: string;
   active: boolean;
   kill_switch: boolean;
@@ -257,6 +260,7 @@ export interface Strategy {
   model?: Record<string, unknown> | null;  // a learned agent: what was trained, on what data
   lookback_days: number | null;
   portfolios: string[];
+  archived?: boolean;          // your own code only: hidden from the list unless shown
 }
 
 export type GradeLevel = "green" | "yellow" | "orange" | "red";
@@ -344,6 +348,15 @@ export interface TrainingRun {
   last_value_loss: number;
 }
 
+/** An account that signs in (never its password). */
+export interface Account {
+  username: string;
+  display_name: string;
+  role: "admin" | "trader";
+  timezone: string;
+  created_at: string;
+}
+
 export interface Health {
   status: "ok" | "degraded";
   database: boolean;
@@ -351,6 +364,7 @@ export interface Health {
   expected_trading_day: string;
   stale: boolean;
   writes_enabled: boolean;
+  accounts?: number;  // how many accounts exist (older servers leave it out)
 }
 
 export interface RunLog {
@@ -577,6 +591,15 @@ export interface EvaluationSummaryRow extends Partial<Performance> {
   sharpe_vs_reference_ci?: [number, number];
 }
 
+export interface MonteCarloReport {
+  paths: number; block_days: number; history_days: number; percentiles: number[];
+  horizons: Record<string, Record<string, {
+    annual_return: Record<string, number>; max_drawdown: Record<string, number>;
+    p_loss: number; p_drawdown_20: number; p_behind_benchmark?: number;
+  }>>;
+  fan: { months: number[]; series: Record<string, Record<string, number[]>> };
+}
+
 export interface EvaluationReport {
   spec: EvaluationRequest & { strategies: EvaluationStrategy[]; risk: RiskLimits };
   provenance: {
@@ -601,6 +624,7 @@ export interface EvaluationReport {
     windows: { start: string; end: string; chosen: StrategyParams; training_sharpe: number; test: WindowStats }[];
   }[];
   regimes: { definitions: Record<string, string> } & Record<string, Record<string, Record<string, AnnualStats>>>;
+  monte_carlo?: MonteCarloReport;
   stress: {
     events: ({ name: string; start: string; end: string; description: string; days: number }
       & Record<string, WindowStats | string | number>)[];
@@ -702,4 +726,175 @@ export interface PeriodReturns {
   from_52w_high: number;
   volatility_30d: number | null;
   above_200d: boolean | null;
+}
+
+// ----- trade planner and journal (manual trades) -----
+
+export interface TradeRules {
+  account_size: number;
+  currency: string;
+  risk_per_trade: number;
+  max_position: number;
+  max_leverage: number;
+  max_trades_per_week: number;
+  daily_loss_limit: number;
+  big_win: number;
+  cooldown_days: number;
+  min_reward_risk: number;
+}
+
+export type CheckStatus = "ok" | "warn" | "block";
+
+export interface TradeCheck {
+  rule: string;
+  status: CheckStatus;
+  detail: string;
+}
+
+export interface TradePlanInput {
+  symbol: string;
+  direction: "long" | "short";
+  entry: number;
+  stop: number;
+  target?: number | null;
+  leverage: number;
+}
+
+export interface TradePlan {
+  units: number;
+  position_value: number;
+  margin: number;
+  risk_amount: number;
+  stop_distance: number;
+  reward_risk: number | null;
+  verdict: CheckStatus;
+  checks: TradeCheck[];
+  rules: TradeRules;
+}
+
+export interface JournalTrade {
+  id: number;
+  opened_on: string;
+  symbol: string;
+  direction: "long" | "short";
+  entry: number;
+  stop: number;
+  target: number | null;
+  leverage: number;
+  units: number;
+  risk_amount: number;
+  position_value: number;
+  verdict: CheckStatus;
+  checks: TradeCheck[];
+  reason: string;
+  closed_on: string | null;
+  exit_price: number | null;
+  fees: number | null;
+  pnl: number | null;
+  notes: string | null;
+}
+
+export interface JournalStats {
+  trades: number;
+  open: number;
+  closed: number;
+  win_rate: number | null;
+  avg_win: number | null;
+  avg_loss: number | null;
+  payoff: number | null;
+  avg_r: number | null;
+  total_pnl: number;
+  rule_breaks: number;
+}
+
+export interface Journal {
+  trades: JournalTrade[];
+  stats: JournalStats;
+  rules: TradeRules;
+}
+
+// ----- valuation agent -----
+
+export type Verdict = "cheap" | "fair" | "expensive" | "cant_assess";
+
+export interface ValuationRow {
+  ticker: string;
+  name: string;
+  group?: string;
+  sector: string;
+  verdict: Verdict;
+  value_score: number | null;
+  confidence: "high" | "medium" | "low";
+  price: number;
+  metrics: Record<string, number | null>;
+  top_reason: string | null;
+}
+
+export interface ValuationList {
+  as_of: string | null;
+  stocks: ValuationRow[];
+}
+
+export interface ValuationReason {
+  kind: string;
+  text: string;
+  strength: number;
+}
+
+export interface ValuationDetail extends Omit<ValuationRow, "top_reason"> {
+  as_of: string;
+  model_version: string;
+  percentiles: Record<string, { own: number | null; sector: number | null; combined: number | null;
+    history_months: number; peers: number }>;
+  reasons: ValuationReason[];
+  history: { as_of: string; verdict: Verdict; value_score: number | null; confidence: string; price: number }[];
+}
+
+// ----- valuation long-short test and forward baskets -----
+
+export interface SeriesStats {
+  months: number; annual_return: number; annual_volatility: number; sharpe: number | null; t_stat: number | null;
+  hit_rate: number; max_drawdown: number; total_return: number;
+}
+
+export interface LongShortReport {
+  model_version: string;
+  period: [string, string];
+  verdict: "passes" | "fails";
+  long_short: SeriesStats; long: SeriesStats; short: SeriesStats; spy: SeriesStats;
+  before_2021: SeriesStats; from_2021: SeriesStats;
+  quintiles: Record<string, SeriesStats>;
+  by_year: Record<string, { long_short: number; long: number; spy: number }>;
+  average_stocks_scored: number; average_turnover: number; average_monthly_costs: number;
+  growth?: { date: string; long_short: number; long: number; spy: number }[];
+}
+
+export interface BasketSummary { id: number; name: string; formed_on: string; model_version: string; size: number }
+
+export interface BasketDetail extends BasketSummary {
+  status: "waiting" | "tracking";
+  detail?: string;
+  entry?: string;
+  last?: string;
+  curve: { date: string; long: number; short: number; long_short: number; spy: number | null }[];
+  checkpoints: { months: number; date: string; reached: boolean; long?: number; short?: number; long_short?: number;
+    spy?: number | null }[];
+  members: { ticker: string; side: "long" | "short"; score: number; return?: number | null }[];
+}
+
+// ----- bank outlooks (alternative data) -----
+
+export type Stance = "positive" | "neutral" | "cautious";
+
+export interface Outlook {
+  firm: string; title: string; published: string; url: string; basis: "report" | "page" | "search";
+  equities: Stance | null; bonds: Stance | null; sp500_target: number | null; sp500: string | null;
+  us_growth: string | null; rates: string | null; inflation: string | null; other: string | null;
+  themes: string[]; risks: string[];
+}
+
+export interface OutlookSnapshot {
+  year: number; collected: string; outlooks: Outlook[];
+  consensus: { firms: number; equities: Record<string, number>; bonds: Record<string, number>;
+    sp500_targets: { firm: string; target: number }[]; sp500_range: [number, number] | null; mentions_ai: number };
 }

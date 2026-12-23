@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom"
 import { api } from "../api";
 import { AssetPicker } from "../components/AssetPicker";
 import { Legend, MultiLine, SERIES_COLORS } from "../components/charts";
+import { MonteCarlo } from "../components/MonteCarlo";
 import { DEFAULT_LIMITS, RebalanceSelect, RiskLimitsForm } from "../components/RiskLimitsForm";
 import { formatParams, ParamFields, paramsFromUrl, PresetSelect, useParamSpec } from "../components/StrategySettings";
 import { Badge, ErrorBox, Panel, Table } from "../components/ui";
@@ -332,6 +333,8 @@ function Report({ item, report }: { item: EvaluationItem; report: EvaluationRepo
           );
         })}
       </div>
+
+      {report.monte_carlo && <MonteCarlo mc={report.monte_carlo} labels={labels} benchmark={p.benchmark} />}
 
       <Panel title="Stress" extra="crises inside the period, and each strategy's worst 20 trading days">
         <Table rows={report.stress.events} empty="No listed crisis falls inside this period." columns={[

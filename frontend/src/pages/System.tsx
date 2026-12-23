@@ -1,6 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 
 import { api } from "../api";
+import { clock } from "../prefs";
 import { Badge, Panel, Stat, Table } from "../components/ui";
 
 /** Health of the service and every job run. */
@@ -26,7 +27,7 @@ export default function System() {
       </Panel>
       <Panel title="Job runs" extra={failed ? <Badge tone="bad">{failed} failed in the last 100</Badge> : "latest 100"}>
         <Table rows={runs.data} columns={[
-          { key: "logged_at", label: "Logged (UTC)" },
+          { key: "logged_at", label: "Logged", render: (r) => clock(r.logged_at, true) },
           { key: "portfolio_id", label: "Portfolio" },
           { key: "date", label: "Trading day", render: (r) => r.date ?? "–" },
           { key: "status", label: "Status",

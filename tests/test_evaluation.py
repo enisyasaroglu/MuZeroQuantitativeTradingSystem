@@ -155,7 +155,8 @@ def test_a_kill_switch_is_reported(tmp_path):
 def test_the_markdown_report_has_every_section(result):
     text = report_markdown(result[0], "Test")
     for heading in ("# Test", "## Read this first", "## Summary", "## Rolling 3-month windows", "## Walk-forward",
-                    "## Regimes: trend", "## Costs", "## Sensitivity to settings"):
+                    "## Regimes: trend", "## Monte Carlo: possible futures", "### 5 years", "## Costs",
+                    "## Sensitivity to settings"):
         assert heading in text
 
 
@@ -338,3 +339,34 @@ def test_an_evaluation_can_rebalance_monthly_without_portfolio_rules():
     assert EvaluationBody(**base).spec(settings).risk == STRATEGY_ONLY
     monthly = EvaluationBody(**base, rebalance_frequency="monthly").spec(settings).risk
     assert monthly.rebalance_frequency == "monthly" and monthly.max_drawdown == STRATEGY_ONLY.max_drawdown
+
+
+def test_monte_carlo_futures_are_paired_and_add_up():
+    from src.service.evaluation import monte_carlo
+
+    rng = np.random.default_rng(3)
+    spy = rng.normal(0.0004, 0.01, 1500)
+    series = {"steady": np.full(1500, 0.0003), "same as SPY": spy.copy(), "SPY minus a bit": spy - 0.0002, "SPY": spy}
+    mc = monte_carlo(series, paths=400, block=20, seed=0)
+    one, five = mc["horizons"]["1 year"], mc["horizons"]["5 years"]
+    steady = five["steady"]
+    assert steady["p_loss"] == 0 and steady["max_drawdown"]["5"] == 0
+    assert steady["annual_return"]["50"] == pytest.approx(1.0003 ** 252 - 1)
+    # paired: every future uses the same days for every series
+    assert five["same as SPY"]["p_behind_benchmark"] == 0 and five["SPY minus a bit"]["p_behind_benchmark"] == 1
+    assert "p_behind_benchmark" not in five["SPY"]
+    q = one["SPY"]["annual_return"]
+    assert q["5"] <= q["25"] <= q["50"] <= q["75"] <= q["95"]
+    assert 0 <= five["SPY"]["p_drawdown_20"] <= 1
+    assert five["SPY"]["max_drawdown"]["5"] <= five["SPY"]["max_drawdown"]["50"]
+    fan = mc["fan"]
+    assert len(fan["months"]) == len(fan["series"]["SPY"]["50"]) and fan["months"][-1] == 60
+    assert monte_carlo(series, paths=400, block=20, seed=0) == mc  # reproducible
+
+
+def test_an_evaluation_includes_monte_carlo_unless_switched_off(result):
+    report = result[0]
+    mc = report["monte_carlo"]
+    assert set(mc["horizons"]) == {"1 year", "3 years", "5 years"} and mc["paths"] >= 200
+    labels = [s["label"] for s in report["summary"] if s["strategy"] != "benchmark"]
+    assert all(label in mc["horizons"]["3 years"] for label in labels)

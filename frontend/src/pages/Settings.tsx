@@ -1,21 +1,24 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Activity, KeyRound, PlayCircle } from "lucide-react";
+import { Activity, KeyRound, PlayCircle, UserRound } from "lucide-react";
 import { useEffect, useState } from "react";
 import { Link, NavLink, Outlet } from "react-router-dom";
 
+import { useAccount, useSignIn, useSignOut } from "../account";
 import { api, getToken, setToken } from "../api";
 import { Badge, ErrorBox, Loading, Panel, Table } from "../components/ui";
 import { money } from "../format";
-import type { AppSettings } from "../types";
+import { browserTimezone, prefs, type StartPeriod, type Theme } from "../prefs";
+import type { Account, AppSettings } from "../types";
 import { ExecutionSelect } from "./NewPortfolio";
 
 const TABS = [
   { to: "/settings", label: "System", icon: Activity, end: true },
   { to: "/settings/trading", label: "Trading", icon: PlayCircle, end: false },
+  { to: "/settings/user", label: "User", icon: UserRound, end: false },
   { to: "/settings/access", label: "Access", icon: KeyRound, end: false },
 ];
 
-/** Settings: the service's health and job runs, trading, and access to make changes. */
+/** Settings: the service's health and job runs, trading, your profile and display, and signing in. */
 export default function Settings() {
   return (
     <div className="stack">
@@ -30,29 +33,217 @@ export default function Settings() {
   );
 }
 
+/** Signing in, accounts (admins), and the API token for scripts. */
 export function Access() {
-  const [token, setLocal] = useState(getToken());
-  const [saved, setSaved] = useState(false);
+  const { account, loading } = useAccount();
   const health = useQuery({ queryKey: ["health"], queryFn: api.health });
-
+  if (loading) return <Loading />;
   return (
     <div className="stack">
-      <Panel title="API token" extra={health.data && (health.data.writes_enabled
-        ? <Badge tone="good">server accepts changes</Badge>
-        : <Badge tone="warn">changes disabled on the server</Badge>)}>
-        <p className="muted">Creating portfolios, editing risk limits, the kill switch and backtests need the token set
-          as <code>TRADING_API_TOKEN</code> on the server. It is stored in this browser only.</p>
-        <div className="row">
-          <input type="password" style={{ maxWidth: 380 }} value={token} placeholder="paste the API token"
-            onChange={(e) => { setLocal(e.target.value); setSaved(false); }} />
-          <button className="primary" onClick={() => { setToken(token.trim()); setSaved(true); }}>Save</button>
-          <button className="ghost" onClick={() => { setToken(""); setLocal(""); setSaved(true); }}>Clear</button>
-          {saved && <span className="small good">Saved.</span>}
-        </div>
-      </Panel>
+      {account ? <SignedIn account={account} /> : <SignIn noAccounts={health.data?.accounts === 0} />}
+      {(account?.role === "admin" || (!account && !!getToken())) && <Accounts self={account?.username} />}
+      <ApiToken />
       <p className="small muted">Data provider keys are set as environment variables on the server; their status is
         on <Link to="/data">Data sources</Link>.</p>
     </div>
+  );
+}
+
+function SignIn({ noAccounts }: { noAccounts: boolean }) {
+  const signIn = useSignIn();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const submit = useMutation({ mutationFn: () => signIn(username.trim().toLowerCase(), password) });
+  return (
+    <Panel title="Sign in" extra="reading is open; changes need an account">
+      {noAccounts ? (
+        <div className="notice">There are no accounts yet. Create the first one on the server:
+          <pre className="code-line">python -m src.service create-user your_name --name "Your Name"</pre>
+          or paste the server's API token below and add accounts here.</div>
+      ) : (
+        <form className="row" onSubmit={(e) => { e.preventDefault(); submit.mutate(); }}>
+          <input required autoComplete="username" placeholder="username" value={username}
+            onChange={(e) => setUsername(e.target.value)} style={{ maxWidth: 200 }} aria-label="Username" />
+          <input required type="password" autoComplete="current-password" placeholder="password" value={password}
+            onChange={(e) => setPassword(e.target.value)} style={{ maxWidth: 220 }} aria-label="Password" />
+          <button type="submit" className="primary" disabled={submit.isPending}>Sign in</button>
+        </form>
+      )}
+      {submit.error && <ErrorBox error={submit.error} />}
+    </Panel>
+  );
+}
+
+function SignedIn({ account }: { account: Account }) {
+  const signOut = useSignOut();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const change = useMutation({
+    mutationFn: () => api.changePassword(current, next),
+    onSuccess: () => { setCurrent(""); setNext(""); },
+  });
+  return (
+    <Panel title="Signed in" extra={<Badge tone="good">{account.role}</Badge>}>
+      <div className="row" style={{ justifyContent: "space-between" }}>
+        <span><b>{account.display_name}</b> <span className="muted">({account.username})</span></span>
+        <button onClick={() => signOut()}>Sign out</button>
+      </div>
+      <h3 style={{ marginTop: 16 }}>Change password</h3>
+      <form className="row" onSubmit={(e) => { e.preventDefault(); change.mutate(); }}>
+        <input required type="password" autoComplete="current-password" placeholder="current password"
+          value={current} onChange={(e) => setCurrent(e.target.value)} style={{ maxWidth: 220 }} aria-label="Current password" />
+        <input required type="password" autoComplete="new-password" placeholder="new password (10+ characters)"
+          minLength={10} value={next} onChange={(e) => setNext(e.target.value)} style={{ maxWidth: 260 }} aria-label="New password" />
+        <button type="submit" disabled={change.isPending}>Change</button>
+        {change.isSuccess && <span className="small good">Changed.</span>}
+      </form>
+      {change.error && <ErrorBox error={change.error} />}
+    </Panel>
+  );
+}
+
+/** Admins (or the API token) add and remove accounts. */
+function Accounts({ self }: { self?: string }) {
+  const client = useQueryClient();
+  const users = useQuery({ queryKey: ["users"], queryFn: api.users, retry: false });
+  const [form, setForm] = useState({ username: "", display_name: "", password: "", role: "trader" as Account["role"] });
+  const add = useMutation({
+    mutationFn: () => api.addUser({ ...form, username: form.username.trim().toLowerCase(), timezone: browserTimezone() }),
+    onSuccess: () => {
+      setForm({ username: "", display_name: "", password: "", role: "trader" });
+      client.invalidateQueries({ queryKey: ["users"] });
+      client.invalidateQueries({ queryKey: ["health"] });
+    },
+  });
+  const remove = useMutation({
+    mutationFn: (username: string) => api.removeUser(username),
+    onSuccess: () => client.invalidateQueries({ queryKey: ["users"] }),
+  });
+  return (
+    <Panel title="Accounts" extra="a trader makes changes; an admin also manages accounts">
+      {users.isError ? <ErrorBox error={users.error} /> : (
+        <Table rows={users.data} empty="No accounts yet." columns={[
+          { key: "display_name", label: "Name" },
+          { key: "username", label: "Username" },
+          { key: "role", label: "Role" },
+          { key: "timezone", label: "Time zone" },
+          { key: "created_at", label: "Added", render: (u) => u.created_at.slice(0, 10) },
+          { key: "actions", label: "", right: true, render: (u) => u.username === self ? <span className="muted small">you</span> : (
+            <button onClick={() => { if (confirm(`Remove ${u.username}? Their sessions end at once.`)) remove.mutate(u.username); }}>
+              Remove</button>) },
+        ]} />
+      )}
+      {remove.error && <ErrorBox error={remove.error} />}
+      <h3 style={{ marginTop: 16 }}>Add an account</h3>
+      <form className="fields cols-3" onSubmit={(e) => { e.preventDefault(); add.mutate(); }}>
+        <label className="field">Username
+          <input required value={form.username} pattern="[a-z0-9][a-z0-9_.\-]{1,62}"
+            onChange={(e) => setForm({ ...form, username: e.target.value.toLowerCase() })} /></label>
+        <label className="field">Name
+          <input required maxLength={80} value={form.display_name}
+            onChange={(e) => setForm({ ...form, display_name: e.target.value })} /></label>
+        <label className="field">Password
+          <input required type="password" autoComplete="new-password" minLength={10} value={form.password}
+            onChange={(e) => setForm({ ...form, password: e.target.value })} />
+          <span className="hint">at least 10 characters; they can change it after signing in</span></label>
+        <label className="field">Role
+          <select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Account["role"] })}>
+            <option value="trader">trader</option><option value="admin">admin</option></select></label>
+        <div className="field" style={{ alignSelf: "end" }}>
+          <button type="submit" className="primary" disabled={add.isPending}>Add account</button></div>
+      </form>
+      {add.error && <ErrorBox error={add.error} />}
+    </Panel>
+  );
+}
+
+/** The server's API token: for scripts, or to add the first account. */
+function ApiToken() {
+  const [token, setLocal] = useState(getToken());
+  const [saved, setSaved] = useState(false);
+  return (
+    <details className="panel">
+      <summary><b>API token</b> <span className="muted small">for scripts, or to add the first account</span></summary>
+      <p className="muted">The token set as <code>TRADING_API_TOKEN</code> when the server starts. It acts as an admin.
+        Stored in this browser only; signing in is the usual way to make changes.</p>
+      <div className="row">
+        <input type="password" style={{ maxWidth: 380 }} value={token} placeholder="paste the API token"
+          onChange={(e) => { setLocal(e.target.value); setSaved(false); }} />
+        <button onClick={() => { setToken(token.trim()); setSaved(true); }}>Save</button>
+        <button className="ghost" onClick={() => { setToken(""); setLocal(""); setSaved(true); }}>Clear</button>
+        {saved && <span className="small good">Saved.</span>}
+      </div>
+    </details>
+  );
+}
+
+const ZONES: string[] = (Intl as unknown as { supportedValuesOf?: (k: string) => string[] }).supportedValuesOf?.("timeZone")
+  ?? ["UTC", "America/New_York", "Europe/London", "Europe/Istanbul", "Asia/Tokyo"];
+
+/** Your profile (signed in) and how the app looks in this browser. */
+export function User() {
+  const { account, loading } = useAccount();
+  return (
+    <div className="stack">
+      {loading ? <Loading /> : account ? <Profile account={account} /> : (
+        <Panel title="Profile"><p className="muted">
+          <Link to="/settings/access">Sign in</Link> to set your name and time zone.</p></Panel>
+      )}
+      <Display />
+    </div>
+  );
+}
+
+function Profile({ account }: { account: Account }) {
+  const client = useQueryClient();
+  const [name, setName] = useState(account.display_name);
+  const [tz, setTz] = useState(account.timezone);
+  const save = useMutation({
+    mutationFn: () => api.updateMe({ display_name: name, timezone: tz }),
+    onSuccess: (a) => { prefs.setTimezone(a.timezone); client.invalidateQueries(); },
+  });
+  return (
+    <Panel title="Profile" extra={`${account.username} · ${account.role}`}>
+      <form className="fields cols-3" onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>
+        <label className="field">Name
+          <input required maxLength={80} value={name} onChange={(e) => setName(e.target.value)} />
+          <span className="hint">shown in the sidebar</span></label>
+        <label className="field">Time zone
+          <select value={tz} onChange={(e) => setTz(e.target.value)}>
+            {(ZONES.includes(tz) ? ZONES : [tz, ...ZONES]).map((z) => <option key={z} value={z}>{z}</option>)}
+          </select>
+          <span className="hint">clock times in the app (job runs, news, market updates)</span></label>
+        <div className="field" style={{ alignSelf: "end" }}>
+          <button type="submit" className="primary" disabled={save.isPending}>Save profile</button>
+          {save.isSuccess && <span className="small good"> Saved.</span>}</div>
+      </form>
+      {save.error && <ErrorBox error={save.error} />}
+    </Panel>
+  );
+}
+
+const START_PERIODS: [StartPeriod, string][] = [["last", "The last one used"], ["1d", "1 day"], ["5d", "5 days"],
+  ["1m", "1 month"], ["3m", "3 months"], ["6m", "6 months"], ["1y", "1 year"], ["5y", "5 years"], ["ytd", "Year to date"]];
+
+function Display() {
+  const [theme, setTheme] = useState<Theme>(prefs.theme());
+  const [start, setStart] = useState<StartPeriod>(prefs.startPeriod());
+  return (
+    <Panel title="Display" extra="saved in this browser">
+      <div className="fields cols-3">
+        <label className="field">Theme
+          <select value={theme} onChange={(e) => { const t = e.target.value as Theme; setTheme(t); prefs.setTheme(t); }}>
+            <option value="system">Same as the system</option><option value="light">Light</option>
+            <option value="dark">Dark</option></select></label>
+        <label className="field">Dashboard opens with
+          <select value={start} onChange={(e) => { const p = e.target.value as StartPeriod; setStart(p); prefs.setStartPeriod(p); }}>
+            {START_PERIODS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>
+          <span className="hint">the period for returns, cards and charts</span></label>
+        <div className="field">Times shown in
+          <b>{prefs.timezone()}</b>
+          <span className="hint">{prefs.timezone() === browserTimezone() ? "this browser's time zone" : "your profile's time zone"}</span></div>
+      </div>
+    </Panel>
   );
 }
 

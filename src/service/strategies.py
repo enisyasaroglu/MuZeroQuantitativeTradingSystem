@@ -21,6 +21,7 @@ observe its own portfolio. Risk limits stay hidden from every strategy.
 
 import math
 from dataclasses import asdict, dataclass
+from datetime import date
 from typing import Dict, Optional, Protocol, Tuple
 
 import numpy as np
@@ -29,6 +30,7 @@ import pandas as pd
 from src.portfolio.constraints import PortfolioConstraints
 from src.portfolio.methods.risk_parity import RiskParityOptimizer
 from src.portfolio.portfolio import OptimizationInputs
+from src.service import signals
 from src.service.market_data import PriceHistory
 from src.service.strategy_library import black_litterman, hrp, min_variance
 
@@ -881,6 +883,125 @@ def target_weights(context, data):
         return pd.Series(invested / prices.shape[1], index=prices.columns)
 
 
+class SteadyCore(BuiltIn):
+    """Mostly SPY, held back when markets turn wild, with a fixed share in gold.
+
+    Gold (GLD) always gets its fixed share. The rest is the core: SPY, scaled
+    by target volatility / SPY's recent volatility, at most 100% (no
+    leverage). What the core does not invest stays in cash. Pre-registered in
+    docs/evaluations/steady_core.md.
+    """
+
+    name = "steady_core"
+    REBALANCE = "monthly"
+    needs_tickers = ("GLD", "SPY")
+    PARAMS = {
+        "gold": Param("Gold share", 0.20, 0.0, 0.5, integer=False,
+                      help="The fixed share held in gold; the rest is the SPY core. More gold moves the portfolio "
+                           "further from the stock market, in both directions.",
+                      source="20%: a round number fixed in the pre-registration"),
+        "manage": Param("Volatility rule", 1, 0, 1, switch=True,
+                        help="On: hold less SPY when it has been volatile. Off: a plain fixed mix.",
+                        source="On: fixed in the pre-registration"),
+        "vol_days": Param("Volatility window (days)", 21, 10, 126,
+                          help="The period over which SPY's volatility is measured. Shorter reacts faster but "
+                               "trades more.",
+                          source="21 days: as in Volatility-Managed SPY"),
+        "target_vol": Param("Target volatility (annual)", 0.15, 0.02, 0.40, integer=False,
+                            help="The core is fully invested while SPY is calmer than this, and cut in proportion "
+                                 "when it is wilder.",
+                            source="15%: as in Volatility-Managed SPY"),
+    }
+    ABOUT = About(
+        principle="Two separate ideas. Volatility clusters, so holding less after wild weeks keeps risk steadier. "
+                  "Gold has moved largely independently of stocks, so a fixed share can soften stock crashes.",
+        strengths=("Two assets and one rule: easy to explain and cheap to run",
+                   "Two different defences against a stock crash", "No borrowing, shorting or stock picking"),
+        weaknesses=("Its pre-registered test passed, but the gain could be luck: Sharpe 0.85 against 0.79 for SPY in "
+                    "2012-2026, with a lower return, 11.4% a year against 14.3% (docs/evaluations/steady_core.md)",
+                    "Usually earns less than SPY when stocks rise strongly",
+                    "Late in sudden crashes, and can miss the rebound",
+                    "Gold pays no income and can lag for a decade"),
+        suits="Long, volatile bear markets and periods when gold holds up. It lags in strong, calm bull markets.",
+        in_practice="Multi-asset funds combine volatility targeting with diversifiers such as gold, usually "
+                    "alongside bonds.",
+        references=("Moreira and Muir (2017), Volatility-managed portfolios, Journal of Finance 72(4)",
+                    "Baur and Lucey (2010), Is gold a hedge or a safe haven?, Financial Review 45(2)"))
+
+    @property
+    def lookback(self):
+        return self.vol_days + 1
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        vol = prices["SPY"].pct_change().iloc[-self.vol_days:].std() * np.sqrt(252)
+        invested = min(1.0, self.target_vol / vol) if self.manage and vol > 0 else 1.0
+        weights = pd.Series(0.0, index=prices.columns)
+        weights["GLD"], weights["SPY"] = self.gold, (1 - self.gold) * invested
+        return weights
+
+
+class QualityValue(BuiltIn):
+    """The 20 cheapest S&P 500 stocks that are also profitable, not deep in debt and not collapsing in price.
+
+    Cheapness is the valuation agent's score (the Valuation page), from its
+    newest verdicts. To qualify, a company needs a return on capital of at
+    least 10% (financials: return on equity), net debt of at most 3 times
+    operating profit (financials exempt) and a 12-month return, skipping the
+    latest month, of at least -10%. At most 5 come from one sector; each gets
+    5% and unfilled places stay in cash. It needs verdicts under 45 days old:
+    run `python -m src.service valuation` each month. Past verdicts do not
+    exist, so the Backtest page cannot test it; its historical test is in
+    docs/evaluations/four_strategies_2026_12.md.
+    """
+
+    name = "quality_value"
+    REBALANCE = "monthly"
+    MAX_AGE_DAYS = 45
+    store = None  # set by get_strategy: where the verdicts are
+    ABOUT = About(
+        principle="Cheap stocks are often cheap for a reason. Asking for profits, modest debt and a price that is "
+                  "not collapsing tries to remove the ones that deserve it and keep the ones that are overlooked.",
+        strengths=("Every pick has a readable reason on the Valuation page",
+                   "Avoids the worst value traps: losses, heavy debt, collapsing prices",
+                   "Spread over 20 companies and at least four sectors"),
+        weaknesses=("Its pre-registered test failed (2012-2026): 15.1% a year, against 17.4% for simply holding every "
+                    "S&P 500 stock it could choose from (docs/evaluations/four_strategies_2026_12.md)",
+                    "Value can lag for a decade, as it did in the 2010s",
+                    "Company accounts arrive weeks late and can mislead",
+                    "Leaves out companies with negative equity, even good ones",
+                    "Needs fresh verdicts every month"),
+        suits="Recoveries and periods of rising interest rates, when investors care about price. It tends to lag when "
+              "a few expensive growth companies lead the market.",
+        in_practice="Quality-value is a standard style at fund managers; Greenblatt's 'magic formula' is the "
+                    "best-known simple version.",
+        references=("Greenblatt (2006), The Little Book That Beats the Market, Wiley",
+                    "Asness, Frazzini and Pedersen (2019), Quality minus junk, Review of Accounting Studies 24(1)",
+                    "Piotroski (2000), Value investing: the use of historical financial statement information, "
+                    "Journal of Accounting Research 38"))
+
+    @property
+    def lookback(self):
+        return 2
+
+    def target_weights(self, prices):
+        from src.service.quality_value import SIZE, pick
+        from src.service.universe import INSTRUMENTS
+
+        day = prices.index[-1].date()
+        rows = self.store.latest_assessments() if self.store is not None else []
+        age = (day - date.fromisoformat(rows[0]["as_of"])).days if rows else None
+        if age is None or not 0 <= age <= self.MAX_AGE_DAYS:
+            raise InsufficientHistory(
+                f"quality_value needs valuation verdicts from the {self.MAX_AGE_DAYS} days before {day}; the newest "
+                f"are from {rows[0]['as_of'] if rows else 'never'}. Run: python -m src.service valuation")
+        members = {i.ticker for i in INSTRUMENTS if i.kind == "stock" and i.group == "S&P 500"} & set(prices.columns)
+        rows = [r for r in rows if r["value_score"] is not None and r["ticker"] in members]
+        names = pick({r["ticker"]: r["value_score"] for r in rows}, {r["ticker"]: r["metrics"] for r in rows},
+                     {r["ticker"]: r["sector"] for r in rows})
+        return pd.Series({t: 1 / SIZE if t in names else 0.0 for t in prices.columns})
+
+
 class BlackLitterman(BuiltIn):
     """Equal weight tilted towards assets with strong momentum, by Black-Litterman's blend of views and risk.
 
@@ -1541,12 +1662,382 @@ class StrategyBandit(BuiltIn):
         return sum(shares[name] * self.expert_weights(name, prices, today) for name in self.EXPERTS)
 
 
+class RegimeSwitch(StrategyBandit):
+    """Predicts which of six strategies will do best next month from market conditions, and holds that one.
+
+    The six are Strategy Bandit's, with default settings. Conditions on a
+    decision day come from the equal-weight mix of the assets: is it above
+    its 200-day average (trend up or down), and is its 21-day volatility
+    above its median over the training window (calm or wild)? Over the last
+    `train_years`, each strategy is simulated with monthly rebalancing and
+    its return in every month is recorded with that month's condition. The
+    prediction for a strategy is its average return in past months with
+    today's condition; the strategy with the highest prediction is held. With
+    fewer than `min_months` past months in today's condition it holds an
+    equal blend of the six. Pre-registered in
+    docs/evaluations/regime_switch_2012_2026.md.
+    """
+
+    name = "regime_switch"
+    REBALANCE = "monthly"
+    CONDITIONS = ("up-calm", "up-wild", "down-calm", "down-wild")
+    TREND_DAYS, VOL_DAYS = 200, 21
+    PARAMS = {
+        "train_years": Param("Training window (years)", 5, 3, 10,
+                             help="How many past years the predictions learn from. Longer gives more months per "
+                                  "condition but may mix different market eras.",
+                             source="5 years: fixed in the pre-registration; not tested evidence"),
+        "min_months": Param("Fewest months per condition", 6, 2, 24,
+                            help="Past months needed in today's condition before trusting a prediction; with fewer "
+                                 "it holds an equal blend of the six strategies.",
+                            source="6: fixed in the pre-registration; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="Strategies take turns: trend following tends to win in long falls, risk-balanced portfolios in "
+                  "calm markets, momentum in steady rises. If those patterns repeat, the current market condition "
+                  "should predict which strategy does best next, and holding that one should beat any fixed choice.",
+        strengths=("Every switch can be explained: one condition, one table of past averages", "Uses only "
+                   "prices known on the day", "Reuses six well-understood strategies instead of a black box"),
+        weaknesses=("Its pre-registered test failed (2012-2026, six ETFs): Sharpe 0.43 against 0.79 for SPY, and "
+                    "no better than an equal blend of the six strategies (docs/evaluations/"
+                    "regime_switch_2012_2026.md)",
+                    "About 15 past months per condition: the averages are noisy", "Holds one strategy at a "
+                    "time, so a wrong pick costs a whole month", "Conditions that were rare in the training "
+                    "window (long bear markets) give the least reliable predictions"),
+        suits="Markets whose conditions persist for months and in which the same strategies keep winning in the "
+              "same conditions. It does badly when conditions flip quickly or the winners change.",
+        in_practice="Regime-based allocation: multi-asset managers and risk-parity funds tilt between styles by "
+                    "trend and volatility regimes, usually blending rather than switching outright.",
+        references=("Ang and Bekaert (2002), International asset allocation with regime shifts, Review of "
+                    "Financial Studies 15(4)",
+                    "Hamilton (1989), A new approach to the economic analysis of nonstationary time series and "
+                    "the business cycle, Econometrica 57(2)"))
+
+    @property
+    def lookback(self):
+        return (max(e.lookback for e in self._experts.values()) + int(self.train_years) * 252
+                + self.TREND_DAYS + 1)
+
+    def _mix(self, prices: pd.DataFrame) -> pd.Series:
+        """The equal-weight mix of the assets, rebalanced daily, as a price index."""
+        return (1 + prices.pct_change().fillna(0.0).mean(axis=1)).cumprod()
+
+    def condition_on(self, mix: pd.Series, vols: pd.Series, day, threshold: float) -> str:
+        upto = mix.loc[:day]
+        trend = "up" if upto.iloc[-1] >= upto.iloc[-self.TREND_DAYS:].mean() else "down"
+        return f"{trend}-{'wild' if vols.loc[day] > threshold else 'calm'}"
+
+    def table(self, prices: pd.DataFrame) -> Tuple[pd.DataFrame, str]:
+        """Past months (condition and each strategy's return), and today's condition."""
+        _require(prices, self.lookback, self.name)
+        train = int(self.train_years) * 252
+        days = prices.index[-train - 1:]
+        mix = self._mix(prices)
+        vols = mix.pct_change().rolling(self.VOL_DAYS).std()
+        threshold = float(vols.loc[days].median())
+        starts = pd.Series(days, index=days).groupby(days.to_period("M")).first().tolist()
+        today = prices.index[-1]
+        daily = prices.pct_change()
+        rows = []
+        for begin, end in zip(starts, starts[1:]):
+            held = daily.loc[begin:end].iloc[1:]
+            row = {"start": begin, "condition": self.condition_on(mix, vols, begin, threshold)}
+            for name in self.EXPERTS:
+                w = self.expert_weights(name, prices, begin)
+                row[name] = float(np.prod(1 + held.fillna(0.0).to_numpy() @ w.to_numpy()) - 1)
+            rows.append(row)
+        return pd.DataFrame(rows), self.condition_on(mix, vols, today, threshold)
+
+    def decide(self, prices: pd.DataFrame) -> dict:
+        """Today's condition, each strategy's predicted return and the pick (None: the equal blend)."""
+        past, now = self.table(prices)
+        same = past[past["condition"] == now] if len(past) else past
+        predicted = same[list(self.EXPERTS)].mean() if len(same) else pd.Series(dtype=float)
+        pick = None if len(same) < self.min_months else str(predicted.idxmax())
+        return {"condition": now, "months": int(len(same)), "predicted": predicted.to_dict(), "pick": pick}
+
+    def target_weights(self, prices):
+        pick = self.decide(prices)["pick"]
+        today = prices.index[-1]
+        if pick is None:
+            return sum(self.expert_weights(n, prices, today) for n in self.EXPERTS) / len(self.EXPERTS)
+        return self.expert_weights(pick, prices, today)
+
+
+class MultiSpeedTrend(BuiltIn):
+    """Trend at three speeds: each asset sized by how many of its 1, 3 and 12-month trends are up.
+
+    The managed-futures way of following trends without betting on one
+    horizon: an asset's trend strength is the average sign of its 1, 3 and
+    12-month returns (+1 all up, -1 all down). Held only when positive, with
+    a weight of strength x target volatility / number of assets / its own
+    volatility, capped per asset, scaled down if over 100%. Long-only, the
+    rest in cash.
+    """
+
+    name = "multi_trend"
+    REBALANCE = "monthly"
+    PARAMS = {
+        "vol_days": Param("Volatility window (days)", 63, 20, 252,
+                          help="The period over which each asset's volatility is measured for sizing. Shorter "
+                               "adapts faster to calm and stress.",
+                          source="63 days (3 months): a common estimation window; not tested evidence"),
+        "target_vol": Param("Target volatility (annual)", 0.10, 0.02, 0.40, integer=False,
+                            help="The risk aimed at per fully-trending asset. Higher holds more and risks more; "
+                                 "capped at 100% invested.",
+                            source="10%: about a balanced fund's risk; not tested evidence"),
+        "max_weight": Param("Largest position", 0.40, 0.05, 1.0, integer=False,
+                            help="No asset gets more than this, however calm it is.",
+                            source="40%: the service's default risk limit; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="Trends persist at several horizons, but no single horizon works best every decade. Averaging "
+                  "the signs of a fast (1-month), medium (3-month) and slow (12-month) trend gives a strength "
+                  "between -1 and +1 that turns down gradually instead of all at once, and sizing by volatility "
+                  "makes calm and wild assets carry similar risk.",
+        strengths=("Diversified across speeds: less dependent on one lucky look-back", "Scales out of an asset "
+                   "step by step as its trends break, instead of all at once", "Readable: every weight "
+                   "follows from three returns and a volatility"),
+        weaknesses=("Whipsaws in trendless markets like any trend rule", "The fast trend adds trading and "
+                    "costs", "Long-only: cannot profit from downtrends as the funds do"),
+        suits="Long trends in either direction across varied assets. It does badly in choppy markets and "
+              "sharp V-shaped reversals.",
+        in_practice="The standard design of managed-futures (CTA) programmes, which blend several trend speeds "
+                    "across about a hundred futures markets, long and short.",
+        references=("Hurst, Ooi and Pedersen (2017), A century of evidence on trend-following investing, "
+                    "Journal of Portfolio Management 44(1)",
+                    "Baltas and Kosowski (2013), Momentum strategies in futures markets and trend-following "
+                    "funds, SSRN 1968996"))
+    CODE = """
+# Trend at three speeds: strength = average sign of the 21, 63 and 252-day returns; held when
+# positive, sized strength x {target_vol} / number of assets / its {vol_days}-day volatility,
+# at most {max_weight} each, scaled down if the total is over 100%. The rest stays in cash.
+def initialize(context):
+    context.lookback = max(253, {vol_days} + 1)
+
+def target_weights(context, data):
+    prices = data.history()
+    vol = volatility(prices, days={vol_days})
+    signs = {{a: 0 for a in data.assets}}
+    for days in (21, 63, 252):
+        r = returns(prices, days=days)
+        for a in data.assets:
+            signs[a] += 1 if r[a] > 0 else -1 if r[a] < 0 else 0
+    share = {target_vol} / len(data.assets)
+    weights = {{a: min(signs[a] / 3 * share / vol[a], {max_weight})
+               for a in data.assets if signs[a] > 0 and vol[a] > 0}}
+    total = sum(weights.values())
+    if total > 1:
+        weights = {{a: w / total for a, w in weights.items()}}
+    return weights
+"""
+
+    @property
+    def lookback(self):
+        return max(253, self.vol_days + 1)
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        strength = signals.trend_strength(prices)
+        vol = signals.volatility(prices, self.vol_days)
+        held = (strength > 0) & (vol > 0)
+        weights = pd.Series(0.0, index=prices.columns)
+        weights[held] = np.minimum(strength[held] * self.target_vol / prices.shape[1] / vol[held], self.max_weight)
+        total = weights.sum()
+        return weights / total if total > 1 else weights
+
+
+class CrossAssetCarry(BuiltIn):
+    """Hold the assets that pay the most above cash: dividend and bond yields minus the T-bill rate.
+
+    Carry is what an asset pays you to hold it if nothing else changes. For
+    funds it is the past year's dividends or distributions over the price
+    (a bond fund's running yield, a stock fund's dividend yield), minus the
+    T-bill rate that cash would have earned. Equal shares in the `k` assets
+    with the highest carry above `min_carry`; with none, cash.
+    """
+
+    name = "carry"
+    REBALANCE = "monthly"
+    uses_context = True    # needs dividends and the cash rate, not only prices
+    needs_bars = False     # but not daily open/high/low bars
+    PARAMS = {
+        "k": Param("Assets held", 3, 1, 20,
+                   help="How many of the highest-carry assets to hold. Fewer is more concentrated in the "
+                        "highest payers.",
+                   source="3: as the momentum strategy, for comparison; not tested evidence"),
+        "min_carry": Param("Least carry to hold (annual)", 0.0, -0.05, 0.05, integer=False,
+                           help="An asset is held only if it pays at least this much more than cash a year. "
+                                "Higher holds fewer assets and more cash.",
+                           source="0: hold only what pays more than cash; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="Assets that pay a high income relative to cash tend to earn that income and more, because "
+                  "investors demand to be paid for the risks that come with it (a weak currency, a long bond's "
+                  "rate risk, a cyclical company). Carry is one of the best-documented return sources across "
+                  "asset classes.",
+        strengths=("Uses information that is known for sure today (the income), not a forecast",
+                   "Documented across currencies, bonds, equities and commodities",
+                   "Low turnover: yields change slowly"),
+        weaknesses=("Crashes when the risks it is paid for arrive: high-carry assets fall together in crises",
+                    "This version covers fund income only: true currency and commodity carry need forward and "
+                    "futures prices, which the service does not have", "When cash pays more than everything "
+                    "(2023-24), it holds cash"),
+        suits="Calm, range-bound markets where income accrues. It does badly in sudden risk-off episodes and "
+              "when rates jump.",
+        in_practice="Carry is a core factor at multi-asset hedge funds and in alternative risk-premia products, "
+                    "traded long-short across about forty currencies, bond markets, equity indices and "
+                    "commodities.",
+        references=("Koijen, Moskowitz, Pedersen and Vrugt (2018), Carry, Journal of Financial Economics "
+                    "127(2)",
+                    "Asness, Moskowitz and Pedersen (2013), Value and momentum everywhere, Journal of Finance "
+                    "68(3)"))
+
+    lookback = 253
+
+    def target_weights(self, prices, context=None):
+        _require(prices, self.lookback, self.name)
+        if context is None or context.history.dividends is None:
+            raise ValueError("carry needs dividend data: run it in a portfolio, backtest or evaluation")
+        history = context.history
+        day = prices.index[-1]
+        close = history.close.reindex(columns=prices.columns).loc[:day]
+        paid = history.dividends.reindex(columns=prices.columns).loc[:day]
+        rate = history.cash_rate.loc[:day].dropna() if history.cash_rate is not None else pd.Series(dtype=float)
+        score = signals.carry(close, paid, float(rate.iloc[-1]) if len(rate) else 0.0)
+        chosen = score[score > self.min_carry].nlargest(self.k).index
+        weights = pd.Series(0.0, index=prices.columns)
+        weights[chosen] = 1.0 / len(chosen) if len(chosen) else 0.0
+        return weights
+
+
+class MonthEndRebalancing(BuiltIn):
+    """A stock/bond mix that leans against pension funds' month-end rebalancing.
+
+    Large balanced funds rebalance to fixed stock/bond weights near each
+    month-end. When stocks have beaten bonds during the month they must
+    sell stocks and buy bonds, which weighs on stocks in the last days of
+    the month (and the reverse after a bad month). Holds `stock_weight` in
+    SPY and the rest in IEF; for the month's last `window` sessions, it
+    moves `tilt` out of whichever side beat the other by more than
+    `threshold` since the month began.
+    """
+
+    name = "month_end_flow"
+    REBALANCE = "daily"   # it acts on specific days: rebalancing less often would miss them
+    required_tickers = ("IEF", "SPY")
+    PARAMS = {
+        "stock_weight": Param("Usual stock share", 0.6, 0.2, 0.9, integer=False,
+                              help="The share in SPY outside the month-end window; the rest is in IEF.",
+                              source="60%: the classic balanced-fund mix whose rebalancing creates the flow"),
+        "tilt": Param("Month-end shift", 0.3, 0.05, 0.6, integer=False,
+                      help="How much moves from the side that outperformed to the other one in the window. "
+                           "Larger bets more on the flow.",
+                      source="0.3: a moderate bet; not tested evidence"),
+        "threshold": Param("Outperformance that triggers it", 0.02, 0.0, 0.10, integer=False,
+                           help="How far stocks must have beaten bonds (or the reverse) since the month began "
+                                "before the shift is made. Higher trades only after big months.",
+                           source="2%: a material gap; not tested evidence"),
+        "window": Param("Month-end window (sessions)", 3, 1, 7,
+                        help="The month's last sessions during which the shift is held.",
+                        source="3: where the published effect concentrates; not tested evidence"),
+    }
+    ABOUT = About(
+        principle="Pension and balanced funds hold trillions at fixed stock/bond weights and rebalance near "
+                  "month-ends whatever the price, so after stocks beat bonds they must sell stocks. That "
+                  "selling is forced and predictable, and it has been measured to push stock returns down in "
+                  "the last days of such months.",
+        strengths=("A flow with a mechanical cause, not a pattern found by searching data",
+                   "Small, short bets around an ordinary 60/40 mix: the rest of the time it is a balanced "
+                   "portfolio", "Easy to check: the trigger is one number per month"),
+        weaknesses=("Trades about twice a month, so costs eat much of a small edge",
+                    "Once published and widely known, such effects tend to shrink",
+                    "Needs daily rebalancing and next-close fills (the service's default) to hit the right days"),
+        suits="Months with large gaps between stock and bond returns. In quiet months it is simply a 60/40 "
+              "portfolio.",
+        in_practice="Banks' and hedge funds' trading desks forecast month-end pension rebalancing flows and "
+                    "position ahead of them; it is a well-known calendar trade on Wall Street.",
+        references=("Harvey, Mazzoleni and Melone (2025), The unintended consequences of rebalancing, "
+                    "NBER working paper 33554",
+                    "Etula, Rinne, Suominen and Vaittinen (2020), Dash for cash: monthly market impact of "
+                    "institutional liquidity needs, Review of Financial Studies 33(1)"))
+
+    @property
+    def lookback(self):
+        return 30
+
+    def check(self):
+        if not self.tilt <= self.stock_weight <= 1 - self.tilt:
+            raise ValueError(f"{self.name}: the shift ({self.tilt}) must fit inside the usual stock share "
+                             f"({self.stock_weight}) and the bond share ({1 - self.stock_weight:.2f})")
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        stocks = self.stock_weight
+        held_on = signals.return_day(prices.index[-1].date())
+        if signals.sessions_left_in_month(held_on) < self.window:
+            mtd = signals.month_to_date(prices[["SPY", "IEF"]])
+            gap = mtd["SPY"] - mtd["IEF"]
+            if gap > self.threshold:
+                stocks -= self.tilt   # funds will sell stocks: hold fewer
+            elif gap < -self.threshold:
+                stocks += self.tilt   # funds will buy stocks: hold more
+        return pd.Series({"IEF": 1.0 - stocks, "SPY": stocks}).reindex(prices.columns).fillna(0.0)
+
+
+class TurnOfMonth(BuiltIn):
+    """Invested only around the turn of each month, when stock returns have historically concentrated.
+
+    Equal shares in the chosen assets for the last `before` sessions of each
+    month and the first `after` of the next; cash (earning the T-bill rate)
+    the rest of the time. Salaries, pension contributions and fund inflows
+    arriving at month-starts have been linked to the effect.
+    """
+
+    name = "turn_of_month"
+    REBALANCE = "daily"   # it acts on specific days: rebalancing less often would miss them
+    PARAMS = {
+        "before": Param("Sessions before month-end", 1, 0, 3,
+                        help="How many of the month's last sessions to be invested.",
+                        source="1: the window in Lakonishok and Smidt (1988)"),
+        "after": Param("Sessions after month-start", 3, 1, 5,
+                       help="How many of the new month's first sessions to be invested.",
+                       source="3: the window in Lakonishok and Smidt (1988)"),
+    }
+    ABOUT = About(
+        principle="A large share of the stock market's long-run return has arrived in the few days around "
+                  "each month's turn, linked to regular cash flows (salaries, pension contributions, fund "
+                  "inflows) that are invested then. Being in the market only then captures much of the return "
+                  "with a fraction of the time at risk.",
+        strengths=("Out of the market about four days in five: far less exposure to crashes",
+                   "Cash earns interest the rest of the time", "One of the longest-documented calendar effects"),
+        weaknesses=("Trades twice a month: costs can take most of the edge",
+                    "Misses the rest of the market's return, so it trails buy-and-hold in strong years",
+                    "Needs daily rebalancing and next-close fills (the service's default) to hit the right days"),
+        suits="Markets whose returns cluster around month-turns. It lags in steady bull markets that rise "
+              "every day.",
+        in_practice="A known calendar effect that trading desks and some systematic funds overlay on equity "
+                    "exposure, usually with futures to keep costs low.",
+        references=("Lakonishok and Smidt (1988), Are seasonal anomalies real? A ninety-year perspective, "
+                    "Review of Financial Studies 1(4)",
+                    "McConnell and Xu (2008), Equity returns at the turn of the month, Financial Analysts "
+                    "Journal 64(2)"))
+    lookback = 2
+
+    def target_weights(self, prices):
+        _require(prices, self.lookback, self.name)
+        invested = signals.in_turn_of_month(signals.return_day(prices.index[-1].date()), self.before, self.after)
+        return pd.Series(1.0 / prices.shape[1] if invested else 0.0, index=prices.columns)
+
+
 BUILT_IN: Dict[str, type] = {
     cls.name: cls
     for cls in (EqualWeight, RiskParity, Momentum, TrendFilter, InverseVolatility, MovingAverageCrossover,
                 HierarchicalRiskParity, MinimumVariance, ShortTermReversal, StockRanker, VolatilityScaledTrend,
                 VolatilityManaged, BlackLitterman, StrategyBlend, MarketHedge, DualMomentum, TrendHedge,
-                MLRanker, ExponentiatedGradient, StrategyBandit)
+                MLRanker, ExponentiatedGradient, StrategyBandit, RegimeSwitch, SteadyCore, QualityValue,
+                MultiSpeedTrend, CrossAssetCarry,
+                MonthEndRebalancing, TurnOfMonth)
 }
 # Named variants with fixed settings. A strategy's code is "<name>_base" for its
 # default settings and "<name>_adv" for its advanced variant; momentum_top3 is an
@@ -1566,9 +2057,11 @@ def learned_strategies() -> Dict[str, Strategy]:
     global _LEARNED
     if _LEARNED is None:
         from src.service import ppo_strategy
-        from src.service.muzero_strategy import MuZeroStrategy, has_model
+        from src.service.muzero_strategy import MuZeroEnsemble, MuZeroStrategy, available_seeds, has_model
 
         _LEARNED = {"muzero": MuZeroStrategy()} if has_model() else {}
+        if len(available_seeds()) > 1:
+            _LEARNED["muzero_ensemble"] = MuZeroEnsemble()
         if ppo_strategy.has_model():
             _LEARNED["ppo"] = ppo_strategy.PPOStrategy()
     return _LEARNED
@@ -1615,6 +2108,10 @@ TITLES: Dict[str, str] = {
     "dual_momentum_adv": "Dual Momentum (Advanced)", "trend_hedge": "Trend with Hedge",
     "muzero": "MuZero Agent", "ppo": "PPO Agent",
     "ml_ranker": "ML Ranker", "exp_gradient": "Exponentiated Gradient", "strategy_bandit": "Strategy Bandit",
+    "regime_switch": "Market-Conditions Switcher", "steady_core": "Steady Core",
+    "quality_value": "Quality Value (S&P 500)", "muzero_ensemble": "MuZero Advanced",
+    "multi_trend": "Multi-Speed Trend", "carry": "Cross-Asset Carry", "month_end_flow": "Month-End Rebalancing Flow",
+    "turn_of_month": "Turn of the Month",
 }
 
 # The family each strategy belongs to, for grouping in the app.
@@ -1624,14 +2121,18 @@ CATEGORIES: Dict[str, str] = {
     "hrp": "Risk-based allocation", "min_variance": "Risk-based allocation", "vol_managed": "Risk-based allocation",
     "momentum": "Momentum", "dual_momentum": "Momentum",
     "trend_filter": "Trend following", "ma_crossover": "Trend following", "vol_trend": "Trend following",
+    "multi_trend": "Trend following",
+    "carry": "Carry",
+    "month_end_flow": "Calendar and flows", "turn_of_month": "Calendar and flows",
     "market_hedge": "Hedging", "trend_hedge": "Hedging",
     "reversal": "Mean reversion",
-    "stock_ranker": "Factor",
+    "stock_ranker": "Factor", "quality_value": "Factor",
     "black_litterman": "Bayesian allocation",
-    "blend": "Multi-strategy",
-    "muzero": "Machine learning", "ppo": "Machine learning", "ml_ranker": "Machine learning",
+    "blend": "Multi-strategy", "steady_core": "Multi-strategy",
+    "muzero": "Machine learning", "muzero_ensemble": "Machine learning", "ppo": "Machine learning",
+    "ml_ranker": "Machine learning",
     "exp_gradient": "Machine learning",
-    "strategy_bandit": "Machine learning",
+    "strategy_bandit": "Machine learning", "regime_switch": "Machine learning",
 }
 
 
@@ -1679,7 +2180,10 @@ def get_strategy(name: str, store=None, params: Optional[dict] = None) -> Strate
         name, fixed = ALIASES[name]
         params = {**fixed, **params}
     if name in BUILT_IN:
-        return BUILT_IN[name](**params)
+        strategy = BUILT_IN[name](**params)
+        if hasattr(strategy, "store"):
+            strategy.store = store
+        return strategy
     if name in learned_strategies():
         return learned_with(name, params)
     if params:

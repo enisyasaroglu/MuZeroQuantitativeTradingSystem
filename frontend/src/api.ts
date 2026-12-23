@@ -1,14 +1,32 @@
-// Typed client for the trading service API. The API token (needed for
-// changes) is kept in this browser's localStorage, never in the code.
+// Typed client for the trading service API. Changes need a signed-in session or the
+// server's API token; both are kept in this browser's localStorage, never in the code.
 
 import type {
-  Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, PeriodReturns, RiskOverview, EvaluationRequest, Execution, Preset, StrategyParams,
+  Account, Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, PeriodReturns, RiskOverview, EvaluationRequest, Execution, Preset, StrategyParams,
   AppSettings, BrokerStatus, Broker, DayResult, SettingsResponse,
   Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TrainingRun,
-  AlertStatus,
+  AlertStatus, OutlookSnapshot, BasketDetail, BasketSummary, LongShortReport, ValuationDetail, ValuationList, Journal, JournalTrade, TradePlan, TradePlanInput, TradeRules,
 } from "./types";
 
 const TOKEN_KEY = "trading-desk-token";
+const SESSION_KEY = "qmind-session";
+
+export function getSession(): string {
+  try {
+    return localStorage.getItem(SESSION_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+export function setSession(token: string): void {
+  try {
+    if (token) localStorage.setItem(SESSION_KEY, token);
+    else localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* storage unavailable: signed in for this page only */
+  }
+}
 
 export function getToken(): string {
   try {
@@ -36,7 +54,7 @@ export class ApiError extends Error {
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = { "Content-Type": "application/json" };
-  const token = getToken();
+  const token = getSession() || getToken();  // a signed-in session first, else the API token
   if (token) headers.Authorization = `Bearer ${token}`;
   const response = await fetch(path, { ...init, headers: { ...headers, ...(init.headers as object) } });
   if (!response.ok) {
@@ -82,6 +100,7 @@ export const api = {
   createPortfolio: (body: {
     portfolio_id: string; strategy: string; initial_cash: number; fee_rate: number; slippage: number;
     tickers: string[]; risk: RiskLimits; execution: Execution; strategy_params: StrategyParams; broker: Broker;
+    name?: string;
   }) => post<PortfolioSummary>("/api/portfolios", body),
   settings: () => request<SettingsResponse>("/api/settings"),
   saveSettings: (body: AppSettings) => put<SettingsResponse>("/api/settings", body),
@@ -90,11 +109,25 @@ export const api = {
   alerts: () => request<AlertStatus>("/api/alerts"),
   testAlert: () => post<Record<string, string>>("/api/alerts/test", {}),
   updateRisk: (id: string, risk: RiskLimits, reason: string) => put<PortfolioSummary>(`${p(id)}/risk`, { risk, reason }),
+  rename: (id: string, name: string) => put<PortfolioSummary>(`${p(id)}/name`, { name }),
   setActive: (id: string, active: boolean, reason: string) => post<PortfolioSummary>(`${p(id)}/active`, { active, reason }),
   killSwitch: (id: string, engaged: boolean, reason: string) =>
     post<PortfolioSummary>(`${p(id)}/kill-switch`, { engaged, reason }),
   strategies: () => request<Strategy[]>("/api/strategies"),
   riskOverview: () => request<RiskOverview>("/api/risk"),
+  valuation: () => request<ValuationList>("/api/valuation"),
+  valuationBacktest: () => request<LongShortReport>("/api/valuation/backtest"),
+  baskets: () => request<BasketSummary[]>("/api/baskets"),
+  basket: (id: number) => request<BasketDetail>(`/api/baskets/${id}`),
+  valuationDetail: (ticker: string) => request<ValuationDetail>(`/api/valuation/${encodeURIComponent(ticker)}`),
+  tradeRules: () => request<TradeRules>("/api/trade-rules"),
+  saveTradeRules: (rules: TradeRules) => put<TradeRules>("/api/trade-rules", rules),
+  planTrade: (input: TradePlanInput) => post<TradePlan>("/api/trades/plan", input),
+  journal: () => request<Journal>("/api/trades"),
+  recordTrade: (input: TradePlanInput & { reason: string }) => post<JournalTrade>("/api/trades", input),
+  closeTrade: (id: number, exitPrice: number, fees: number, notes: string) =>
+    post<JournalTrade>(`/api/trades/${id}/close`, { exit_price: exitPrice, fees, notes: notes || null }),
+  deleteTrade: (id: number) => request<void>(`/api/trades/${id}`, { method: "DELETE" }),
   periodReturns: (symbols: string[] = []) =>
     request<Record<string, PeriodReturns>>(`/api/market/performance?symbols=${encodeURIComponent(symbols.join(","))}`),
   strategyCode: (name: string, params: StrategyParams = {}) =>
@@ -110,6 +143,20 @@ export const api = {
   codeStrategy: (name: string, version?: number) =>
     request<CodeStrategyDetail>(`/api/code-strategies/${encodeURIComponent(name)}${version ? `?version=${version}` : ""}`),
   codeLibrary: () => request<CodeLibrary>("/api/code-strategies/library"),
+  archiveCodeStrategy: (name: string, archived: boolean) =>
+    put<CodeStrategyDetail>(`/api/code-strategies/${encodeURIComponent(name)}/archived`, { archived }),
+  deleteCodeStrategy: (name: string) =>
+    request<void>(`/api/code-strategies/${encodeURIComponent(name)}`, { method: "DELETE" }),
+  login: (username: string, password: string) =>
+    post<{ token: string; user: Account }>("/api/auth/login", { username, password }),
+  logout: () => post<void>("/api/auth/logout", {}),
+  me: () => request<Account>("/api/auth/me"),
+  updateMe: (body: { display_name: string; timezone: string }) => put<Account>("/api/auth/me", body),
+  changePassword: (current: string, next: string) => put<void>("/api/auth/password", { current, new: next }),
+  users: () => request<Account[]>("/api/users"),
+  addUser: (body: { username: string; display_name: string; password: string; role: Account["role"]; timezone: string }) =>
+    post<Account>("/api/users", body),
+  removeUser: (username: string) => request<void>(`/api/users/${encodeURIComponent(username)}`, { method: "DELETE" }),
   saveCodeStrategy: (body: { name: string; description: string; code: string; tickers: string[]; note: string }) =>
     post<CodeStrategyDetail>("/api/code-strategies", body),
   checkCode: (code: string, tickers: string[], days = 5) =>
@@ -130,6 +177,7 @@ export const api = {
     request<History>(`/api/market/history/${encodeURIComponent(symbol)}?range=${range}`),
   breadth: () => request<Breadth>("/api/market/breadth"),
   macro: () => request<MacroSeries[]>("/api/alt/macro"),
+  outlooks: () => request<OutlookSnapshot>("/api/alt/outlooks"),
   news: (symbol: string) => request<Headline[]>(`/api/alt/news?symbol=${encodeURIComponent(symbol)}`),
   researchSets: () => request<ResearchSet[]>("/api/research"),
   research: (s: ResearchSet) => request<ResearchDetail>(`/api/research/${s.dataset}/${s.cost_profile}/${s.split}`),

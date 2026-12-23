@@ -145,7 +145,7 @@ def run_backtest(config: PortfolioConfig, start: date, end: date, store: Store,
     # strategy itself only ever sees the portfolio's own tickers.
     loaded = tickers + ([BENCHMARK] if BENCHMARK not in tickers else [])
     history = load_history(store, market_data, loaded, start, end, warmup,
-                           need_bars=getattr(strategy, "uses_context", False))
+                           need_bars=getattr(strategy, "needs_bars", getattr(strategy, "uses_context", False)))
     days = history.close.index[(history.close.index >= pd.Timestamp(start))]
     if len(history.close.loc[:pd.Timestamp(start)]) < warmup:
         raise BacktestError(f"not enough price history before {start} for {config.strategy}")

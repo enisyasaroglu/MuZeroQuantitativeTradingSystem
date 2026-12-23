@@ -1,6 +1,12 @@
 """
-What the trading service can trade: the six research ETFs plus about a
-hundred US large-cap stocks.
+What the trading service can trade: the six research ETFs, three more
+ETFs, and about 565 stocks: the S&P 500, the rest of the Nasdaq-100 and
+other major US-listed companies (stock_list.py).
+
+CORE_STOCKS is the earlier list of about a hundred large caps. It stays
+fixed: MuZero's stock-allocator dataset was built on it, and the live
+dashboard quotes only these (quoting every stock each 30 seconds would
+hit Yahoo's rate limits).
 
 Kept separate from src/pipeline/asset_registry.py so the research
 datasets keep their fixed six-ETF universe.
@@ -15,6 +21,7 @@ from dataclasses import dataclass
 from typing import Dict, List
 
 from src.pipeline.asset_registry import get_universe as research_etfs
+from src.service.stock_list import STOCKS as STOCK_LIST
 
 
 @dataclass(frozen=True)
@@ -24,9 +31,10 @@ class Instrument:
     asset_class: str  # equity, bond, commodity
     kind: str         # etf or stock
     sector: str
+    group: str = ""   # stocks: S&P 500, Nasdaq-100 or other
 
 
-_STOCKS = """
+_CORE_STOCKS = """
 AAPL|Apple|Information Technology
 MSFT|Microsoft|Information Technology
 NVDA|NVIDIA|Information Technology
@@ -139,6 +147,13 @@ _EXTRA_ETFS = (
     Instrument("SH", "ProShares Short S&P500 (inverse)", "equity", "etf", "Inverse Equity ETF"),
     Instrument("AGG", "iShares Core US Aggregate Bond", "bond", "etf", "Bond ETF"),
     Instrument("BIL", "SPDR Bloomberg 1-3 Month T-Bill", "bond", "etf", "Bond ETF"),
+    # The nine original Select Sector SPDRs (full history since 1998), for sector strategies.
+    *(Instrument(t, n, "equity", "etf", "Sector ETF") for t, n in (
+        ("XLB", "Materials Select Sector SPDR"), ("XLE", "Energy Select Sector SPDR"),
+        ("XLF", "Financial Select Sector SPDR"), ("XLI", "Industrial Select Sector SPDR"),
+        ("XLK", "Technology Select Sector SPDR"), ("XLP", "Consumer Staples Select Sector SPDR"),
+        ("XLU", "Utilities Select Sector SPDR"), ("XLV", "Health Care Select Sector SPDR"),
+        ("XLY", "Consumer Discretionary Select Sector SPDR"))),
 )
 
 
@@ -146,15 +161,38 @@ def _build() -> List[Instrument]:
     items = [Instrument(a.ticker, a.name, a.asset_class.value, "etf", _ETF_SECTORS[a.asset_class.value])
              for a in research_etfs()]
     items.extend(_EXTRA_ETFS)
-    for line in _STOCKS.strip().splitlines():
-        ticker, name, sector = line.split("|")
-        items.append(Instrument(ticker, name, "equity", "stock", sector))
+    for line in STOCK_LIST.strip().splitlines():
+        ticker, name, sector, group = line.split("|")
+        items.append(Instrument(ticker, name, "equity", "stock", sector, group))
     return items
 
 
 INSTRUMENTS: List[Instrument] = _build()
 BY_TICKER: Dict[str, Instrument] = {i.ticker: i for i in INSTRUMENTS}
 ASSET_CLASSES: Dict[str, str] = {i.ticker: i.asset_class for i in INSTRUMENTS}
+CORE_STOCKS: List[str] = [line.split("|")[0] for line in _CORE_STOCKS.strip().splitlines()]
+
+
+# What each ETF adds to a portfolio's description; other ETFs are described by asset class.
+_ETF_SCOPE = {"SPY": "US stocks", "EFA": "international stocks", "EEM": "emerging-market stocks",
+              "IEF": "US Treasuries", "TLT": "US Treasuries", "AGG": "US bonds", "BIL": "T-bills",
+              "GLD": "gold", "SH": "short S&P 500",
+              **{t: "US sectors" for t in ("XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY")}}
+
+
+def describe(tickers) -> str:
+    """What a portfolio trades in a few words: "US stocks, gold · 2 ETFs", "109 US stocks"."""
+    tickers = list(tickers)
+    stocks = [t for t in tickers if t in BY_TICKER and BY_TICKER[t].kind == "stock"]
+    etfs = [t for t in tickers if t not in stocks]
+    parts = []
+    if stocks:
+        parts.append(f"{len(stocks)} US stock{'s' if len(stocks) > 1 else ''}")
+    if etfs:
+        kinds = list(dict.fromkeys(_ETF_SCOPE.get(t) or (f"{BY_TICKER[t].asset_class}" if t in BY_TICKER else t)
+                                   for t in etfs))
+        parts.append(f"{', '.join(kinds)} · {len(etfs)} ETF{'s' if len(etfs) > 1 else ''}")
+    return " + ".join(parts)
 
 
 def is_known(ticker: str) -> bool:

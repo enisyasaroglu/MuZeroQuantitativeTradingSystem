@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { ExternalLink } from "lucide-react";
 
 import { api } from "../api";
+import { Outlooks } from "../components/Outlooks";
 import { Badge, ErrorBox, Loading } from "../components/ui";
 import type { Provider } from "../types";
 
@@ -57,6 +58,7 @@ export default function DataIntegration() {
           </section>
         ))}
       </div>
+      <Outlooks />
     </div>
   );
 }

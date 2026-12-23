@@ -25,6 +25,10 @@ Analyses, all computed from those runs:
                 is known at the previous close
   stress        named historical crises inside the period, and each
                 strategy's worst 20 trading days
+  monte_carlo   thousands of possible futures built from random blocks of the
+                period's real daily returns (the same days for every series):
+                the spread of 1, 3 and 5-year results, the worst falls, and
+                the chances of losing money, of a 20% fall and of trailing SPY
   costs         the same runs with costs multiplied (0x = before costs)
   sensitivity   each setting varied one at a time around its value
 
@@ -115,6 +119,7 @@ class EvaluationSpec:
     sensitivity: bool = True       # also needed for walk-forward
     bootstrap_samples: int = 2000
     bootstrap_block: int = 20
+    monte_carlo_paths: int = 2000  # 0 = no Monte Carlo section
     seed: int = 0
 
     def config(self, item: StrategySpec, cost_multiplier: float = 1.0, params=None) -> PortfolioConfig:
@@ -157,6 +162,8 @@ def prepare(spec: EvaluationSpec, store: Optional[Store] = None) -> EvaluationSp
         raise ValueError("cost multipliers must be between 0 and 10")
     if not 200 <= spec.bootstrap_samples <= 20_000 or not 1 <= spec.bootstrap_block <= 120:
         raise ValueError("bootstrap_samples must be 200-20000 and bootstrap_block 1-120")
+    if spec.monte_carlo_paths and not 200 <= spec.monte_carlo_paths <= 20_000:
+        raise ValueError("monte_carlo_paths must be 0 (off) or 200-20000")
     pinned, labels = [], set()
     for item in spec.strategies:
         config = spec.config(item).validate(store).pinned(store)
@@ -245,6 +252,51 @@ def block_bootstrap(series: Dict[str, np.ndarray], samples: int, block: int, see
         idx = ((starts[:, None] + np.arange(block)[None, :]) % n).ravel()[:n]
         for key, values in series.items():
             out[key][i] = sharpe(values[idx])
+    return out
+
+
+MC_HORIZONS = {"1 year": 252, "3 years": 756, "5 years": 1260}
+MC_PERCENTILES = (5, 25, 50, 75, 95)
+
+
+def monte_carlo(series: Dict[str, np.ndarray], paths: int, block: int, seed: int, benchmark: str = BENCHMARK,
+                horizons: Dict[str, int] = MC_HORIZONS) -> dict:
+    """Possible futures, each stitched together from random blocks of `block` consecutive real days
+    (circular), the same days for every series so the comparisons are paired. For each horizon:
+    percentiles of the yearly return and of the worst fall, and the chances of ending below the
+    start, of a fall of 20% or more on the way, and of ending behind the benchmark. Also a fan of
+    growth percentiles every 21 trading days over the longest horizon. This assumes the future is
+    made of pieces of this period's past: it cannot show a crisis unlike any in the data."""
+    rng = np.random.default_rng(seed + 1)
+    n = len(next(iter(series.values())))
+    longest = max(horizons.values())
+    starts = rng.integers(0, n, size=(paths, int(np.ceil(longest / block))))
+    idx = ((starts[:, :, None] + np.arange(block)[None, None, :]) % n).reshape(paths, -1)[:, :longest]
+    steps = list(range(20, longest, 21))
+    finals: Dict[str, Dict[str, np.ndarray]] = {}
+    out = {"paths": paths, "block_days": block, "history_days": n, "percentiles": list(MC_PERCENTILES),
+           "horizons": {name: {} for name in horizons}, "fan": {"months": [s // 21 + 1 for s in steps], "series": {}}}
+    for key, values in series.items():  # one series at a time: paths x days at once is memory-heavy
+        growth = np.cumprod(1 + np.asarray(values, dtype=float)[idx], axis=1)
+        finals[key] = {}
+        for name, days in horizons.items():
+            path = growth[:, :days]
+            final = path[:, -1]
+            worst = (path / np.maximum.accumulate(path, axis=1) - 1).min(axis=1)
+            yearly = np.sign(final) * np.abs(final) ** (TRADING_DAYS / days) - 1
+            finals[key][name] = final
+            out["horizons"][name][key] = {
+                "annual_return": {str(q): float(np.percentile(yearly, q)) for q in MC_PERCENTILES},
+                "max_drawdown": {str(q): float(np.percentile(worst, q)) for q in MC_PERCENTILES},
+                "p_loss": float((final < 1).mean()), "p_drawdown_20": float((worst <= -0.20).mean())}
+        out["fan"]["series"][key] = {str(q): [float(v) for v in np.percentile(growth[:, steps], q, axis=0)]
+                                     for q in MC_PERCENTILES}
+    if benchmark in finals:
+        for name in horizons:
+            for key in series:
+                if key != benchmark:
+                    out["horizons"][name][key]["p_behind_benchmark"] = float(
+                        (finals[key][name] < finals[benchmark][name]).mean())
     return out
 
 
@@ -461,7 +513,7 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
             plans += [(item, 1.0, v, "variant") for v in variants(item)]
     strategies = {id(p): get_strategy(p[0].strategy, store, p[2]) for p in plans}
     warmup = max(70, *(s.lookback for s in strategies.values()))
-    need_bars = any(getattr(s, "uses_context", False) for s in strategies.values())
+    need_bars = any(getattr(s, "needs_bars", getattr(s, "uses_context", False)) for s in strategies.values())
     progress(0.0, "loading prices")
     if snapshot:
         history, saved_rf = load_snapshot(snapshot)
@@ -584,6 +636,13 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
                         "volatility": "calm: SPY's 20-day volatility the day before was at or below its "
                                       "one-year median"},
         **regimes}
+
+    # Monte Carlo: possible futures from blocks of this period's days.
+    if spec.monte_carlo_paths:
+        progress(0.95, "Monte Carlo")
+        report["monte_carlo"] = monte_carlo({**{k: v.to_numpy() for k, v in returns.items()},
+                                             BENCHMARK: bench.to_numpy()},
+                                            spec.monte_carlo_paths, spec.bootstrap_block, spec.seed)
 
     # Stress.
     events = []
@@ -778,6 +837,26 @@ def report_markdown(report: dict, title: str = "Strategy evaluation") -> str:
         for e in report["stress"]["events"]:
             cells = [_pct(e[label]["total_return"]) for label in [*labels, "SPY"]]
             lines.append(f"| {e['name']} | {e['start']} to {e['end']} | " + " | ".join(cells) + " |")
+    mc = report.get("monte_carlo")
+    if mc:
+        lines += ["", "## Monte Carlo: possible futures", "",
+                  f"{mc['paths']:,} futures, each made of random {mc['block_days']}-day blocks of this period's real "
+                  "days, the same days for every strategy. It assumes the future looks like pieces of this past: a "
+                  "crisis unlike any in the period cannot appear. Return: yearly; ranges are the middle 90% "
+                  "(5th to 95th percentile)."]
+        for name, rows in mc["horizons"].items():
+            lines += ["", f"### {name}", "", "| Strategy | Median return | Range | Median worst fall | "
+                      "Worst fall (1 in 20) | Chance of a loss | Chance of a 20% fall | Chance of trailing SPY |",
+                      "|---|---|---|---|---|---|---|---|"]
+            for label in [*labels, BENCHMARK]:
+                r = rows.get(label)
+                if not r:
+                    continue
+                behind = r.get("p_behind_benchmark")
+                lines.append(f"| {label} | {_pct(r['annual_return']['50'])} | {_pct(r['annual_return']['5'])} to "
+                             f"{_pct(r['annual_return']['95'])} | {_pct(r['max_drawdown']['50'])} | "
+                             f"{_pct(r['max_drawdown']['5'])} | {r['p_loss']:.0%} | {r['p_drawdown_20']:.0%} | "
+                             f"{'–' if behind is None else format(behind, '.0%')} |")
     lines += ["", "## Costs", "", "| Strategy | Costs x | Return | Sharpe | Costs paid |", "|---|---|---|---|---|"]
     for c in report["costs"]:
         lines.append(f"| {c['label']} | {c['multiplier']:g} | {_pct(c['total_return'])} | {_num(c['sharpe'])} | "

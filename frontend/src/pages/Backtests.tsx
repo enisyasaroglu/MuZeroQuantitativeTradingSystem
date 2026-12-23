@@ -91,7 +91,7 @@ export default function Backtests() {
           { key: "grade", label: "Grade", render: (b) => <GradeBadge grade={b.summary.grade} /> },
           { key: "name", label: "Name", render: (b) => <Link to={`/strategies/backtest/${b.id}`}>{b.name}</Link> },
           { key: "strategy", label: "Strategy",
-            render: (b) => <><StrategyName name={b.config.strategy} /> <span className="muted small">{formatParams(b.config.strategy_params)}</span></> },
+            render: (b) => <StrategyName name={b.config.strategy} detail={formatParams(b.config.strategy_params)} /> },
           { key: "period", label: "Period", render: (b) => `${b.start} → ${b.end}` },
           { key: "ret", label: "Return", right: true,
             render: (b) => <span className={tone(b.summary.total_return)}>{signedPct(b.summary.total_return)}</span> },

@@ -436,25 +436,6 @@ def _history_days(store: Store, settings: Settings, portfolio_ids) -> int:
     return days
 
 
-def _download(store, settings, market_data, tickers, start, cutoff) -> PriceHistory:
-    raw = CachedMarketData(store, market_data).history(tickers, start, cutoff)
-    return clean_history(raw, tickers, cutoff)
-
-
-def with_cash_rate(history: PriceHistory, rates: Optional[Callable]) -> PriceHistory:
-    """Attach the T-bill rate (the rate known at each previous close) for interest on cash.
-    Without a rate source, or if it fails, cash earns nothing and a warning is logged."""
-    from src.service.analytics import TRADING_DAYS, risk_free_daily
-
-    if rates is None:
-        return history
-    daily, note = risk_free_daily(rates, history.close.index)
-    if note:
-        log.warning("no interest on cash today: %s", note)
-        return history
-    return history.with_cash_rate(daily * TRADING_DAYS)
-
-
 def run_daily(store: Store, settings: Settings, market_data: MarketData,
               now: Optional[datetime] = None, rates: Optional[Callable] = None,
               alpaca: Optional[AlpacaPaper] = None, alerts=None) -> List[DayResult]:
@@ -504,14 +485,48 @@ def _run_daily(store, settings, market_data, now, rates, alpaca) -> List[DayResu
     tickers = _universe(store, ids)
     session = last_finished_session(now)
     start = session - timedelta(days=calendar_days_for(_history_days(store, settings, ids)))
-    history = with_cash_rate(_download(store, settings, market_data, tickers, start, session), rates)
-    if history.last_date < session:
-        # The session traded but its prices are not complete yet: never trade an older day in its place.
-        if now < session_final_at(session) + DATA_GRACE:
-            return waiting + [DayResult(pid, cutoff, "skipped", f"waiting for {cutoff}'s prices") for pid in ids]
+    raw = CachedMarketData(store, market_data).history(tickers, start, session)
+    # Each portfolio is checked on its own assets only, so one stock's missing price (a halt, a
+    # delisting) stops the portfolios that hold it, not every portfolio.
+    ready, late, results = {}, {}, list(waiting)
+    for pid in ids:
+        try:
+            history = clean_history(raw, list(store.portfolio_config(pid).tickers), session)
+        except DataError as exc:
+            results.append(DayResult(pid, cutoff, "failed", f"DataError: {exc}"))
+            continue
+        if history.last_date < session:
+            late[pid] = history.last_date  # the session traded but its prices are not complete yet
+        else:
+            ready[pid] = history
+    if late and not ready and now >= session_final_at(session) + DATA_GRACE:
         raise DataError(f"prices for {cutoff} are still incomplete {DATA_GRACE.seconds // 3600} hours after the "
-                        f"close (newest complete day {history.last_date}); nothing was traded")
-    return waiting + [_safe_trade(store, pid, history, "live", alpaca) for pid in ids]
+                        f"close (newest complete day {min(late.values())}); nothing was traded")
+    for pid, newest in late.items():  # never trade an older day in the session's place
+        if now < session_final_at(session) + DATA_GRACE:
+            results.append(DayResult(pid, cutoff, "skipped", f"waiting for {cutoff}'s prices"))
+        else:
+            results.append(DayResult(pid, cutoff, "failed", f"DataError: prices for {cutoff} are still incomplete "
+                                     f"for its assets (newest complete day {newest})"))
+    rate = _cash_rate(rates, raw.close.index)
+    for pid, history in ready.items():
+        if rate is not None:
+            history = history.with_cash_rate(rate.reindex(history.close.index))
+        results.append(_safe_trade(store, pid, history, "live", alpaca))
+    return results
+
+
+def _cash_rate(rates: Optional[Callable], index) -> Optional[pd.Series]:
+    """The T-bill rate for interest on cash, fetched once for every portfolio (None without a source)."""
+    from src.service.analytics import TRADING_DAYS, risk_free_daily
+
+    if rates is None:
+        return None
+    daily, note = risk_free_daily(rates, index)
+    if note:
+        log.warning("no interest on cash today: %s", note)
+        return None
+    return daily * TRADING_DAYS
 
 
 def backfill(store: Store, settings: Settings, market_data: MarketData, start: date,
@@ -524,15 +539,21 @@ def backfill(store: Store, settings: Settings, market_data: MarketData, start: d
     """
     ids = _active(store, settings)
     cutoff = last_finished_session(now or datetime.now(timezone.utc))
-    tickers = _universe(store, ids)
-    history = with_cash_rate(_download(store, settings, market_data, tickers,
-                                       start - timedelta(days=calendar_days_for(_history_days(store, settings, ids))),
-                                       cutoff),
-                             rates)
-    results = []
-    for stamp in history.close.index[history.close.index >= str(start)]:
-        window = history.up_to(stamp.date())
-        for pid in ids:
-            if not store.has_day(pid, stamp.date().isoformat()):
-                results.append(_safe_trade(store, pid, window, "backfill"))
+    raw = CachedMarketData(store, market_data).history(
+        _universe(store, ids), start - timedelta(days=calendar_days_for(_history_days(store, settings, ids))), cutoff)
+    rate = _cash_rate(rates, raw.close.index)
+    # Each portfolio is cut to the days its own assets share, as in the daily run, so a recently
+    # listed stock in one portfolio doesn't shorten every other portfolio's history.
+    histories, results = {}, []
+    for pid in ids:
+        try:
+            history = clean_history(raw, list(store.portfolio_config(pid).tickers), cutoff)
+        except DataError as exc:
+            results.append(DayResult(pid, cutoff.isoformat(), "failed", f"DataError: {exc}"))
+            continue
+        histories[pid] = history if rate is None else history.with_cash_rate(rate.reindex(history.close.index))
+    for stamp in raw.close.index[raw.close.index >= str(start)]:
+        for pid, history in histories.items():
+            if stamp in history.close.index and not store.has_day(pid, stamp.date().isoformat()):
+                results.append(_safe_trade(store, pid, history.up_to(stamp.date()), "backfill"))
     return results

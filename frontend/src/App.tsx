@@ -1,10 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Database, Layers, LayoutGrid, type LucideIcon, Settings as SettingsIcon, ShieldCheck, Wallet,
+  Calculator, Database, Scale, Layers, LayoutGrid, LogIn, type LucideIcon, Settings as SettingsIcon, ShieldCheck,
+  UserRound, Wallet,
 } from "lucide-react";
 import { lazy, Suspense } from "react";
 import { Navigate, NavLink, Route, Routes, useParams } from "react-router-dom";
 
+import { useAccount } from "./account";
 import { api } from "./api";
 import { Badge, Loading } from "./components/ui";
 import Backtests from "./pages/Backtests";
@@ -16,25 +18,37 @@ import Overview from "./pages/Overview";
 import PortfolioPage from "./pages/Portfolio";
 import Research from "./pages/Research";
 import Risk from "./pages/Risk";
-import Settings, { Access, Trading } from "./pages/Settings";
+import Settings, { Access, Trading, User } from "./pages/Settings";
 import Strategies from "./pages/Strategies";
 import StrategyLibrary from "./pages/StrategyLibrary";
 import System from "./pages/System";
+import TradePlanner from "./pages/TradePlanner";
+import Valuation from "./pages/Valuation";
 
 // The code editor is large; load it only when it is opened.
 const StrategyBuilder = lazy(() => import("./pages/StrategyBuilder"));
 
 type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 
-/** The six sections. Risk sits beside Portfolios, not inside it: limits are set and enforced independently. */
+/** The sections. Risk sits beside Portfolios, not inside it: limits are set and enforced independently. */
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
   { to: "/portfolios", label: "Portfolios", icon: Wallet },
   { to: "/risk", label: "Risk", icon: ShieldCheck },
+  { to: "/planner", label: "Trade planner", icon: Calculator },
+  { to: "/valuation", label: "Valuation", icon: Scale },
   { to: "/strategies", label: "Strategies", icon: Layers },
   { to: "/data", label: "Data sources", icon: Database },
   { to: "/settings", label: "Settings", icon: SettingsIcon },
 ];
+
+/** Who is signed in, linking to their settings; or a link to sign in. */
+function AccountChip() {
+  const { account } = useAccount();
+  return account
+    ? <NavLink to="/settings/user" className="account-chip"><UserRound size={14} />{account.display_name}</NavLink>
+    : <NavLink to="/settings/access" className="account-chip muted"><LogIn size={14} />Sign in</NavLink>;
+}
 
 function HealthBadge() {
   const { data, isError } = useQuery({ queryKey: ["health"], queryFn: api.health });
@@ -61,6 +75,7 @@ export default function App() {
           ))}
         </nav>
         <div className="foot">
+          <AccountChip />
           <HealthBadge />
           <p>Simulated broker on end-of-day prices. No real money.</p>
         </div>
@@ -72,6 +87,9 @@ export default function App() {
           <Route path="/portfolios/new" element={<NewPortfolio />} />
           <Route path="/portfolios/:id" element={<PortfolioPage />} />
           <Route path="/risk" element={<Risk />} />
+          <Route path="/planner" element={<TradePlanner />} />
+          <Route path="/valuation" element={<Valuation />} />
+          <Route path="/valuation/:ticker" element={<Valuation />} />
           <Route path="/strategies" element={<Strategies />}>
             <Route index element={<StrategyLibrary />} />
             <Route path="editor" element={<Suspense fallback={<Loading />}><StrategyBuilder /></Suspense>} />
@@ -92,6 +110,7 @@ export default function App() {
           <Route path="/settings" element={<Settings />}>
             <Route index element={<System />} />
             <Route path="trading" element={<Trading />} />
+            <Route path="user" element={<User />} />
             <Route path="access" element={<Access />} />
           </Route>
           <Route path="*" element={<div className="empty">Page not found.</div>} />
