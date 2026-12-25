@@ -1,0 +1,55 @@
+{
+  "strategies": [
+    {
+      "strategy": "blend",
+      "params": {
+        "risk_parity": 0,
+        "momentum": 0,
+        "vol_trend": 0,
+        "min_variance": 0,
+        "steady_core": 1,
+        "multi_trend": 1
+      },
+      "label": "Half Steady Core, half trend"
+    },
+    {
+      "strategy": "steady_core",
+      "label": "Steady Core"
+    },
+    {
+      "strategy": "multi_trend",
+      "label": "Multi-Speed Trend"
+    }
+  ],
+  "start": "2012-01-03",
+  "end": "2026-12-08",
+  "tickers": [
+    "SPY",
+    "EFA",
+    "EEM",
+    "IEF",
+    "TLT",
+    "GLD"
+  ],
+  "initial_cash": 100000,
+  "fee_rate": 0.001,
+  "slippage": 0.0002,
+  "execution": "next_close",
+  "risk": {
+    "max_weight": 1.0,
+    "max_drawdown": 1.0,
+    "max_daily_loss": 1.0,
+    "rebalance_frequency": "monthly"
+  },
+  "window_months": 12,
+  "train_months": 24,
+  "cost_multipliers": [
+    0,
+    1,
+    2,
+    4
+  ],
+  "sensitivity": false,
+  "bootstrap_samples": 2000,
+  "seed": 0
+}

@@ -687,6 +687,21 @@ def test_a_version_6_database_gains_the_dividend_column_and_cached_days_are_down
         load_history(store, None, ["SPY", "TLT"], days[80].date(), days[-1].date(), 20)
 
 
+def test_cached_prices_with_a_hole_in_the_middle_are_not_used(settings):
+    from src.service.backtest import load_history
+
+    store = Store(settings.database_url)
+    prices = synthetic_prices(260)
+    days = prices.close.index
+    ask = (store, None, TICKERS, days[60].date(), days[-1].date(), 20)
+    cut = days.isin(days[100:200])
+    store.save_prices(prices.adjusted[~cut], prices.close[~cut])
+    with pytest.raises(Exception, match="Not enough cached"):
+        load_history(*ask)
+    store.save_prices(prices.adjusted, prices.close)
+    assert len(load_history(*ask).close) == len(days)
+
+
 def test_a_stock_split_keeps_the_value_held_and_rescales_pending_orders(settings):
     store = Store(settings.database_url)
     prices = synthetic_prices(260)

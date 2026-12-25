@@ -176,13 +176,29 @@ def hrp(prices, days: int = 60):
     return dict(zip(prices.columns, weights / weights.sum()))
 
 
-def min_variance(prices, days: int = 60, max_weight: float = 1.0):
+def ledoit_wolf(returns_sample):
+    """Covariance shrunk towards equal variances and no correlations (Ledoit and Wolf,
+    2004): the noisier the sample, the harder the pull. `returns_sample`: days x assets."""
+    x = np.asarray(returns_sample, dtype=float)
+    x = x - x.mean(axis=0)
+    days, n = x.shape
+    sample = x.T @ x / days
+    target = np.eye(n) * np.trace(sample) / n
+    distance = ((sample - target) ** 2).sum()
+    noise = (((x ** 2).T @ (x ** 2)).sum() / days - (sample ** 2).sum()) / days
+    pull = min(noise / distance, 1.0) if distance > 0 else 0.0
+    return pull * target + (1 - pull) * sample
+
+
+def min_variance(prices, days: int = 60, max_weight: float = 1.0, shrink: bool = False):
     """The long-only weights with the lowest volatility, from the covariance of the
     last `days` daily returns, each at most `max_weight` (adds up to 1; a cap
-    below 1 / number of assets cannot add up to 1 and is raised to it)."""
+    below 1 / number of assets cannot add up to 1 and is raised to it).
+    `shrink`: steady the covariance with Ledoit-Wolf shrinkage."""
     from scipy.optimize import minimize
 
-    cov = prices.pct_change().iloc[-days:].cov().to_numpy() * TRADING_DAYS
+    window = prices.pct_change().iloc[-days:]
+    cov = (ledoit_wolf(window.dropna()) if shrink else window.cov().to_numpy()) * TRADING_DAYS
     n = cov.shape[0]
     max_weight = max(max_weight, 1.0 / n)
     cov = cov + np.eye(n) * 1e-10 * np.trace(cov)  # numerically safe when two assets move together

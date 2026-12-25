@@ -31,6 +31,7 @@ dependency was added. This was a targeted comparison, not a line-by-line review 
   learning, and each needs retraining and a new pre-registered test.
 - **Ledoit-Wolf covariance** (PyPortfolioOpt): forecast the next month's covariance about 5%
   better on five ETFs. Worth a test, but it would change the rules of portfolios already running.
+  Tested afterwards in a portfolio of its own, where it failed: `docs/evaluations/ledoit_wolf.md`.
 - **Moving to Lean, NautilusTrader or qlib**: built for intraday or large-scale trading; this
   service trades once a day.
 - **OpenSpiel**: games between players; nothing here to use.

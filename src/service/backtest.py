@@ -63,13 +63,16 @@ class BacktestError(ValueError):
     pass
 
 
+LONGEST_CLOSURE = pd.Timedelta(days=7)  # NYSE since 1950: 10 to 17 September 2001
+
+
 def load_history(store: Store, market_data: Optional[MarketData], tickers, start: date, end: date,
                  warmup: int, need_bars: bool = False) -> PriceHistory:
     """Prices from `warmup` trading days before `start` to `end`.
 
     Served from the price cache when it holds enough history before the
-    start and reaches the end (and, if `need_bars`, daily bars for every
-    one of those days); otherwise downloaded (and cached).
+    start, reaches the end and has no hole between (and, if `need_bars`,
+    daily bars for every one of those days); otherwise downloaded (and cached).
     """
     padded = start - timedelta(days=calendar_days_for(max(warmup, WARMUP_TRADING_DAYS)))
     adjusted, close = store.load_prices(tickers, padded.isoformat(), end.isoformat())
@@ -79,7 +82,8 @@ def load_history(store: Store, market_data: Optional[MarketData], tickers, start
     cached = PriceHistory(adjusted, close, cached_bars, dividends)
     # Days cached before dividends were recorded (NULL) are downloaded again.
     enough = (not cached.close.empty and len(cached.close.loc[:pd.Timestamp(start)]) >= warmup
-              and (end - cached.last_date).days <= 4 and not dividends.isna().any().any())
+              and (end - cached.last_date).days <= 4 and not dividends.isna().any().any()
+              and close.index.to_series().diff().max() <= LONGEST_CLOSURE)  # e.g. early and late years only
     if enough and need_bars:
         enough = all(not frame.reindex(close.index).isna().any().any() for frame in cached_bars.values())
     if not enough:

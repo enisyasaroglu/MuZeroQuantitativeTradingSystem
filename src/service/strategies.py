@@ -516,6 +516,10 @@ class MinimumVariance(BuiltIn):
                             help="Cap on any one asset. Without it the optimiser often puts nearly everything "
                                  "in the calmest asset (usually bonds).",
                             source="40%: the default per-asset limit of new portfolios"),
+        "shrink": Param("Ledoit-Wolf shrinkage", 0, 0, 1, switch=True,
+                        help="Pulls the risk estimate towards equal variances and no correlations, further when "
+                             "the data are noisy. It matters most with many assets and a short window.",
+                        source="Off: the plain estimate, as before (test: docs/evaluations/ledoit_wolf.md)"),
     }
     ABOUT = About(
         principle="The 'low-volatility anomaly': calmer portfolios have historically earned about as much as "
@@ -531,15 +535,18 @@ class MinimumVariance(BuiltIn):
         references=("Clarke, de Silva and Thorley (2006), Minimum-variance portfolios in the U.S. equity "
                     "market, Journal of Portfolio Management 33(1)",
                     "Frazzini and Pedersen (2014), Betting against beta, Journal of Financial Economics "
-                    "111(1)"))
+                    "111(1)",
+                    "Ledoit and Wolf (2004), A well-conditioned estimator for large-dimensional covariance "
+                    "matrices, Journal of Multivariate Analysis 88(2)"))
     CODE = """
 # Minimum variance: the long-only weights with the lowest volatility over the
 # last {window} days of returns, at most {max_weight:g} in any asset.
+# shrink=1 steadies the risk estimate with Ledoit-Wolf shrinkage.
 def initialize(context):
     context.lookback = {window} + 1
 
 def target_weights(context, data):
-    return min_variance(data.history(), days={window}, max_weight={max_weight})
+    return min_variance(data.history(), days={window}, max_weight={max_weight}, shrink={shrink})
 """
 
     @property
@@ -548,8 +555,8 @@ def target_weights(context, data):
 
     def target_weights(self, prices):
         _require(prices, self.lookback, self.name)
-        return pd.Series(min_variance(prices.iloc[-self.lookback:], days=self.window, max_weight=self.max_weight)
-                         ).reindex(prices.columns)
+        return pd.Series(min_variance(prices.iloc[-self.lookback:], days=self.window, max_weight=self.max_weight,
+                                      shrink=self.shrink)).reindex(prices.columns)
 
 
 class ShortTermReversal(BuiltIn):
@@ -1085,7 +1092,8 @@ class StrategyBlend(BuiltIn):
     name = "blend"
     REBALANCE = "monthly"
     PARTS = (("risk_parity", "Risk parity"), ("momentum", "Momentum"), ("vol_trend", "Volatility-scaled trend"),
-             ("min_variance", "Minimum variance"))
+             ("min_variance", "Minimum variance"), ("steady_core", "Steady Core"),
+             ("multi_trend", "Multi-speed trend"))
     PARAMS = {
         "risk_parity": Param("Include risk parity", 1, 0, 1, switch=True,
                              help="Risk parity with its default settings: every asset contributes the same risk.",
@@ -1101,6 +1109,14 @@ class StrategyBlend(BuiltIn):
                               help="Minimum variance with its default settings: the lowest-volatility mix. It "
                                    "overlaps with risk parity, so it adds less.",
                               source="Off: it largely repeats risk parity's bias to calm assets"),
+        "steady_core": Param("Include Steady Core", 0, 0, 1, switch=True,
+                             help="Steady Core with its default settings: volatility-managed SPY plus 20% gold. "
+                                  "The portfolio must include SPY and GLD.",
+                             source="Off: added for the test in docs/evaluations/core_trend.md"),
+        "multi_trend": Param("Include multi-speed trend", 0, 0, 1, switch=True,
+                             help="Multi-speed trend with its default settings: assets held by how many of their 1, "
+                                  "3 and 12-month trends are up. It often holds a lot of cash.",
+                             source="Off: added for the test in docs/evaluations/core_trend.md"),
     }
     ABOUT = About(
         principle="No single strategy works in every market, and strategies built on different ideas fail at "
@@ -1134,6 +1150,20 @@ class StrategyBlend(BuiltIn):
                       "    total = sum(trend.values())\n"
                       "    parts.append({{a: w / total for a, w in trend.items()}} if total > 1 else trend)\n"),
         "min_variance": "    parts.append(min_variance(prices, days={window}, max_weight={max_weight}))\n",
+        "steady_core": ("    spy_vol = volatility(prices, days={vol_days})[\"SPY\"]\n"
+                        "    invested = min(1.0, {target_vol} / spy_vol) if spy_vol > 0 else 1.0\n"
+                        "    parts.append({{\"GLD\": {gold}, \"SPY\": (1 - {gold}) * invested}})\n"),
+        "multi_trend": ("    vol = volatility(prices, days={vol_days})\n"
+                        "    signs = {{a: 0 for a in data.assets}}\n"
+                        "    for days in (21, 63, 252):\n"
+                        "        r = returns(prices, days=days)\n"
+                        "        for a in data.assets:\n"
+                        "            signs[a] += 1 if r[a] > 0 else -1 if r[a] < 0 else 0\n"
+                        "    share = {target_vol} / len(data.assets)\n"
+                        "    speeds = {{a: min(signs[a] / 3 * share / vol[a], {max_weight})\n"
+                        "              for a in data.assets if signs[a] > 0 and vol[a] > 0}}\n"
+                        "    total = sum(speeds.values())\n"
+                        "    parts.append({{a: w / total for a, w in speeds.items()}} if total > 1 else speeds)\n"),
     }
 
     def check(self):
@@ -1149,6 +1179,10 @@ class StrategyBlend(BuiltIn):
     @property
     def lookback(self):
         return max(part.lookback for part in self.parts())
+
+    @property
+    def needs_tickers(self):
+        return tuple(sorted({t for part in self.parts() for t in getattr(part, "needs_tickers", ())}))
 
     def editor_code(self):
         names = ", ".join(label for name, label in self.PARTS if self.params[name]).lower()

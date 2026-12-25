@@ -185,6 +185,7 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     ("trend_filter", {}), ("trend_filter", {"window": 50}),
     ("inverse_volatility", {}), ("ma_crossover", {}), ("ma_crossover", {"fast": 10, "slow": 40}),
     ("hrp", {}), ("hrp", {"window": 30}), ("min_variance", {}), ("min_variance", {"max_weight": 0.1}),
+    ("min_variance", {"shrink": 1}),
     ("reversal", {}), ("reversal", {"k": 3, "window": 10}),
     ("stock_ranker", {}), ("stock_ranker", {"k": 2, "window": 126, "vol_days": 21, "trend_days": 50}),
     ("stock_ranker", {"k": 3, "momentum_weight": 0.5, "lowvol_weight": 1.0, "trend": 0}),
@@ -193,6 +194,7 @@ def test_api_creates_portfolios_with_settings_and_lists_their_spec(client):
     ("black_litterman", {}), ("black_litterman", {"window": 63, "ic": 0.2, "max_weight": 0.25}),
     ("blend", {}), ("blend", {"risk_parity": 0, "vol_trend": 0, "min_variance": 1}),
     ("blend", {"momentum": 0, "min_variance": 1}),
+    ("blend", {"risk_parity": 0, "momentum": 0, "vol_trend": 0, "steady_core": 1, "multi_trend": 1}),
     ("market_hedge", {}), ("market_hedge", {"window": 20, "band": 0.01, "hedge": 0.5}),
     ("dual_momentum", {}), ("dual_momentum", {"window": 63, "multi_horizon": 1}),
     ("trend_hedge", {}), ("trend_hedge", {"window": 20, "hedge": 0.5}),
@@ -247,6 +249,17 @@ def test_minimum_variance_prefers_calm_assets_within_its_cap():
     assert weights[calm].sum() > 0.6
     assert get_strategy("min_variance", params={"max_weight": 0.1}).target_weights(prices).max() <= (
         1 / len(TICKERS) + 1e-6)  # an impossible cap is raised to 1/N: equal weight
+
+
+def test_ledoit_wolf_matches_scikit_learn_and_is_off_unless_asked_for():
+    from sklearn.covariance import ledoit_wolf as reference
+
+    from src.service.strategy_library import ledoit_wolf
+
+    rng = np.random.default_rng(1)
+    sample = rng.normal(0, 0.01, (60, 14)) @ rng.normal(0, 1, (14, 14))
+    np.testing.assert_allclose(ledoit_wolf(sample), reference(sample)[0], rtol=1e-10)
+    assert get_strategy("min_variance").params["shrink"] == 0
 
 
 def test_reversal_holds_the_recent_losers():
@@ -344,6 +357,15 @@ def test_the_blend_is_the_average_of_its_parts():
     assert only.lookback == get_strategy("min_variance").lookback
     with pytest.raises(ValueError, match="at least one"):
         get_strategy("blend", params={"risk_parity": 0, "momentum": 0, "vol_trend": 0})
+
+
+def test_a_blend_of_steady_core_and_trend_is_their_average_and_needs_spy_and_gold():
+    prices = synthetic_prices(320).adjusted
+    mix = get_strategy("blend", params={"risk_parity": 0, "momentum": 0, "vol_trend": 0,
+                                        "steady_core": 1, "multi_trend": 1})
+    parts = [get_strategy(name).target_weights(prices) for name in ("steady_core", "multi_trend")]
+    pd.testing.assert_series_equal(mix.target_weights(prices), sum(parts) / 2)
+    assert mix.needs_tickers == ("GLD", "SPY") and get_strategy("blend").needs_tickers == ()
 
 
 def series(values, days=60):
