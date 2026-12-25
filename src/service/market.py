@@ -25,6 +25,7 @@ import defusedxml.ElementTree as ET  # headlines are XML from the internet: no e
 import numpy as np
 import pandas as pd
 
+from src.service.exchange_calendar import close_time, is_session
 from src.service.market_data import MARKET_TZ
 from src.service.universe import CORE_STOCKS, INSTRUMENTS
 
@@ -140,9 +141,9 @@ class YahooLive:
 # ---------- calculations ----------
 
 def market_status(now: Optional[datetime] = None) -> dict:
-    """US regular session, 9:30-16:00 New York time on weekdays (holidays not modelled)."""
+    """US regular session: from 9:30 New York time to the close, on days the exchange is open."""
     local = (now or datetime.now(timezone.utc)).astimezone(MARKET_TZ)
-    open_ = local.weekday() < 5 and dtime(9, 30) <= local.time() < dtime(16, 0)
+    open_ = is_session(local.date()) and dtime(9, 30) <= local.time() < close_time(local.date())
     return {"open": open_, "label": "US market open" if open_ else "US market closed",
             "local_time": local.strftime("%H:%M %Z")}
 

@@ -95,6 +95,9 @@ def test_market_hours():
     assert market_status(datetime(2026, 11, 16, 15, 0, tzinfo=timezone.utc))["open"]       # Monday 10:00 ET
     assert not market_status(datetime(2026, 11, 16, 22, 0, tzinfo=timezone.utc))["open"]   # after the close
     assert not market_status(datetime(2026, 11, 15, 15, 0, tzinfo=timezone.utc))["open"]   # Sunday
+    assert not market_status(datetime(2026, 12, 25, 15, 47, tzinfo=timezone.utc))["open"]  # Christmas Day, a Friday
+    assert market_status(datetime(2026, 12, 24, 17, 0, tzinfo=timezone.utc))["open"]       # Christmas Eve, noon ET
+    assert not market_status(datetime(2026, 12, 24, 18, 30, tzinfo=timezone.utc))["open"]  # it closes at 13:00 ET
 
 
 def test_cache_fetches_once_within_its_lifetime():
