@@ -213,6 +213,8 @@ export interface RiskReport {
     worst_day?: number;
     best_day?: number;
     beta?: number;
+    alpha?: number;
+    alpha_t?: number | null;
     correlation_to_benchmark?: number;
     tracking_error?: number;
     information_ratio?: number | null;

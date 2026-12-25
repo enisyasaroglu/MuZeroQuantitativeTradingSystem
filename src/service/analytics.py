@@ -4,7 +4,7 @@ Portfolio performance and risk analytics, for the API and dashboard.
 Two kinds of numbers:
 
 * Realised, from the portfolio's own daily equity: return, volatility,
-  Sharpe, drawdowns, historical VaR and CVaR, beta to the benchmark.
+  Sharpe, drawdowns, historical VaR and CVaR, beta and alpha to the benchmark.
 * Expected, from today's holdings and the last 60 days of asset returns:
   volatility, parametric VaR, each asset's share of total risk, and the
   correlations between holdings. These exist from the first day, before
@@ -25,6 +25,8 @@ from src.utils import metrics
 TRADING_DAYS = 252
 Z_95 = 1.6448536269514722
 MIN_DAYS = 20  # fewer realised days than this: realised risk numbers are not shown
+ALPHA_MIN_DAYS = 252  # alpha is a yearly return: with less than a year of days it is mostly noise
+ALPHA_LAGS = 10  # days over which the alpha t-score allows returns to be related
 RISK_FREE_SERIES = "DTB3"  # FRED: 3-month Treasury bill, % a year
 
 
@@ -59,8 +61,31 @@ def risk_free_daily(fetch: Optional[Callable[[str, str, str], pd.Series]],
     return (known / 100.0 / TRADING_DAYS).astype(float), None
 
 
-def realised_risk(curve: List[dict], benchmark: Optional[pd.Series]) -> dict:
-    """VaR, CVaR, beta and series from the portfolio's own equity curve."""
+def alpha_and_t(returns: np.ndarray, benchmark: np.ndarray) -> Tuple[float, Optional[float]]:
+    """Alpha a year and its t-score, from daily returns above cash.
+
+    Alpha is the average return left after beta times the benchmark's. The
+    t-score is alpha divided by its Newey-West standard error, which allows
+    for uneven volatility and for days related to the ones just before.
+    """
+    x = np.column_stack([np.ones(len(benchmark)), benchmark])
+    coefficients = np.linalg.lstsq(x, returns, rcond=None)[0]
+    scores = x * (returns - x @ coefficients)[:, None]
+    middle = scores.T @ scores
+    for lag in range(1, ALPHA_LAGS + 1):
+        related = scores[lag:].T @ scores[:-lag]
+        middle += (1 - lag / (ALPHA_LAGS + 1)) * (related + related.T)
+    inverse = np.linalg.inv(x.T @ x)
+    error = float(np.sqrt((inverse @ middle @ inverse)[0, 0]))
+    alpha = float(coefficients[0])
+    # An error of about zero: the portfolio is the benchmark, and a t-score means nothing.
+    return alpha * TRADING_DAYS, alpha / error if error > 1e-12 else None
+
+
+def realised_risk(curve: List[dict], benchmark: Optional[pd.Series], risk_free: Optional[pd.Series] = None) -> dict:
+    """VaR, CVaR, beta, alpha and series from the portfolio's own equity curve.
+
+    `risk_free`: daily T-bill returns (risk_free_daily). Without them there is no alpha."""
     if len(curve) < 2:
         return {"days": len(curve)}
     frame = pd.DataFrame(curve)
@@ -88,6 +113,10 @@ def realised_risk(curve: List[dict], benchmark: Optional[pd.Series]) -> dict:
             tracking = float(active.std(ddof=1) * np.sqrt(TRADING_DAYS))
             result["tracking_error"] = tracking
             result["information_ratio"] = float(active.mean() * TRADING_DAYS / tracking) if tracking > 0 else None
+            if risk_free is not None and len(joined) >= ALPHA_MIN_DAYS:
+                cash = risk_free.reindex(joined.index).to_numpy()
+                result["alpha"], result["alpha_t"] = alpha_and_t(joined.iloc[:, 0].to_numpy() - cash,
+                                                                 joined.iloc[:, 1].to_numpy() - cash)
     return result
 
 

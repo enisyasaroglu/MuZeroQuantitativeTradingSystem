@@ -392,12 +392,41 @@ def test_risk_analytics_on_known_numbers():
     realised = realised_risk(curve, bench)
     assert realised["beta"] == pytest.approx(2.0, rel=1e-6)
     assert realised["cvar_95"] >= realised["var_95"] > 0
+    assert "alpha" not in realised_risk(curve, bench, pd.Series(0.0, index=days))  # under a year of days
 
     prices = pd.DataFrame({"SPY": bench, "TLT": 100 * np.cumprod(1 + rng.normal(0, 0.005, 120))}, index=days)
     expected = expected_risk({"SPY": 0.6, "TLT": 0.3}, prices, CLASSES, equity=1000.0)
     assert sum(expected["risk_contribution"].values()) == pytest.approx(1.0)
     assert expected["exposure_by_class"] == pytest.approx({"equity": 0.6, "bond": 0.3})
     assert expected["cash_weight"] == pytest.approx(0.1)
+
+
+def test_alpha_is_the_return_above_cash_that_beta_does_not_explain():
+    from src.service.analytics import realised_risk
+
+    rng = np.random.default_rng(1)
+    days = pd.bdate_range("2020-01-01", periods=1501)
+    cash = pd.Series(0.03 / 252, index=days)
+    market = rng.normal(0.0004, 0.01, 1501)
+    bench = pd.Series(100 * np.cumprod(1 + market), index=days)
+
+    def measure(alpha, noise):
+        own = cash + 0.5 * (market - cash) + alpha / 252 + noise
+        curve = [{"date": d.date().isoformat(), "equity": float(v), "drawdown": 0.0}
+                 for d, v in (1000 * (1 + own).cumprod()).items()]
+        return realised_risk(curve, bench, cash)
+
+    exact = measure(0.05, 0.0)
+    assert exact["alpha"] == pytest.approx(0.05) and exact["beta"] == pytest.approx(0.5)
+    noise = rng.normal(0, 0.005, 1501)
+    noise -= noise[1:].mean()
+    clear, none = measure(0.30, noise), measure(0.0, noise)
+    # Independent noise: the t-score is close to alpha over noise / sqrt(days)
+    assert clear["alpha_t"] == pytest.approx(0.30 / 252 / (0.005 / np.sqrt(1500)), rel=0.15)
+    assert abs(none["alpha_t"]) < 0.5
+    same = realised_risk([{"date": d.date().isoformat(), "equity": float(v), "drawdown": 0.0}
+                          for d, v in bench.items()], bench, cash)
+    assert same["alpha"] == pytest.approx(0.0, abs=1e-9) and same["alpha_t"] is None
 
 
 # ---------- API ----------

@@ -832,7 +832,9 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         equity_now = curve[-1]["equity"] if curve else config.initial_cash
         weights = {p["symbol"]: p["value"] / equity_now for p in positions}
         held_prices = adjusted[[s for s in config.tickers if s in adjusted]].dropna()
-        return {"realised": realised_risk(curve, benchmark),
+        risk_free, missing = risk_free_daily(rates, pd.DatetimeIndex([row["date"] for row in curve])) \
+            if rates is not None and curve else (None, None)
+        return {"realised": realised_risk(curve, benchmark, None if missing else risk_free),
                 "expected": expected_risk(weights, held_prices, ASSET_CLASSES, equity_now),
                 "trading": trading_activity(curve, store.fill_totals(portfolio_id), positions, config.initial_cash,
                                             store.income_totals(portfolio_id)),

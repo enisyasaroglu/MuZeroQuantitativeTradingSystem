@@ -126,13 +126,17 @@ function RiskTab({ id }: { id: string }) {
               <Stat k="Worst day" v={pct(-(realised.worst_day ?? 0), 2)} cls="bad" />
               <Stat k="Best day" v={pct(realised.best_day, 2)} cls="good" />
               <Stat k="Beta to SPY" v={num(realised.beta)} />
+              <Stat k="Alpha to SPY, a year" v={signedPct(realised.alpha)} />
+              <Stat k="Alpha t-score" v={num(realised.alpha_t, 1)} />
               <Stat k="Correlation to SPY" v={num(realised.correlation_to_benchmark)} />
               <Stat k="Tracking error vs SPY" v={pct(realised.tracking_error)} />
               <Stat k="Information ratio" v={num(realised.information_ratio)} />
             </div>
           )}
           <p className="small muted" style={{ marginTop: 10 }}>VaR: the one-day loss exceeded on 5% of days. CVaR: the
-            average loss on those days.</p>
+            average loss on those days. Alpha: the yearly return above cash that beta to SPY does not explain, shown
+            after a year of history. A t-score under about 2 could easily be luck, and with many portfolios to choose
+            from, look for 3. Includes simulated days.</p>
         </Panel>
         <Panel title="Expected risk" extra="today's holdings, last 60 days of asset returns">
           <div className="stats">
