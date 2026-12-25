@@ -95,7 +95,7 @@ from pydantic import BaseModel, Field
 from src.service.analytics import (TRADING_DAYS, expected_risk, performance, realised_risk, risk_free_daily,
                                    trading_activity)
 from src.service.alternative import macro_snapshot
-from src.service.backtest import BacktestError, grade, load_history, run_backtest
+from src.service.backtest import BENCHMARK, BacktestError, grade, load_history, run_backtest
 from src.service.evaluation import (STRATEGY_ONLY, EvaluationSpec, StrategySpec, evaluate, prepare,
                                     report_markdown)
 from src.service.market import (INDICES, NAMES, RANGES, SECTORS, STOCKS, SYMBOL, VOLATILITY, LiveSource, QuoteHub,
@@ -104,6 +104,7 @@ from src.service.market import performance as period_returns
 from src.service import accounts
 from src.service.code_strategy import NAME as STRATEGY_NAME
 from src.service.code_strategy import StrategyCodeError, inspect_code, reference, run_sandbox
+from src.service.luck import luck_check
 from src.service.outlooks import snapshot as outlook_snapshot
 from src.service.providers import provider_status
 from src.service.strategy_library import TEMPLATES, describe_library
@@ -730,6 +731,23 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         except ValueError as exc:
             invalid(exc)
         return summarise(portfolio_or_404(body.portfolio_id), [])
+
+    @app.get("/api/luck-check")
+    def portfolio_luck():
+        """Could luck alone explain the best portfolio, given every one tried (paused ones too)? See luck.py."""
+        curves = {}
+        for portfolio in store.list_portfolios():
+            rows = store.equity_curve(portfolio["portfolio_id"])
+            if rows:
+                curves[portfolio["portfolio_id"]] = pd.Series(
+                    [r["equity"] for r in rows], index=pd.to_datetime([r["date"] for r in rows]))
+        if not curves:
+            return None
+        first, last = min(c.index[0] for c in curves.values()), max(c.index[-1] for c in curves.values())
+        spy = store.load_prices([BENCHMARK], first.date().isoformat(), last.date().isoformat())[0][BENCHMARK].dropna()
+        if spy.empty:
+            return None
+        return luck_check(curves, spy, risk_free_daily(rates, spy.index)[0])
 
     @app.get("/api/portfolios/{portfolio_id}")
     def get_portfolio(portfolio_id: str):

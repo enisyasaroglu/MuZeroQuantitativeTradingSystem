@@ -493,6 +493,17 @@ class Store:
             return conn.execute(sa.select(equity.c.date).where(
                 (equity.c.portfolio_id == portfolio_id) & (equity.c.date == day))).first() is not None
 
+    def changed_since(self, portfolio_id: str, day: str) -> bool:
+        """Whether its rules or switches (pause, kill switch, limits) changed after `day` was recorded."""
+        with self.engine.connect() as conn:
+            recorded = conn.execute(sa.select(sa.func.max(run_log.c.logged_at)).where(
+                (run_log.c.portfolio_id == portfolio_id) & (run_log.c.date == day)
+                & (run_log.c.status == "completed"))).scalar()
+            return conn.execute(sa.select(portfolio_changes.c.id).where(
+                (portfolio_changes.c.portfolio_id == portfolio_id)
+                & (portfolio_changes.c.changed_at > (recorded or day))
+                & portfolio_changes.c.field.not_in(("portfolio", "name"))).limit(1)).first() is not None
+
     def state(self, portfolio_id: str) -> PortfolioState:
         """Cash, shares and peak after the latest recorded day."""
         with self.engine.connect() as conn:

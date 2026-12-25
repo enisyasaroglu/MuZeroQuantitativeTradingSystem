@@ -123,6 +123,17 @@ export interface Performance {
   win_rate?: number;
 }
 
+/** Whether luck alone could explain the best of all portfolios tried (Hansen's SPA test). */
+export interface LuckCheck {
+  tested: number;
+  start: string;
+  end: string;
+  best: string;
+  best_sharpe: number;
+  benchmark_sharpe: number;
+  p_value: number;
+}
+
 export interface PortfolioSummary extends Performance {
   portfolio_id: string;
   name: string;   // the name shown; the id when none was given

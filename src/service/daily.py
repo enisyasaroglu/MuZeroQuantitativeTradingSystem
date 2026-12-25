@@ -42,7 +42,7 @@ from src.execution.orders import Fill, Order, Side
 from src.service.alpaca import BUY_FRACTION, FINAL, KEY_ENV, SECRET_ENV, AlpacaPaper, in_order_window
 from src.service.config import PortfolioConfig, Settings
 from src.service.market_data import (DataError, MarketData, PriceHistory, clean_history, last_finished_session,
-                                     session_final_at)
+                                     session_final_at, suspect_prices)
 from src.service.rebalance import plan_orders
 from src.service.risk import RiskContext, RiskEvent, RiskState, apply_risk, stop_loss_checks
 from src.service.store import DayRecord, Store
@@ -436,10 +436,24 @@ def _history_days(store: Store, settings: Settings, portfolio_ids) -> int:
     return days
 
 
+def missed_sessions(store: Store, portfolio_id: str, history: PriceHistory) -> list:
+    """Sessions between the last recorded day and the newest one that were never traded because the
+    service was not running. None for a new portfolio, for one on the Alpaca account (its orders
+    cannot be sent in the past), or if its rules or switches changed meanwhile: it may have been
+    paused on purpose, and past days must not be traded with settings chosen later."""
+    last = store.state(portfolio_id).date
+    if (last is None or store.portfolio_config(portfolio_id).broker == "alpaca_paper"
+            or store.changed_since(portfolio_id, last)):
+        return []
+    index = history.close.index
+    return list(index[(index > pd.Timestamp(last)) & (index < index[-1])])
+
+
 def run_daily(store: Store, settings: Settings, market_data: MarketData,
               now: Optional[datetime] = None, rates: Optional[Callable] = None,
               alpaca: Optional[AlpacaPaper] = None, alerts=None) -> List[DayResult]:
-    """Trade every active portfolio on the latest finished session, if not done yet.
+    """Trade every active portfolio on the latest finished session, if not done yet, after
+    replaying any sessions missed while the service was off (recorded as "backfill").
     `rates` fetches a FRED series (alternative.fred_fetcher) for interest on cash;
     `alpaca` is the paper account for portfolios linked to it, which wait for
     Alpaca's order window (see alpaca.py); `alerts` (alerts.Alerts) reports
@@ -484,7 +498,10 @@ def _run_daily(store, settings, market_data, now, rates, alpaca) -> List[DayResu
         return waiting or [DayResult(pid, cutoff, "skipped", "already recorded") for pid in _active(store, settings)]
     tickers = _universe(store, ids)
     session = last_finished_session(now)
-    start = session - timedelta(days=calendar_days_for(_history_days(store, settings, ids)))
+    # Enough history for the oldest day still to be traded, not only for the newest.
+    recorded = [store.state(pid).date for pid in ids]
+    oldest = min([date.fromisoformat(d) for d in recorded if d] + [session])
+    start = oldest - timedelta(days=calendar_days_for(_history_days(store, settings, ids)))
     raw = CachedMarketData(store, market_data).history(tickers, start, session)
     # Each portfolio is checked on its own assets only, so one stock's missing price (a halt, a
     # delisting) stops the portfolios that hold it, not every portfolio.
@@ -497,9 +514,17 @@ def _run_daily(store, settings, market_data, now, rates, alpaca) -> List[DayResu
             continue
         if history.last_date < session:
             late[pid] = history.last_date  # the session traded but its prices are not complete yet
-        else:
-            ready[pid] = history
-    if late and not ready and now >= session_final_at(session) + DATA_GRACE:
+            continue
+        missed = missed_sessions(store, pid, history)
+        since = store.state(pid).date if missed else None
+        suspect = suspect_prices(history.close, since)
+        if suspect:
+            results.append(DayResult(pid, cutoff, "failed", f"DataError: suspicious prices, not traded: "
+                                     f"{'; '.join(suspect.values())}. If the move is real, the next session "
+                                     "confirms it and this day is then filled in"))
+            continue
+        ready[pid] = (history, missed)
+    if late and len(late) == len(ids) and now >= session_final_at(session) + DATA_GRACE:
         raise DataError(f"prices for {cutoff} are still incomplete {DATA_GRACE.seconds // 3600} hours after the "
                         f"close (newest complete day {min(late.values())}); nothing was traded")
     for pid, newest in late.items():  # never trade an older day in the session's place
@@ -509,11 +534,14 @@ def _run_daily(store, settings, market_data, now, rates, alpaca) -> List[DayResu
             results.append(DayResult(pid, cutoff, "failed", f"DataError: prices for {cutoff} are still incomplete "
                                      f"for its assets (newest complete day {newest})"))
     rate = _cash_rate(rates, raw.close.index)
-    for pid, history in ready.items():
+    caught_up = []
+    for pid, (history, missed) in ready.items():
         if rate is not None:
             history = history.with_cash_rate(rate.reindex(history.close.index))
+        for stamp in missed:
+            caught_up.append(_safe_trade(store, pid, history.up_to(stamp.date()), "backfill"))
         results.append(_safe_trade(store, pid, history, "live", alpaca))
-    return results
+    return results + caught_up
 
 
 def _cash_rate(rates: Optional[Callable], index) -> Optional[pd.Series]:

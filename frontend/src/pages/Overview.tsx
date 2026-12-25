@@ -19,6 +19,30 @@ function TopHoldings({ positions, equity }: { positions?: Position[]; equity: nu
   return <Slide className="pf-holdings-line" text={held.map((r) => `${r.symbol} ${pct(r.value / equity, 0)}`).join("  ·  ")} />;
 }
 
+/** Tells the reader how much to trust the top of the table, given how many portfolios were tried. */
+function LuckNote({ names }: { names: Map<string, string> }) {
+  const { data } = useQuery({ queryKey: ["luck-check"], queryFn: api.luckCheck });
+  if (!data) return null;
+  const beats = data.best_sharpe > data.benchmark_sharpe;
+  const convincing = beats && data.p_value < 0.05;
+  return (
+    <Panel title="Skill or luck?" extra={`${data.start} to ${data.end}`}>
+      <p style={{ margin: 0 }}>
+        {beats ? <>
+          The best of {data.tested} portfolios tried, paused ones included, is <b>{names.get(data.best) ?? data.best}</b>:
+          Sharpe {num(data.best_sharpe)} against {num(data.benchmark_sharpe)} for SPY. If none of them had any real edge,
+          the best would still look this good about <b>{pct(data.p_value, 0)}</b> of the time.{" "}
+          <b>{convincing ? "Luck alone is an unlikely explanation." : "Luck alone could explain it."}</b>
+        </> : <>None of the {data.tested} portfolios tried has beaten SPY for the risk it took.</>}
+      </p>
+      <p className="small muted" style={{ margin: "6px 0 0" }}>
+        Below 5% would be convincing. The test compares return per unit of risk and allows for the number of tries, but not
+        for stocks picked because they had already risen, as in Tech Momentum.
+      </p>
+    </Panel>
+  );
+}
+
 // Yearly figures from a few days are noise (a good week reads as +200% a year), so they wait for a year of trading days.
 const YEAR_DAYS = 252;
 const ANNUAL = ["cagr", "sharpe", "volatility"];
@@ -189,6 +213,8 @@ export default function Overview() {
           </table>
         </div>
       </section>
+
+      <LuckNote names={new Map(all.map((p) => [p.portfolio_id, p.name]))} />
 
       <Panel title="Equity, indexed to 100"
         extra={<>{shown.length} of {list.length} shown · tick rows above to change

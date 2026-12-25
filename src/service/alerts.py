@@ -136,8 +136,14 @@ class Alerts:
                           key=f"notes:{r.portfolio_id}:{r.date}")
         done = [r for r in results if r.status in ("completed", "failed")]
         if done:
-            self.send("summary", f"Daily run {done[0].date}: {sum(r.status == 'completed' for r in done)} traded, "
-                                 f"{sum(r.status == 'failed' for r in done)} failed", summary_text(done))
+            newest = max(r.date for r in done)
+            today = [r for r in done if r.date == newest]
+            missed = sorted({r.date for r in done} - {newest})
+            text = summary_text(today)
+            if missed:
+                text = f"Also filled in days missed while the service was off: {', '.join(missed)}\n\n{text}"
+            self.send("summary", f"Daily run {newest}: {sum(r.status == 'completed' for r in today)} traded, "
+                                 f"{sum(r.status == 'failed' for r in today)} failed", text)
 
 
 def summary_text(results: List) -> str:

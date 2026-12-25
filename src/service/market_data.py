@@ -117,6 +117,27 @@ def last_finished_session(now: datetime) -> date:
     return day
 
 
+# A close at or below this fraction of the previous one (or up by the inverse, +67%) is more often a
+# bad print or a split the source has not applied yet than a real move.
+SUSPECT_FALL = 0.6
+
+
+def suspect_prices(close: pd.DataFrame, since: Optional[str] = None) -> Dict[str, str]:
+    """Symbols with a jump that later prices don't confirm, on the days after `since` (None: the last
+    day only), and what happened. A jump is confirmed when the next session trades near the new
+    price; one that is the newest price, or that jumps again the next day, is not."""
+    ratio = close / close.shift(1)
+    jump = (ratio <= SUSPECT_FALL) | (ratio >= 1 / SUSPECT_FALL)
+    unconfirmed = jump & jump.shift(-1, fill_value=True)
+    days = close.index[-1:] if since is None else close.index[close.index > pd.Timestamp(since)]
+    found = {}
+    for symbol in close.columns:
+        hits = [d for d in days if unconfirmed.at[d, symbol]]
+        if hits:
+            found[symbol] = f"{symbol} moved {ratio.at[hits[0], symbol] - 1:+.0%} on {hits[0].date()}"
+    return found
+
+
 def clean_history(history: PriceHistory, tickers: Sequence[str], cutoff: date) -> PriceHistory:
     """Drop unfinished bars and check the rest is usable; raise DataError if not.
 

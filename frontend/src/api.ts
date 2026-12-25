@@ -5,7 +5,7 @@ import type {
   Account, Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, PeriodReturns, RiskOverview, EvaluationRequest, Execution, Preset, StrategyParams,
   AppSettings, BrokerStatus, Broker, DayResult, SettingsResponse,
   Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TrainingRun,
-  AlertStatus, OutlookSnapshot, BasketDetail, BasketSummary, LongShortReport, ValuationDetail, ValuationList, Journal, JournalTrade, TradePlan, TradePlanInput, TradeRules,
+  AlertStatus, LuckCheck, OutlookSnapshot, BasketDetail, BasketSummary, LongShortReport, ValuationDetail, ValuationList, Journal, JournalTrade, TradePlan, TradePlanInput, TradeRules,
 } from "./types";
 
 const TOKEN_KEY = "trading-desk-token";
@@ -89,6 +89,7 @@ export const api = {
   health: () => request<Health>("/health"),
   runs: () => request<RunLog[]>("/api/runs?limit=100"),
   portfolios: () => request<PortfolioSummary[]>("/api/portfolios"),
+  luckCheck: () => request<LuckCheck | null>("/api/luck-check"),
   portfolio: (id: string) => request<PortfolioSummary>(p(id)),
   equity: (id: string) => request<EquityRow[]>(`${p(id)}/equity`),
   positions: (id: string) => request<Position[]>(`${p(id)}/positions`),

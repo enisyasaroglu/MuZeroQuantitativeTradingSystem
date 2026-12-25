@@ -93,6 +93,8 @@ The sidebar has six sections: **Dashboard**, **Portfolios**, **Risk**, **Strateg
 |---|---|
 | Never trades an unfinished day | Knows the NYSE calendar (`src/service/exchange_calendar.py`: holidays, early closes, one-off closures) and waits until 15 minutes after the close; ignores bars where any asset has no close yet (Yahoo shows those for hours after the close) |
 | Never trades an older day in place of a missing one | If the session's prices are incomplete, every portfolio waits ("waiting for d's prices"); still incomplete 4 hours after the close, the run fails and alerts |
+| Catches up after downtime | Sessions missed while the service was off are replayed in order before the newest one, each seeing only prices up to its own day, and recorded as `backfill` (simulated). Not done for a portfolio whose limits, pause or kill switch changed in between, or one on the Alpaca account: its old orders are cancelled instead |
+| Suspicious prices are held back | A close down 40% or up 67% in a day (a bad print, or a split not applied yet) stops the portfolios holding that asset, with an alert. If the next session confirms the move, the day is filled in |
 | Runs each day once | `(portfolio, date)` is the primary key of the equity table; the job can run hourly, after a crash, or twice by mistake |
 | No look-ahead | Strategy and risk rules see prices up to the decision day only. Tested: a backfill gives exactly the same ledger as running live every day, and a backtest the same as a backfill |
 | One failure does not stop the rest | Each portfolio runs separately; a failure is logged and the job exits with status 1 for alerting |
@@ -289,6 +291,7 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 | `POST /api/evaluations`, `GET /api/evaluations[/{id}]`, `/api/evaluations/{id}/report.md` | Start an evaluation (202; one at a time), list them and read progress, download the Markdown report |
 | `POST /api/evaluations/{id}/rerun` | The same request on the evaluation's data snapshot (202) |
 | `GET /api/research`, `/api/research/{dataset}/{cost}/{split}`, `/api/research/training` | Research results and training progress |
+| `GET /api/luck-check` | Whether luck alone could explain the best portfolio, given all that were tried (Hansen's SPA test; `src/service/luck.py`) |
 | `GET /health`, `/api/runs` | Health and job runs (Settings › System) |
 | `GET /api/settings`, `PUT /api/settings` | Automatic trading and new-portfolio defaults, with the auto-trader's last result |
 | `POST /api/run-daily` | Trade the latest finished session now (409 if a run is going, or the server was not started with `serve`) |
