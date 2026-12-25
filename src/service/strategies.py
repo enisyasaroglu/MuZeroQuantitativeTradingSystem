@@ -2091,11 +2091,13 @@ def learned_strategies() -> Dict[str, Strategy]:
     global _LEARNED
     if _LEARNED is None:
         from src.service import ppo_strategy
-        from src.service.muzero_strategy import MuZeroEnsemble, MuZeroStrategy, available_seeds, has_model
+        from src.service.muzero_strategy import MuZeroEnsemble, MuZeroStrategy, MuZeroV2, available_seeds, has_model
 
         _LEARNED = {"muzero": MuZeroStrategy()} if has_model() else {}
         if len(available_seeds()) > 1:
             _LEARNED["muzero_ensemble"] = MuZeroEnsemble()
+        if MuZeroV2.available_years():
+            _LEARNED["muzero_v2"] = MuZeroV2()
         if ppo_strategy.has_model():
             _LEARNED["ppo"] = ppo_strategy.PPOStrategy()
     return _LEARNED
@@ -2144,6 +2146,7 @@ TITLES: Dict[str, str] = {
     "ml_ranker": "ML Ranker", "exp_gradient": "Exponentiated Gradient", "strategy_bandit": "Strategy Bandit",
     "regime_switch": "Market-Conditions Switcher", "steady_core": "Steady Core",
     "quality_value": "Quality Value (S&P 500)", "muzero_ensemble": "MuZero Advanced",
+    "muzero_v2": "MuZero Version Two",
     "multi_trend": "Multi-Speed Trend", "carry": "Cross-Asset Carry", "month_end_flow": "Month-End Rebalancing Flow",
     "turn_of_month": "Turn of the Month",
 }
@@ -2163,7 +2166,8 @@ CATEGORIES: Dict[str, str] = {
     "stock_ranker": "Factor", "quality_value": "Factor",
     "black_litterman": "Bayesian allocation",
     "blend": "Multi-strategy", "steady_core": "Multi-strategy",
-    "muzero": "Machine learning", "muzero_ensemble": "Machine learning", "ppo": "Machine learning",
+    "muzero": "Machine learning", "muzero_ensemble": "Machine learning",
+    "muzero_v2": "Machine learning", "ppo": "Machine learning",
     "ml_ranker": "Machine learning",
     "exp_gradient": "Machine learning",
     "strategy_bandit": "Machine learning", "regime_switch": "Machine learning",

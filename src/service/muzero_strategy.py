@@ -323,3 +323,107 @@ class MuZeroEnsemble(BuiltIn):
         daily = prices.pct_change().iloc[-self.vol_days:] @ mix
         vol = daily.std() * np.sqrt(252)
         return mix * (min(1.0, self.target_vol / vol) if vol > 0 else 1.0)
+
+
+V2_MODEL_DIR = os.environ.get("TRADING_MUZERO_V2_MODEL", os.path.join("models", "muzero_v2"))
+
+
+def excess_returns(adjusted: pd.DataFrame, rate: pd.Series) -> np.ndarray:
+    """Daily log returns above cash. `rate` is the T-bill yield in percent; each day uses the
+    one of the session before, as that day's own is published later."""
+    daily = rate.reindex(adjusted.index.union(rate.index)).ffill().reindex(adjusted.index).shift(1) / 100 / 252
+    return np.log(adjusted).diff().iloc[1:].sub(daily.iloc[1:], axis=0).to_numpy()
+
+
+class MuZeroV2(BuiltIn):
+    """MuZero rebuilt: forecasts six ETFs from what all nine portfolios would have earned, and plans three months ahead.
+
+    Ten small networks turn each ETF's returns over 1 to 12 months and its
+    volatility into expected returns for the next three months. Every path
+    through nine portfolios (cash, equal weight, one ETF, risk parity) is
+    then checked, after trading costs and a charge for the risk of
+    differing from equal weight. Forecasts count only as far as they were
+    right on years the networks did not train on, so without a reliable
+    forecast it holds equal weight. Each year uses a model trained only on
+    earlier years. It narrowly failed its first pre-registered check, so
+    treat it as an experiment.
+    """
+
+    name = "muzero_v2"
+    kind = "learned"
+    uses_context = True
+    REBALANCE = "monthly"
+    required_tickers = ("EEM", "EFA", "GLD", "IEF", "SPY", "TLT")
+    lookback = 253  # 252 daily returns
+    ABOUT = About(
+        principle="Learn a model of the market, then plan on it, as MuZero does. As a small trader's orders do not "
+                  "move prices, what every choice would have earned is known: it learns from all of them, and "
+                  "exact planning replaces the tree search.",
+        strengths=("Holds equal weight instead of cash when it has no reliable forecast",
+                   "Finds a clear pattern planted in fake data, capturing about 90% of what is possible",
+                   "Trained walk-forward: each year's model saw only earlier years"),
+        weaknesses=("Failed its first pre-registered check: on a weak planted pattern it gained 0.09 of Sharpe ratio "
+                    "where 0.105 was needed (docs/evaluations/muzero_v2.md)",
+                    "No better than a plain linear model on the same fake data",
+                    "Six ETFs and monthly decisions give it little to learn from",
+                    "Can put everything in one ETF", "Needs a new model each January"),
+        suits="Unknown: no edge has been shown in any kind of market. It is built to stay near equal weight.",
+        in_practice="Closer to how funds use machine learning than version one: forecast returns, distrust the "
+                    "forecasts, then optimise after costs.",
+        references=("Schrittwieser et al. (2020), Mastering Atari, Go, chess and shogi by planning with a learned "
+                    "model, Nature 588",
+                    "docs/evaluations/muzero_v2.md in this repository"))
+
+    def __init__(self, model_dir: str = V2_MODEL_DIR, rates=None, **params):
+        super().__init__(**params)
+        self.model_dir = model_dir
+        self.years = self.available_years(model_dir)
+        if not self.years:
+            raise ValueError(f"muzero_v2: no trained model in {model_dir}; run python -m scripts.train_muzero_v2")
+        self.model_info = {"model": "muzero_v2", "assets": list(self.required_tickers),
+                           "trained_until": f"{self.years[-1] - 1}-12-31"}
+        self._agents, self._rates, self._rate = {}, rates, None
+
+    @staticmethod
+    def available_years(model_dir: str = V2_MODEL_DIR) -> list:
+        if not os.path.isdir(model_dir):
+            return []
+        return sorted(int(f[:-4]) for f in os.listdir(model_dir) if f.endswith(".pth") and f[:-4].isdigit())
+
+    def editor_code(self):
+        return None
+
+    def agent(self, day: pd.Timestamp):
+        """The newest model trained only on years before this day's."""
+        usable = [year for year in self.years if year <= day.year]
+        if not usable:
+            raise InsufficientHistory(f"muzero_v2 has no model trained before {day.year}")
+        if usable[-1] not in self._agents:
+            from src.agents.muzero_v2 import Agent
+
+            self._agents[usable[-1]] = Agent.load(os.path.join(self.model_dir, f"{usable[-1]}.pth"))
+        return self._agents[usable[-1]]
+
+    def rate(self, day: pd.Timestamp) -> pd.Series:
+        """The T-bill yield, fetched once and again when it ends more than ten days before `day`."""
+        if self._rate is None or self._rate.index[-1] < day - pd.Timedelta(days=10):
+            if self._rates is None:
+                from src.service.alternative import fred_fetcher
+
+                self._rates = fred_fetcher()
+            end = max(day, pd.Timestamp.now().normalize()).date().isoformat()
+            self._rate = self._rates("DTB3", "2000-01-01", end).dropna()
+        return self._rate
+
+    def target_weights(self, prices: pd.DataFrame, context: Optional[StrategyContext] = None) -> pd.Series:
+        if context is None:
+            raise ValueError("muzero_v2 needs the strategy context (current holdings)")
+        assets = list(self.required_tickers)
+        if set(prices.columns) != set(assets):
+            raise ValueError(f"muzero_v2 trades exactly {assets}, got {list(prices.columns)}")
+        if len(prices) < self.lookback:
+            raise InsufficientHistory(f"muzero_v2 needs {self.lookback} days of prices, got {len(prices)}")
+        returns = excess_returns(prices[assets].iloc[-self.lookback:], self.rate(prices.index[-1]))
+        held = context.holdings.reindex(assets).fillna(0.0).to_numpy()
+        weights = self.agent(prices.index[-1]).decide(returns, len(returns) - 1, held)
+        return pd.Series(weights, index=assets).reindex(prices.columns)

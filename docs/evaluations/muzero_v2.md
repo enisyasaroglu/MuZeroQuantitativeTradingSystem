@@ -2,7 +2,7 @@
 
 Written on 2026-12-25, **before version two was built or run.** It fixes the three checks and their pass marks. They are taken in order, and the work stops at the first failure.
 
-**Status:** check 1 run on 2026-12-25. **It just missed the mark, so checks 2 and 3 were not run.** See Results.
+**Status:** check 1 run on 2026-12-25. **It just missed the mark, so checks 2 and 3 were not run.** See Results. It was later replayed on the dashboard as an experiment, at the owner's request: see Exception.
 
 ## Why a version two
 
@@ -87,3 +87,35 @@ Average gain in Sharpe ratio over equal weight, after costs, over ten years. The
 **What this says about version one:** its collapse into one fixed choice was a training failure that can be repaired. Repairing it does not create a signal: a pattern in these six ETFs would have to be stronger than the weak one planted here to be found reliably from 15 years of data. More independent assets would help more than a cleverer agent.
 
 This is research on past data, not investment advice.
+
+## Exception: a comparison on the dashboard (written 2026-12-25, before the run)
+
+The rules above say that no portfolio is created after a failed check. The project's owner asked to see version two next to the other portfolios anyway. So it is replayed from 2 January 2020 as an **experiment**. This does not reverse the verdict: checks 2 and 3 stay unrun, and the result cannot count as a pass, however good it looks.
+
+- **The frozen design, unchanged.** Same six ETFs, inputs, network, planner and settings. Nothing is adjusted after seeing the result.
+- **Walk-forward.** Each year's model is trained only on data up to the end of the year before (2020 to 2026: seven models).
+- **As the platform trades:** at the first session of each month instead of every 21 days, filled at the next close, 0.10% fee and 0.02% slippage, no position limits, interest on cash.
+- **Compared with** equal weight of the same six ETFs (the fair yardstick, as version two is built to beat it), SPY, version one and the other portfolios, over the same dates.
+- **Prediction:** close to equal weight, most likely slightly below it after costs, better than version one, and well behind SPY.
+
+### What happened (added 2026-12-25)
+
+**Version two held equal weight at every one of its 1,755 decisions.** Its forecasts were no use on the years left out of training: it gave them a trust of 0.01 in the 2020 model and 0.00 in all six later ones, where 1 means fully right. So it never backed a forecast.
+
+2 January 2020 to 21 December 2026, the last date all 39 portfolios share. Sharpe ratios are over cash.
+
+| Portfolio | $100,000 became | Return a year | Sharpe | Worst fall |
+|---|---:|---:|---:|---:|
+| SPY | $249,928 | 14.1% | 0.61 | -33.7% |
+| Steady Core | $221,382 | 12.1% | 0.72 | -19.1% |
+| Equal weight, same six ETFs | $154,480 | 6.5% | 0.35 | -23.9% |
+| **Version two** | **$153,835** | **6.4%** | **0.35** | **-24.1%** |
+| MuZero, version one | $117,707 | 2.4% | -0.12 | -7.8% |
+| MuZero Advanced (three copies averaged) | $115,807 | 2.1% | -0.12 | -11.6% |
+
+- **Rank:** 13th of 39 by final value. Version one is 34th.
+- **It beats version one, but not by forecasting.** The gain comes from staying invested in all six funds instead of sitting mostly in cash. Version one also had a 40% limit on each fund, and version two has none.
+- **The predictions held:** close to equal weight and slightly below it, better than version one, well behind SPY.
+- **Checked independently:** monthly equal weight computed from prices alone gives $153,913 on 24 December 2026, against the platform's $154,458 (0.4% apart; the simple version ignores interest on cash and the timing of dividends).
+
+These are simulated days on data used many times before in this project. The portfolio `muzero_v2` stays on the dashboard as an experiment. It needs a new model each January: `python -m scripts.train_muzero_v2 2027`. Until then it uses the 2026 one.

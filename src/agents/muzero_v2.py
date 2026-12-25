@@ -133,6 +133,21 @@ class Agent:
         self.trust = float(torch.clamp((forecast * happened).sum() / (forecast ** 2).sum().clamp(min=1e-12), 0, 1))
         return self
 
+    def save(self, path):
+        torch.save({"mean": torch.tensor(self.mean), "std": torch.tensor(self.std), "average": self.average,
+                    "trust": self.trust, "copies": [model.state_dict() for model in self.copies]}, path)
+
+    @classmethod
+    def load(cls, path):
+        saved, agent = torch.load(path, map_location="cpu", weights_only=True), cls()
+        agent.mean, agent.std = saved["mean"].numpy(), saved["std"].numpy()
+        agent.average, agent.trust, agent.copies = saved["average"], saved["trust"], []
+        for state in saved["copies"]:
+            model = agent.model(len(agent.mean))
+            model.load_state_dict(state)
+            agent.copies.append(model.eval())
+        return agent
+
     def expected(self, returns, day):
         """(months, assets) expected returns, averaged over the copies, as far as they are trusted."""
         x = torch.tensor((inputs(returns, day) - self.mean) / self.std, dtype=torch.float32)[None]
