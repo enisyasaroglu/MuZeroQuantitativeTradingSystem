@@ -1,5 +1,5 @@
 """
-What the trading service can trade: the six research ETFs, three more
+What the trading service can trade: the six research ETFs, 34 more
 ETFs, and about 565 stocks: the S&P 500, the rest of the Nasdaq-100 and
 other major US-listed companies (stock_list.py).
 
@@ -140,6 +140,9 @@ DUK|Duke Energy|Utilities
 PLD|Prologis|Real Estate
 """
 
+COUNTRIES = {"EWJ": "Japan", "EWG": "Germany", "EWU": "United Kingdom", "EWC": "Canada", "EWA": "Australia",
+             "EWH": "Hong Kong", "EWZ": "Brazil", "EWY": "South Korea", "EWT": "Taiwan", "EWW": "Mexico",
+             "EWS": "Singapore", "EWQ": "France", "EWP": "Spain"}
 _ETF_SECTORS = {"equity": "Equity ETF", "bond": "Bond ETF", "commodity": "Commodity ETF"}
 # ETFs the service trades beyond the six research ETFs. SH counts as equity for class
 # limits although it moves opposite to stocks: it is a bet on the stock market.
@@ -154,6 +157,18 @@ _EXTRA_ETFS = (
         ("XLK", "Technology Select Sector SPDR"), ("XLP", "Consumer Staples Select Sector SPDR"),
         ("XLU", "Utilities Select Sector SPDR"), ("XLV", "Health Care Select Sector SPDR"),
         ("XLY", "Consumer Discretionary Select Sector SPDR"))),
+    # The rest of MuZero version three's 34 funds (docs/evaluations/muzero_v3.md).
+    Instrument("MDY", "SPDR S&P MidCap 400", "equity", "etf", "Equity ETF"),
+    Instrument("IWM", "iShares Russell 2000 (small caps)", "equity", "etf", "Equity ETF"),
+    Instrument("IYR", "iShares US Real Estate", "equity", "etf", "Sector ETF"),
+    *(Instrument(t, f"iShares MSCI {n}", "equity", "etf", "Country ETF") for t, n in COUNTRIES.items()),
+    Instrument("LQD", "iShares Investment Grade Corporate Bond", "bond", "etf", "Bond ETF"),
+    Instrument("TIP", "iShares TIPS (inflation-linked bonds)", "bond", "etf", "Bond ETF"),
+    Instrument("SLV", "iShares Silver Trust", "commodity", "etf", "Commodity ETF"),
+    Instrument("DBC", "Invesco DB Commodity Index", "commodity", "etf", "Commodity ETF"),
+    Instrument("USO", "United States Oil Fund", "commodity", "etf", "Commodity ETF"),
+    # A currency; it counts as a commodity for class limits, as gold does.
+    Instrument("FXE", "Invesco CurrencyShares Euro", "commodity", "etf", "Currency ETF"),
 )
 
 
@@ -176,7 +191,9 @@ CORE_STOCKS: List[str] = [line.split("|")[0] for line in _CORE_STOCKS.strip().sp
 # What each ETF adds to a portfolio's description; other ETFs are described by asset class.
 _ETF_SCOPE = {"SPY": "US stocks", "EFA": "international stocks", "EEM": "emerging-market stocks",
               "IEF": "US Treasuries", "TLT": "US Treasuries", "AGG": "US bonds", "BIL": "T-bills",
-              "GLD": "gold", "SH": "short S&P 500",
+              "GLD": "gold", "SH": "short S&P 500", "MDY": "US stocks", "IWM": "US stocks", "IYR": "US sectors",
+              "LQD": "US bonds", "TIP": "US Treasuries", "SLV": "commodities", "DBC": "commodities",
+              "USO": "commodities", "FXE": "currencies", **{t: "single countries" for t in COUNTRIES},
               **{t: "US sectors" for t in ("XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY")}}
 
 

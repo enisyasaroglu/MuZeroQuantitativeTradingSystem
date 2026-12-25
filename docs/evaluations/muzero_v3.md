@@ -2,7 +2,7 @@
 
 Written on 2026-12-25, **before version three was built or run.** It fixes the funds, the inputs, the two checks and their pass marks.
 
-**Status:** rules written, nothing built.
+**Status:** check 1 passed, **check 2 failed** on 2026-12-25. See Results.
 
 ## The question
 
@@ -116,4 +116,56 @@ This is research on past data, not investment advice.
 
 ## Amendments
 
-None.
+1. **2026-12-25, before any code was written or run.** The bent pattern depends on whether the credit spread is above its one-year average, but no input said so, so the network could not have learned it. Both forecasters now also get four inputs that are the same for every fund: how far each economic series is from its one-year average. A linear model cannot use them, as they do not change the ranking of funds.
+2. **Same date, a detail left open above:** what is forecast is each fund's return above the average fund's, in units of its own volatility.
+3. **Same date, after tuning on practice markets 1000-1009 only, before any new market or real data was tried.** The design is frozen:
+   - Weight decay 80 instead of version two's 0.1, with 50 training rounds. Ten combinations were tried, most of them again with trust uncapped. The light setting overfitted: its forecasts pointed the right way but were trusted about three times too little.
+   - Trust may go above 1, as heavy weight decay makes forecasts too small.
+   - The planted drifts are 0.023 (straight) and 0.034 (bent) daily volatilities a day per unit of trend. The rule-knowing trader gains 0.30 from each on markets 2000-2039.
+   - On the practice markets the gains were 0.10 (linear) and 0.14 (network) on the straight pattern, about 0.01 each on the bent one and -0.02 with nothing planted. The rule-knowing trader gained 0.35 on the straight one there, so **a fail of check 1 is likely**.
+
+## Results
+
+### Check 1: passed (2026-12-25)
+
+Average gain in Sharpe ratio over equal weight on the 40 new fake markets, after costs:
+
+| Pattern | Trader who knows the rule | Linear | Network |
+|---|---:|---:|---:|
+| Straight | +0.244 | **+0.137 (t 6.0)** | +0.144 (t 6.7) |
+| Bent | +0.240 | +0.026 (t 1.8) | -0.006 (t -0.4) |
+| None | 0.000 | **-0.024 (t -2.0)** | -0.041 (t -3.1) |
+
+- **Both forecasters pass:** each caught over half of the straight pattern (0.122 was needed) and stayed within 0.05 of equal weight with nothing planted.
+- **The network did not beat the linear model on the bent pattern** (difference -0.032, t -2.0). So **the linear model goes on to real data**, as the rules say.
+- My warning in amendment 3 that a fail was likely was wrong: the ten practice markets had understated it.
+
+
+### Check 2: failed (2026-12-25)
+
+**The linear model held equal weight every month for 17 years, so it did not beat it.** January 2010 to 24 December 2026, after costs, returns above cash:
+
+| | Sharpe | To June 2018 | After | Return a year | Worst fall |
+|---|---:|---:|---:|---:|---:|
+| Equal weight, same 34 funds | 0.506 | 0.518 | 0.497 | 6.2% | -31.9% |
+| **Linear (the candidate)** | **0.506** | **0.518** | **0.497** | **6.2%** | **-31.9%** |
+| Network | 0.500 | 0.490 | 0.511 | 6.1% | -31.9% |
+| Linear, prices only | 0.476 | 0.510 | 0.448 | 5.8% | -34.0% |
+| SPY | 0.745 | 0.886 | 0.648 | 12.0% | -33.8% |
+| Steady Core, traded monthly | 0.822 | 0.890 | 0.768 | 9.4% | -19.1% |
+
+- **All four conditions fail.** The difference from equal weight is exactly zero, also with costs doubled.
+- **Why:** its forecasts were no use on left-out years. Its trust was 0.00 in 15 of the 17 yearly models. In 2017 (0.14) and 2018 (0.44) it had some, but too little to be worth the costs and risk of moving.
+- **Economic data:** the model with prices only trusted itself more (2015 to 2019) and did worse for it. The economic data did not find a signal.
+- **It is not a fault in the code:** with check 1's straight pattern planted in these same real prices, trust rises to between 0.7 and 1.9 in the four models tested from 2014 on (0.12 in the 2010 one).
+- **What it means:** with these inputs, these funds hold no monthly ranking signal even as strong as the weak one planted, or it did not last. A weaker one could still exist and would not be noticed.
+
+**Predictions, checked:** right that the linear model would go on, that check 2 would fail and that SPY would return more.
+
+### On the dashboard
+
+The rules promised a replay from 2 January 2020. As version three chose equal weight at every decision, the portfolio `equal_34_funds` ("34 Funds Equally (version three's choice)") uses the existing equal weight strategy. No trading code was added for a model that failed. It does not retrain, so it is not version three from 2027 on.
+
+It turned $100,000 into $190,481 by 24 December 2026 (9.7% a year, Sharpe 0.49, worst fall -31.6%), against $154,458 for version two, $222,587 for Steady Core and $252,914 for SPY. It is ahead of version two because it holds more stocks (25 of the 34 funds are stock funds), not because of any forecast.
+
+As set out above, nothing is tuned on real data to rescue it. A version four would need a new source of information.
