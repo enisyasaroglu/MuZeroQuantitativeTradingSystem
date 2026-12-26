@@ -170,17 +170,23 @@ def _num(value):
     return value if np.isfinite(value) else None
 
 
+def _wilder(x: pd.Series, n: int = 14) -> pd.Series:
+    """Wilder's moving average, as his RSI, ATR and ADX use."""
+    return x.ewm(alpha=1 / n, adjust=False).mean()
+
+
 def with_indicators(bars: pd.DataFrame) -> pd.DataFrame:
-    """SMA 20/50/200, Bollinger Bands (20, 2), RSI 14 (Wilder) and MACD (12, 26, 9) on closes."""
-    close = bars["close"]
+    """The bars and every indicator the chart can draw, each from that bar and earlier ones only."""
+    close, high, low = bars["close"], bars["high"], bars["low"]
+    volume = bars["volume"].fillna(0.0) if "volume" in bars else pd.Series(0.0, index=bars.index)
     out = bars.copy()
     for days in (20, 50, 200):
         out[f"sma{days}"] = close.rolling(days).mean()
     std = close.rolling(20).std()
     out["bb_upper"], out["bb_lower"] = out["sma20"] + 2 * std, out["sma20"] - 2 * std
     change = close.diff()
-    gain = change.clip(lower=0).ewm(alpha=1 / 14, adjust=False).mean()
-    loss = (-change.clip(upper=0)).ewm(alpha=1 / 14, adjust=False).mean()
+    gain = _wilder(change.clip(lower=0))
+    loss = _wilder(-change.clip(upper=0))
     rsi = 100 - 100 / (1 + gain / loss.replace(0, np.nan))
     rsi[(loss == 0) & (gain > 0)] = 100.0   # only gains
     rsi[(loss == 0) & (gain == 0)] = 50.0   # no movement at all
@@ -188,7 +194,63 @@ def with_indicators(bars: pd.DataFrame) -> pd.DataFrame:
     macd = close.ewm(span=12, adjust=False).mean() - close.ewm(span=26, adjust=False).mean()
     out["macd"], out["macd_signal"] = macd, macd.ewm(span=9, adjust=False).mean()
     out["macd_hist"] = out["macd"] - out["macd_signal"]
+
+    out["ema20"] = close.ewm(span=20, adjust=False).mean()
+    true_range = pd.concat([high - low, (high - close.shift()).abs(), (low - close.shift()).abs()], axis=1).max(axis=1)
+    atr = _wilder(true_range)
+    out["atr_pct"] = 100 * atr / close
+    channel = 2 * _wilder(true_range, 10)
+    out["kc_upper"], out["kc_lower"] = out["ema20"] + channel, out["ema20"] - channel
+    # Donchian: the 20 bars before this one, so a close outside the channel is a breakout.
+    out["dc_upper"], out["dc_lower"] = high.rolling(20).max().shift(), low.rolling(20).min().shift()
+    middle = lambda n: (high.rolling(n).max() + low.rolling(n).min()) / 2  # noqa: E731
+    out["ichi_fast"], out["ichi_slow"] = middle(9), middle(26)
+    out["ichi_a"] = ((out["ichi_fast"] + out["ichi_slow"]) / 2).shift(26)  # drawn 26 bars later, as is usual
+    out["ichi_b"] = middle(52).shift(26)
+    out["supertrend_up"], out["supertrend_down"] = supertrend(bars, true_range)
+    typical = (high + low + close) / 3
+    # VWAP: since the open on intraday bars, over the last 20 bars on daily ones.
+    intraday = len(bars) > 1 and (bars.index[1:] - bars.index[:-1]).min() < pd.Timedelta(hours=12)
+    if intraday:
+        session = (bars.index.tz_convert(MARKET_TZ) if bars.index.tz else bars.index).date
+        paid, shares = (typical * volume).groupby(session).cumsum(), volume.groupby(session).cumsum()
+    else:
+        paid, shares = (typical * volume).rolling(20).sum(), volume.rolling(20).sum()
+    out["vwap"] = paid / shares.where(shares > 0)
+
+    lowest, highest = low.rolling(14).min(), high.rolling(14).max()
+    out["stoch_k"] = (100 * (close - lowest) / (highest - lowest).replace(0, np.nan)).rolling(3).mean()
+    out["stoch_d"] = out["stoch_k"].rolling(3).mean()
+    up, down = high.diff(), -low.diff()
+    plus = 100 * _wilder(up.where((up > down) & (up > 0), 0.0)) / atr.replace(0, np.nan)
+    minus = 100 * _wilder(down.where((down > up) & (down > 0), 0.0)) / atr.replace(0, np.nan)
+    out["di_plus"], out["di_minus"] = plus, minus
+    out["adx"] = _wilder((100 * (plus - minus).abs() / (plus + minus).replace(0, np.nan)).fillna(0.0))
+    flow = typical * volume
+    inflow = flow.where(typical.diff() > 0, 0.0).rolling(14).sum()
+    outflow = flow.where(typical.diff() < 0, 0.0).rolling(14).sum()
+    out["mfi"] = 100 * inflow / (inflow + outflow).replace(0, np.nan)
+    out["obv"] = (np.sign(change).fillna(0.0) * volume).cumsum()
     return out
+
+
+def supertrend(bars: pd.DataFrame, true_range: pd.Series, n: int = 10, width: float = 3.0):
+    """(line while the trend is up, line while it is down): a trailing stop `width` average ranges away
+    that only moves in the trend's direction, and switches side when a close crosses it."""
+    close = bars["close"].to_numpy(dtype=float)
+    middle = ((bars["high"] + bars["low"]) / 2).to_numpy(dtype=float)
+    room = width * _wilder(true_range, n).to_numpy(dtype=float)
+    rising, falling = np.full(len(close), np.nan), np.full(len(close), np.nan)
+    up, floor, ceiling = True, -np.inf, np.inf
+    for i in range(len(close)):
+        if i:
+            floor = max(middle[i] - room[i], floor) if close[i - 1] >= floor else middle[i] - room[i]
+            ceiling = min(middle[i] + room[i], ceiling) if close[i - 1] <= ceiling else middle[i] + room[i]
+            up = close[i] >= floor if up else close[i] > ceiling
+        else:
+            floor, ceiling = middle[i] - room[i], middle[i] + room[i]
+        (rising if up else falling)[i] = floor if up else ceiling
+    return rising, falling
 
 
 def breadth(history: Dict[str, pd.DataFrame]) -> dict:

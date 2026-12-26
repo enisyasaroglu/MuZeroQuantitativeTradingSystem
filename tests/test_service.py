@@ -593,6 +593,22 @@ def test_short_or_old_backtests_are_not_graded():
     assert grade({**summary, "days": 252, "benchmark_sharpe": -0.3})["level"] == "green"  # beat a losing SPY
 
 
+def test_profit_sharpe_and_worst_fall_are_measured_within_each_period():
+    from src.service.analytics import performance
+    from src.service.api import period_stats_of
+
+    equity = [100.0, 200.0, 100.0] + [100.0 + i + (i % 3) for i in range(1, 31)]  # an early fall by half, then a climb
+    days = pd.bdate_range("2026-01-01", periods=len(equity))
+    curve = [{"date": d.date().isoformat(), "equity": e} for d, e in zip(days, equity)]
+    stats = period_stats_of(curve, 100.0)
+    assert stats["1d"] == {"pnl": pytest.approx(equity[-1] - equity[-2]), "sharpe": None,
+                           "max_drawdown": pytest.approx(equity[-1] / equity[-2] - 1)}
+    assert stats["1m"]["pnl"] == pytest.approx(equity[-1] - equity[-22])
+    assert stats["1m"]["sharpe"] == pytest.approx(performance(equity[-22:])["sharpe"])
+    assert stats["1m"]["max_drawdown"] > -0.05 and stats["ytd"]["max_drawdown"] == pytest.approx(-0.5)
+    assert stats["3m"] is None  # younger than the period
+
+
 def test_portfolio_summaries_include_returns_for_every_period():
     from src.service.api import since, summarise
 
@@ -608,6 +624,7 @@ def test_portfolio_summaries_include_returns_for_every_period():
     assert periods["5d"] is None and periods["5y"] is None  # younger than the period
     assert since(curve, 100.0, "2025-01-01") == pytest.approx(0.331)  # from the starting cash
     assert summarise(portfolio, [])["returns"]["ytd"] is None
+    assert summarise(portfolio, [])["period_stats"]["ytd"] is None
 
 
 def test_weekly_and_monthly_portfolios_trade_only_on_the_first_session_of_the_period(settings):

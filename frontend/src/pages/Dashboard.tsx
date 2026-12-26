@@ -4,7 +4,7 @@ import { type FormEvent, type ReactNode, useEffect, useMemo, useRef, useState } 
 import { Link } from "react-router-dom";
 
 import { api } from "../api";
-import { type Overlays, PriceChart, Sparkline } from "../components/PriceChart";
+import { DEFAULT_SHOWN, OVERLAYS, PANELS, PriceChart, type Shown, Sparkline } from "../components/PriceChart";
 import { useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, PortfolioName, Stat, Table } from "../components/ui";
 import { useMarketStream } from "../hooks/useMarketStream";
@@ -293,7 +293,7 @@ function MarketDetail({ symbol, quote, onClose, onChart }: {
         <span className="small muted">{BAR_SIZE[range] ?? "daily bars"}</span>
       </div>
       {history.isError ? <ErrorBox error={history.error} /> : history.data ? (
-        <PriceChart bars={history.data.bars} overlays={{ sma20: false, sma50: true, sma200: true, bollinger: false }} />
+        <PriceChart bars={history.data.bars} />
       ) : <div style={{ height: 600 }}><Loading /></div>}
       <h3 style={{ marginTop: 14 }}>Headlines</h3>
       {news.isError ? <div className="small muted">Headlines are unavailable right now.</div> : !news.data ? <Loading /> : (
@@ -320,8 +320,9 @@ function ChartWidget({ symbol, setSymbol, quote, period: dashboardPeriod }: {
   const [period, setPeriod] = useState<Period>(dashboardPeriod);
   useEffect(() => setPeriod(dashboardPeriod), [dashboardPeriod]);
   const range = CHART_RANGE[period];
-  const [overlays, setOverlays] = stored<Overlays>("qmind-chart-overlays",
-    { sma20: false, sma50: true, sma200: true, bollinger: false });
+  const [chosen, setChosen] = stored<Shown>("qmind-chart-overlays", DEFAULT_SHOWN);
+  // A choice saved before an indicator existed keeps that indicator's default.
+  const shown = useMemo(() => ({ ...DEFAULT_SHOWN, ...chosen }), [chosen]);
   const [input, setInput] = useState(symbol);
   useEffect(() => setInput(symbol), [symbol]);
   const history = useQuery({ queryKey: ["history", symbol, range], queryFn: () => api.history(symbol, range),
@@ -359,16 +360,17 @@ function ChartWidget({ symbol, setSymbol, quote, period: dashboardPeriod }: {
         <span className="small muted">{BAR_SIZE[range] ?? "daily bars"}
           {range === "1d" || range === "5d" ? " · New York time" : ""}</span>
       </div>
-      <div className="row" style={{ marginBottom: 8 }}>
-        <div className="checks small">
-          {(["sma20", "sma50", "sma200", "bollinger"] as const).map((k) => (
-            <label key={k}><input type="checkbox" checked={overlays[k]}
-              onChange={(e) => setOverlays({ ...overlays, [k]: e.target.checked })} />{k === "bollinger" ? "Bollinger" : k.toUpperCase()}</label>
+      {([["On the price", OVERLAYS], ["Below it", PANELS]] as const).map(([title, group]) => (
+        <div key={title} className="checks small" style={{ marginBottom: 8 }} role="group" aria-label={title}>
+          <span className="muted">{title}</span>
+          {group.map((i) => (
+            <label key={i.key} title={i.help}><input type="checkbox" checked={!!shown[i.key]}
+              onChange={(e) => setChosen({ ...shown, [i.key]: e.target.checked })} />{i.label}</label>
           ))}
         </div>
-      </div>
+      ))}
       {history.isError ? <ErrorBox error={history.error} /> : history.data ? (
-        <PriceChart bars={history.data.bars} overlays={overlays} />
+        <PriceChart bars={history.data.bars} shown={shown} />
       ) : <div style={{ height: 600 }}><Loading /></div>}
     </section>
   );
@@ -690,18 +692,25 @@ function Macro() {
   );
 }
 
-/** Totals over the dashboard's period (portfolios younger than it are left out), then each portfolio. */
-function Portfolios({ period }: { period: Period }) {
+/** Everything here follows its time frame, except the equity (now) and the return since the start.
+ *  It starts at the dashboard's period and follows it when that changes, as the chart does. */
+function Portfolios({ period: dashboardPeriod }: { period: Period }) {
+  const [period, setPeriod] = useState<Period>(dashboardPeriod);
+  useEffect(() => setPeriod(dashboardPeriod), [dashboardPeriod]);
   const portfolios = useQuery({ queryKey: ["portfolios"], queryFn: api.portfolios });
   const titleOf = useStrategyTitle();
   const all = (portfolios.data ?? []).filter((p) => p.active);  // paused ones are on the Portfolios page
-  const ranked = portfolios.data && [...all].sort((a, b) => b.equity - a.equity);
+  const ranked = portfolios.data && [...all].sort((a, b) =>
+    (b.returns?.[period] ?? -Infinity) - (a.returns?.[period] ?? -Infinity) || b.equity - a.equity);
   const covered = all.filter((p) => p.returns?.[period] != null);
   const start = covered.reduce((s, p) => s + p.equity / (1 + (p.returns?.[period] ?? 0)), 0);
   const end = covered.reduce((s, p) => s + p.equity, 0);
   const label = PERIOD_LABEL[period];
   return (
-    <Panel title="Your portfolios" extra={<>ranked by equity · <Link to="/portfolios">all portfolios</Link></>}>
+    <Panel title="Your portfolios" extra={<>ranked by {label} return · <Link to="/portfolios">all portfolios</Link></>}>
+      <div style={{ marginBottom: 12 }}>
+        <Segmented value={period} onChange={setPeriod} options={PERIODS} label="Portfolio time frame" />
+      </div>
       {!!all.length && (
         <div className="stats" style={{ marginBottom: 12 }}>
           <div className="stat"><div className="k">Total equity</div><div className="v">{money(all.reduce((s, p) => s + p.equity, 0))}</div></div>
@@ -713,20 +722,26 @@ function Portfolios({ period }: { period: Period }) {
       )}
       {covered.length < all.length && <p className="small muted">Totals leave out {all.length - covered.length} portfolio(s)
         younger than {label}.</p>}
+      {(period === "1d" || period === "5d") && <p className="small muted">Sharpe needs at least a month of days, so it
+        is blank for {label}.</p>}
       <Table rows={ranked} empty="No portfolios yet." columns={[
         { key: "rank", label: "#", render: (p) => <span className="muted">{ranked!.indexOf(p) + 1}</span> },
         { key: "portfolio_id", label: "Portfolio",
           render: (p) => <Link to={`/portfolios/${p.portfolio_id}`}><PortfolioName p={p} /></Link> },
         { key: "strategy", label: "Strategy", render: (p) => titleOf(p.strategy) },
-        { key: "equity", label: "Equity", right: true, render: (p) => money(p.equity) },
-        { key: "period", label: label, right: true, render: (p) => {
+        { key: "equity", label: "Equity now", right: true, render: (p) => money(p.equity) },
+        { key: "pnl", label: `Profit, ${label}`, right: true, render: (p) => {
+          const pnl = p.period_stats?.[period]?.pnl;
+          return <span className={tone(pnl)}>{pnl == null ? "–" : money(pnl)}</span>;
+        } },
+        { key: "period", label: `Return, ${label}`, right: true, render: (p) => {
           const r = p.returns?.[period];
           return <span className={tone(r)}>{signedPct(r, period === "1d" ? 2 : 1)}</span>;
         } },
+        { key: "sharpe", label: `Sharpe, ${label}`, right: true, render: (p) => num(p.period_stats?.[period]?.sharpe) },
+        { key: "drawdown", label: `Worst fall, ${label}`, right: true, render: (p) => pct(p.period_stats?.[period]?.max_drawdown) },
         { key: "total_return", label: "Since start", right: true,
           render: (p) => <span className={tone(p.total_return)}>{signedPct(p.total_return)}</span> },
-        { key: "sharpe", label: "Sharpe", right: true, render: (p) => num(p.sharpe) },
-        { key: "drawdown", label: "Drawdown", right: true, render: (p) => pct(-p.drawdown) },
       ]} />
     </Panel>
   );

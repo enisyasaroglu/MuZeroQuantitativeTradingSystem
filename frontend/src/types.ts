@@ -152,6 +152,7 @@ export interface PortfolioSummary extends Performance {
   cash: number;
   drawdown: number;
   returns?: Record<PeriodKey, number | null>;  // null: the portfolio is younger than the period
+  period_stats?: Record<PeriodKey, { pnl: number; sharpe: number | null; max_drawdown: number } | null>;
 }
 
 export interface EquityRow {
@@ -472,23 +473,14 @@ export interface MarketSnapshot {
   error: string | null;
 }
 
-export interface Bar {
-  time: string | number;
-  open: number;
-  high: number;
-  low: number;
-  close: number;
-  volume: number | null;
-  sma20: number | null;
-  sma50: number | null;
-  sma200: number | null;
-  bb_upper: number | null;
-  bb_lower: number | null;
-  rsi: number | null;
-  macd: number | null;
-  macd_signal: number | null;
-  macd_hist: number | null;
-}
+/** One bar and its indicators, named as in the server's market.with_indicators. */
+export type Bar = { time: string | number; open: number; high: number; low: number; close: number; volume: number | null }
+  & Partial<Record<IndicatorField, number | null>>;
+
+export type IndicatorField = "sma20" | "sma50" | "sma200" | "ema20" | "bb_upper" | "bb_lower" | "kc_upper" | "kc_lower"
+  | "dc_upper" | "dc_lower" | "ichi_fast" | "ichi_slow" | "ichi_a" | "ichi_b" | "supertrend_up" | "supertrend_down"
+  | "vwap" | "rsi" | "macd" | "macd_signal" | "macd_hist" | "stoch_k" | "stoch_d" | "adx" | "di_plus" | "di_minus"
+  | "atr_pct" | "mfi" | "obv";
 
 export interface History {
   symbol: string;

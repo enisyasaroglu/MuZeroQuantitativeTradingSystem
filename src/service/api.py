@@ -54,7 +54,7 @@ Market and alternative data (dashboard)
     GET    /api/market/snapshot                  latest quotes: indices, sectors, volatility, every tradable asset
     GET    /api/market/stream                    the same, pushed as server-sent events whenever it refreshes
     GET    /api/market/intraday                  today's 5-minute path of the main indices
-    GET    /api/market/history/{symbol}?range=   OHLCV bars with SMA, Bollinger, RSI and MACD
+    GET    /api/market/history/{symbol}?range=   OHLCV bars with every chart indicator (market.with_indicators)
     GET    /api/market/breadth                   advancers/decliners, % above moving averages, movers
     GET    /api/alt/macro                        FRED: rates, curve, credit, inflation, labour, sentiment, growth
     GET    /api/alt/news?symbol=                 headlines with a word-list tone score
@@ -92,7 +92,7 @@ from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
-from src.service.analytics import (TRADING_DAYS, expected_risk, performance, realised_risk, risk_free_daily,
+from src.service.analytics import (MIN_DAYS, TRADING_DAYS, expected_risk, performance, realised_risk, risk_free_daily,
                                    trading_activity)
 from src.service.alternative import macro_snapshot
 from src.service.backtest import BENCHMARK, BacktestError, grade, load_history, run_backtest
@@ -120,6 +120,7 @@ from src.service.market_data import MAX_STALENESS_DAYS, MarketData, last_finishe
 from src.service.risk_overview import overview as risk_overview
 from src.service.store import Store
 from src.service.strategies import BUILT_IN, all_strategies, canonical_name, describe, get_strategy
+from src.utils.metrics import max_drawdown
 
 log = logging.getLogger("trading.api")
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
@@ -369,6 +370,28 @@ def period_returns_of(curve: list, initial: float) -> Dict[str, Optional[float]]
     return out
 
 
+def period_stats_of(curve: list, initial: float, risk_free=0.0) -> Dict[str, Optional[dict]]:
+    """Profit, Sharpe and worst fall within each dashboard period; None when the portfolio is younger.
+    Under a month of days (MIN_DAYS) a Sharpe is noise, so it is left out. `risk_free`: annual, one per day."""
+    from src.service.market import PERIODS
+
+    values = [initial] + [row["equity"] for row in curve]
+    rates = np.broadcast_to(risk_free, len(curve))
+    spans = {key: days if len(curve) > days else None for key, days in PERIODS.items()}
+    spans["ytd"] = sum(row["date"] >= curve[-1]["date"][:4] + "-01-01" for row in curve) if curve else None
+    out = {}
+    for key, days in spans.items():
+        if not days:
+            out[key] = None
+            continue
+        part = values[-1 - days:]
+        found = performance(part, rates[-days:])
+        sharpe = found.get("sharpe") if days >= MIN_DAYS else None
+        out[key] = {"pnl": part[-1] - part[0], "max_drawdown": float(max_drawdown(part)),
+                    "sharpe": sharpe if sharpe is not None and math.isfinite(sharpe) else None}
+    return out
+
+
 def summarise(portfolio: dict, curve: list, rates: Optional[Callable] = None) -> dict:
     """`rates` fetches a FRED series; Sharpe and Sortino are then measured over the
     T-bill rate, as in backtests and evaluations (0% without it)."""
@@ -397,6 +420,7 @@ def summarise(portfolio: dict, curve: list, rates: Optional[Callable] = None) ->
         "cash": curve[-1]["cash"] if curve else portfolio["initial_cash"],
         "drawdown": curve[-1]["drawdown"] if curve else 0.0,
         "returns": period_returns_of(curve, portfolio["initial_cash"]),
+        "period_stats": period_stats_of(curve, portfolio["initial_cash"], risk_free),
         # An undefined ratio (e.g. Sortino before any losing day) is sent as null: JSON has no NaN.
         **{k: v if math.isfinite(v) else None for k, v in performance(values, risk_free).items()},
     }
@@ -1271,8 +1295,7 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         rows = []
         for stamp, row in table.iterrows():
             point = {"time": stamp.date().isoformat() if daily else int(stamp.timestamp())}
-            for column in ("open", "high", "low", "close", "volume", "sma20", "sma50", "sma200", "bb_upper",
-                           "bb_lower", "rsi", "macd", "macd_signal", "macd_hist"):
+            for column in table.columns:
                 value = row.get(column)
                 point[column] = None if value is None or pd.isna(value) else float(value)
             rows.append(point)

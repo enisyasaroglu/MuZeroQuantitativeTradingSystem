@@ -75,6 +75,52 @@ def test_indicators_match_their_definitions():
     assert rising["rsi"].iloc[-1] > 99  # only gains
 
 
+def wavy(days=300, seed=5):
+    rng = np.random.default_rng(seed)
+    bars = ohlcv(100 * np.cumprod(1 + rng.normal(0, 0.01, days)))
+    bars["high"] = bars["close"] * (1 + rng.uniform(0, 0.02, days))
+    bars["low"] = bars["close"] * (1 - rng.uniform(0, 0.02, days))
+    bars["volume"] = rng.uniform(1e6, 2e6, days)
+    return bars
+
+
+def test_advanced_indicators_match_their_definitions():
+    bars = wavy()
+    last, high, low, close = with_indicators(bars).iloc[-1], bars["high"], bars["low"], bars["close"]
+    assert last["dc_upper"] == high.iloc[-21:-1].max() and last["dc_lower"] == low.iloc[-21:-1].min()
+    assert last["ichi_fast"] == (high.iloc[-9:].max() + low.iloc[-9:].min()) / 2
+    assert last["ichi_b"] == (high.iloc[-78:-26].max() + low.iloc[-78:-26].min()) / 2
+    typical, volume = (high + low + close).iloc[-20:] / 3, bars["volume"].iloc[-20:]
+    assert last["vwap"] == pytest.approx((typical * volume).sum() / volume.sum())
+    raw = [100 * (close.iloc[i] - low.iloc[i - 13:i + 1].min())
+           / (high.iloc[i - 13:i + 1].max() - low.iloc[i - 13:i + 1].min()) for i in (297, 298, 299)]
+    assert last["stoch_k"] == pytest.approx(np.mean(raw))
+    assert last["obv"] == pytest.approx((np.sign(close.diff().fillna(0)) * bars["volume"]).sum())
+    table = with_indicators(bars)
+    for column in ("adx", "di_plus", "di_minus", "mfi", "stoch_k"):
+        assert table[column].dropna().between(0, 100).all()
+
+
+def test_indicators_never_use_later_bars():
+    bars = wavy()
+    pd.testing.assert_frame_equal(with_indicators(bars.iloc[:250]), with_indicators(bars).iloc[:250])
+
+
+def test_trend_indicators_follow_a_trend_and_supertrend_switches_when_it_turns():
+    table = with_indicators(ohlcv(np.r_[np.linspace(100, 200, 100), np.linspace(200, 120, 60)]))
+    assert table["supertrend_up"].iloc[99] < table["close"].iloc[99] and np.isnan(table["supertrend_down"].iloc[99])
+    assert table["supertrend_down"].iloc[-1] > table["close"].iloc[-1] and np.isnan(table["supertrend_up"].iloc[-1])
+    assert table["di_plus"].iloc[99] > table["di_minus"].iloc[99] and table["adx"].iloc[99] > 25
+    assert table["di_minus"].iloc[-1] > table["di_plus"].iloc[-1]
+
+
+def test_intraday_vwap_starts_again_each_session():
+    bars = pd.concat([wavy(10).set_axis(pd.date_range(f"2026-12-{day} 14:30", periods=10, freq="30min", tz="UTC"))
+                      for day in (22, 23)])
+    first = bars.iloc[10]
+    assert with_indicators(bars)["vwap"].iloc[10] == pytest.approx((first["high"] + first["low"] + first["close"]) / 3)
+
+
 def test_breadth_counts_the_market():
     history = {"UP": ohlcv(np.linspace(100, 200, 260)), "DOWN": ohlcv(np.linspace(200, 100, 260)),
                "FLAT": ohlcv([100.0] * 260)}
