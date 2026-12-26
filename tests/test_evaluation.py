@@ -155,7 +155,8 @@ def test_a_kill_switch_is_reported(tmp_path):
 def test_the_markdown_report_has_every_section(result):
     text = report_markdown(result[0], "Test")
     for heading in ("# Test", "## Read this first", "## Summary", "## Rolling 3-month windows", "## Walk-forward",
-                    "## Regimes: trend", "## Monte Carlo: possible futures", "### 5 years", "## Costs",
+                    "## Regimes: trend", "## Monte Carlo: possible futures", "### 5 years",
+                    "## Kelly: how much to bet", "## Costs",
                     "## Sensitivity to settings"):
         assert heading in text
 
@@ -362,6 +363,28 @@ def test_monte_carlo_futures_are_paired_and_add_up():
     fan = mc["fan"]
     assert len(fan["months"]) == len(fan["series"]["SPY"]["50"]) and fan["months"][-1] == 60
     assert monte_carlo(series, paths=400, block=20, seed=0) == mc  # reproducible
+
+
+def test_kelly_bets_the_edge_over_the_variance_and_nothing_without_a_clear_edge():
+    from src.service.evaluation import kelly, kelly_report
+
+    rng = np.random.default_rng(3)
+    noise = rng.normal(0, 0.01, 2500)
+    noise = (noise - noise.mean()) / noise.std(ddof=1) * 0.01
+    clear, weak = noise + 0.0010, noise + 0.0001
+    assert kelly(clear) == pytest.approx(10) and kelly(np.zeros(100)) == 0
+
+    # The full bet is the one that would have grown the money fastest.
+    growth = {f: np.log1p(f * clear).sum() for f in (5, 10, 15)}
+    assert max(growth, key=growth.get) == 10
+
+    rf = np.full(2500, 0.0001)
+    report = kelly_report({"clear": clear, "weak": weak, "losing": -clear}, rf, samples=300, block=20, seed=0)
+    assert report["clear"]["ci"][0] < 10 < report["clear"]["ci"][1] and report["clear"]["cautious"] == 1  # capped
+    assert report["weak"]["full"] > 0 and report["weak"]["cautious"] == 0
+    assert report["losing"]["cautious"] == 0 and report["losing"]["at_full"] is None
+    crash = np.append(clear, -0.5)  # a bet above 2x loses everything that day, never more
+    assert kelly_report({"x": crash}, np.append(rf, 0), 200, 20, 0)["x"]["at_full"]["max_drawdown"] == -1
 
 
 def test_an_evaluation_includes_monte_carlo_unless_switched_off(result):

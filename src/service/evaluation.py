@@ -29,6 +29,9 @@ Analyses, all computed from those runs:
                 period's real daily returns (the same days for every series):
                 the spread of 1, 3 and 5-year results, the worst falls, and
                 the chances of losing money, of a 20% fall and of trailing SPY
+  kelly         how much money the Kelly criterion would put in each strategy,
+                how uncertain that is, what betting it all would have done, and
+                a cautious size: half of the interval's low end, never borrowing
   costs         the same runs with costs multiplied (0x = before costs)
   sensitivity   each setting varied one at a time around its value
 
@@ -240,8 +243,35 @@ def annual_stats(returns: pd.Series, rf: pd.Series) -> dict:
             "sharpe": sharpe(returns, rf.reindex(returns.index).to_numpy()), "days": int(len(returns))}
 
 
-def block_bootstrap(series: Dict[str, np.ndarray], samples: int, block: int, seed: int) -> Dict[str, np.ndarray]:
-    """Sharpe of each series on the same resampled days (circular blocks of
+def kelly(excess) -> float:
+    """Kelly's share of the money for daily returns over cash: mean / variance. Above 1 means borrowing."""
+    excess = np.asarray(excess, dtype=float)
+    variance = excess.var(ddof=1) if len(excess) > 1 else 0.0
+    return 0.0 if variance < 1e-24 else float(excess.mean() / variance)
+
+
+def kelly_report(excess: Dict[str, np.ndarray], rf: np.ndarray, samples: int, block: int, seed: int) -> dict:
+    """Kelly's bet on each series, its 95% block-bootstrap interval, and a cautious size.
+
+    Kelly grows money fastest only when the edge is known exactly. It is not, so the cautious size
+    is half of the interval's low end, between 0 and 1: no edge that is clear, no bet. `at_full` is
+    what holding the full bet, rebalanced daily and borrowing at the T-bill rate, would have done."""
+    draws = block_bootstrap(excess, samples, block, seed, kelly)
+    out = {}
+    for key, values in excess.items():
+        full, ci = kelly(values), interval(draws[key])
+        row = {"full": full, "ci": ci, "cautious": float(np.clip(ci[0] / 2, 0.0, 1.0)), "at_full": None}
+        if full > 0:
+            path = np.maximum(rf + full * values, -1.0)  # a loss cannot exceed all the money
+            row["at_full"] = {"annual_return": float(np.prod(1 + path) ** (TRADING_DAYS / len(path)) - 1),
+                              "max_drawdown": max_drawdown(path)}
+        out[key] = row
+    return out
+
+
+def block_bootstrap(series: Dict[str, np.ndarray], samples: int, block: int, seed: int,
+                    measure: Callable[[np.ndarray], float] = sharpe) -> Dict[str, np.ndarray]:
+    """`measure` (Sharpe) of each series on the same resampled days (circular blocks of
     consecutive days, which keeps short-range dependence); paired, so
     differences between series can be read from the same draws."""
     rng = np.random.default_rng(seed)
@@ -251,7 +281,7 @@ def block_bootstrap(series: Dict[str, np.ndarray], samples: int, block: int, see
         starts = rng.integers(0, n, size=int(np.ceil(n / block)))
         idx = ((starts[:, None] + np.arange(block)[None, :]) % n).ravel()[:n]
         for key, values in series.items():
-            out[key][i] = sharpe(values[idx])
+            out[key][i] = measure(values[idx])
     return out
 
 
@@ -567,9 +597,8 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
 
     # Summary with bootstrap intervals (paired: the same resampled days for every series).
     # Sharpe is of returns over cash, so the bootstrap resamples excess returns.
-    draws = block_bootstrap({**{k: (v - rf).to_numpy() for k, v in returns.items()},
-                             BENCHMARK: (bench - rf).to_numpy()},
-                            spec.bootstrap_samples, spec.bootstrap_block, spec.seed)
+    excess = {**{k: (v - rf).to_numpy() for k, v in returns.items()}, BENCHMARK: (bench - rf).to_numpy()}
+    draws = block_bootstrap(excess, spec.bootstrap_samples, spec.bootstrap_block, spec.seed)
     trials = trials_tried(store, [trial_key(p[0].strategy, p[2], spec.tickers) for p in plans])
     report["provenance"]["trials"] = trials
     summary = []
@@ -643,6 +672,8 @@ def evaluate(spec: EvaluationSpec, store: Store, market_data: Optional[MarketDat
         report["monte_carlo"] = monte_carlo({**{k: v.to_numpy() for k, v in returns.items()},
                                              BENCHMARK: bench.to_numpy()},
                                             spec.monte_carlo_paths, spec.bootstrap_block, spec.seed)
+
+    report["kelly"] = kelly_report(excess, rf.to_numpy(), spec.bootstrap_samples, spec.bootstrap_block, spec.seed)
 
     # Stress.
     events = []
@@ -857,6 +888,20 @@ def report_markdown(report: dict, title: str = "Strategy evaluation") -> str:
                              f"{_pct(r['annual_return']['95'])} | {_pct(r['max_drawdown']['50'])} | "
                              f"{_pct(r['max_drawdown']['5'])} | {r['p_loss']:.0%} | {r['p_drawdown_20']:.0%} | "
                              f"{'–' if behind is None else format(behind, '.0%')} |")
+    if report.get("kelly"):
+        lines += ["", "## Kelly: how much to bet", "",
+                  "Kelly = average return over cash / variance: the share of the money that would have grown it "
+                  "fastest. Above 1x means borrowing. The cautious size is half of the low end of the range, from 0% "
+                  "to 100%. It rests on this period's returns, and picking the best of many strategies "
+                  "still flatters it.", "",
+                  "| Strategy | Full Kelly | 95% range | Return a year at full Kelly | Worst fall at full Kelly | "
+                  "Cautious size |", "|---|---|---|---|---|---|"]
+        for label in [*labels, BENCHMARK]:
+            k = report["kelly"][label]
+            full = k["at_full"] or {}
+            lines.append(f"| {label} | {k['full']:.1f}x | {k['ci'][0]:.1f}x to {k['ci'][1]:.1f}x | "
+                         f"{_pct(full.get('annual_return'))} | {_pct(full.get('max_drawdown'))} | "
+                         f"{k['cautious']:.0%} |")
     lines += ["", "## Costs", "", "| Strategy | Costs x | Return | Sharpe | Costs paid |", "|---|---|---|---|---|"]
     for c in report["costs"]:
         lines.append(f"| {c['label']} | {c['multiplier']:g} | {_pct(c['total_return'])} | {_num(c['sharpe'])} | "

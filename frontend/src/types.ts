@@ -638,6 +638,10 @@ export interface EvaluationReport {
   }[];
   regimes: { definitions: Record<string, string> } & Record<string, Record<string, Record<string, AnnualStats>>>;
   monte_carlo?: MonteCarloReport;
+  kelly?: Record<string, {
+    full: number; ci: [number, number]; cautious: number;
+    at_full: { annual_return: number; max_drawdown: number } | null;
+  }>;
   stress: {
     events: ({ name: string; start: string; end: string; description: string; days: number }
       & Record<string, WindowStats | string | number>)[];

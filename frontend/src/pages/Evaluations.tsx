@@ -61,6 +61,28 @@ function Status({ item }: { item: EvaluationItem }) {
     <span className="small muted">{item.message}</span></span>;
 }
 
+// ---------- Kelly ----------
+
+function Kelly({ kelly, rows }: { kelly: NonNullable<EvaluationReport["kelly"]>; rows: string[] }) {
+  const times = (v: number) => `${num(v, 1)}x`;
+  return (
+    <Panel title="Kelly: how much to bet" extra="average return over cash ÷ variance">
+      <p className="small muted">Full Kelly is the share of your money that would have grown it fastest, if you had known the
+        edge exactly. Above 1x means borrowing. Nobody knows the edge exactly, so the cautious size is half of the low end of the
+        range, from 0% to 100%. It rests on this period's returns, and picking the best of many strategies still flatters it.</p>
+      <Table rows={rows} columns={[
+        { key: "label", label: "Strategy", wrap: true, render: (l) => l },
+        { key: "full", label: "Full Kelly", right: true, render: (l) => times(kelly[l].full) },
+        { key: "cautious", label: "Cautious size", right: true, render: (l) => pct(kelly[l].cautious, 0) },
+        { key: "ci", label: "95% range", right: true, render: (l) => `${times(kelly[l].ci[0])} to ${times(kelly[l].ci[1])}` },
+        { key: "return", label: "Return / year at full", right: true,
+          render: (l) => signedPct(kelly[l].at_full?.annual_return) },
+        { key: "fall", label: "Worst fall at full", right: true, render: (l) => pct(kelly[l].at_full?.max_drawdown, 0) },
+      ]} />
+    </Panel>
+  );
+}
+
 // ---------- the request ----------
 
 function StrategyRow({ value, onChange, onRemove }: {
@@ -335,6 +357,7 @@ function Report({ item, report }: { item: EvaluationItem; report: EvaluationRepo
       </div>
 
       {report.monte_carlo && <MonteCarlo mc={report.monte_carlo} labels={labels} benchmark={p.benchmark} />}
+      {report.kelly && <Kelly kelly={report.kelly} rows={[...labels, p.benchmark]} />}
 
       <Panel title="Stress" extra="crises inside the period, and each strategy's worst 20 trading days">
         <Table rows={report.stress.events} empty="No listed crisis falls inside this period." columns={[
