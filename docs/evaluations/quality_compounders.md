@@ -186,7 +186,7 @@ Code: `src/service/quality_compounders.py`, `scripts/quality_compounders_test.py
 
 A separate recalculation, sharing no code with the strategy, chose the same companies at all 52 reviews and gave the same figures for the strategy and the control.
 
-**The Danaher and Ventas price errors (Amendment 2) are also in version four's data,** and probably in earlier stock tests that used Yahoo's adjusted prices. Those tests have not been rerun.
+**The Danaher and Ventas price errors (Amendment 2) were also in version four's and Quality Value's data.** Both were corrected and rerun later the same day: neither verdict changes. The correction now lives in the price loader (`src/service/market_data.py`), and this test gives identical figures with it. The valuation and overextended-stock tests cover the same years and have not been rerun.
 
 ### What follows
 

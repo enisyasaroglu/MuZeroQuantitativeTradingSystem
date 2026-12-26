@@ -149,6 +149,8 @@ Prediction: 2–5% a year, below SPY recently, costs eat the bounce, might pass 
 
 It trailed the control by **1.5 points a year** on average, t-statistic **−0.82**. It beat SPY's return but with more risk, and the control, with no picking at all, beat both; that gap over SPY is survivorship and equal weighting, not skill. It lagged by 4.8 points a year in 2012–2020 (t −2.21) and led by 3.5 since 2021 (t 1.09, not distinguishable from luck). On average 192 of 431 scored stocks qualified and 32% of the portfolio changed a month. One of 565 SEC files was unavailable (ICICI Bank, not an S&P 500 member). Report: `quality_value.report.md`.
 
+**Correction, 2026-12-26: nothing changes.** Yahoo's prices were wrong on two spin-off days: Danaher (5 July 2016, a false +61%) and Ventas (18 August 2015, a false -24%). They are now corrected in the price loader and this test was rerun with the same rules. Quality Value held neither company, so its result is identical; the control moves by less than 0.01 points a year. A scan of every stock's prices since December 2007 found no other clear error of these two kinds.
+
 Prediction: beats SPY on raw return, within 2 points of the control, t below 1.5, fails. **Right.**
 
 ### Check

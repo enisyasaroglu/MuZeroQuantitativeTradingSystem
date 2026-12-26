@@ -83,6 +83,39 @@ class MarketData(Protocol):
     def history(self, tickers: Sequence[str], start: date, end: date) -> PriceHistory: ...
 
 
+def repair(history: PriceHistory) -> PriceHistory:
+    """Correct two spin-off days Yahoo gets wrong, each only while its error is there: Danaher's Fortive
+    (5 July 2016) is counted as both a split and a dividend, a false +61%, and Ventas's Care Capital
+    (18 August 2015) has its split ratio upside down, a false -24%."""
+    def there(ticker, day):
+        return ticker in history.close and day in history.close.index and history.close.index[0] < day
+
+    adjusted, close, splits = history.adjusted.copy(), history.close.copy(), history.splits
+    dividends = None if history.dividends is None else history.dividends.copy()
+    bars = None if history.bars is None else {k: v.copy() for k, v in history.bars.items()}
+    if splits is None or dividends is None:
+        return history
+    splits = splits.copy()
+
+    day = pd.Timestamp("2016-07-05")
+    if there("DHR", day) and splits.at[day, "DHR"] > 0 and dividends.at[day, "DHR"] > 0.1 * close.at[day, "DHR"]:
+        dividends.at[day, "DHR"] = 0.0
+        past = adjusted.index < day
+        moved = (adjusted["DHR"] / adjusted["DHR"].shift(1) / (close["DHR"] / close["DHR"].shift(1))).at[day]
+        adjusted.loc[past, "DHR"] *= moved
+
+    day = pd.Timestamp("2015-08-18")
+    if there("VTR", day) and 0 < splits.at[day, "VTR"] < 1:
+        ratio, past = splits.at[day, "VTR"], close.index < day
+        splits.at[day, "VTR"] = 1 / ratio
+        for frame in [adjusted, close, dividends] + [bars[k] for k in ("open", "high", "low") if bars]:
+            frame.loc[past, "VTR"] *= ratio ** 2
+        if bars:
+            bars["volume"] = bars["volume"].astype(float)
+            bars["volume"].loc[past, "VTR"] /= ratio ** 2
+    return replace(history, adjusted=adjusted, close=close, bars=bars, dividends=dividends, splits=splits)
+
+
 class YahooMarketData:
     """Yahoo Finance daily bars (free; fine for paper trading, not for money)."""
 
@@ -99,8 +132,8 @@ class YahooMarketData:
         dividends = (raw["Dividends"].reindex(columns=list(tickers)).fillna(0.0) if "Dividends" in raw
                      else pd.DataFrame(0.0, index=raw.index, columns=list(tickers)))
         splits = raw["Stock Splits"].reindex(columns=list(tickers)) if "Stock Splits" in raw else None
-        return PriceHistory(adjusted=raw["Adj Close"][list(tickers)], close=raw["Close"][list(tickers)], bars=bars,
-                            dividends=dividends, splits=splits)
+        return repair(PriceHistory(adjusted=raw["Adj Close"][list(tickers)], close=raw["Close"][list(tickers)],
+                                   bars=bars, dividends=dividends, splits=splits))
 
 
 def session_final_at(day: date) -> datetime:

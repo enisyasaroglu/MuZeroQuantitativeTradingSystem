@@ -24,8 +24,6 @@ from src.service.valuation import fetch_facts
 from src.service.valuation_backtest import month_ends, scores_on, yield_panel
 
 FACTS, PANEL = "data/raw/buffett/facts.pkl", "data/raw/buffett/panel.pkl"
-# Two spin-off days Yahoo adjusts wrongly, and what the shares really returned (Amendment 2).
-REPAIRS = {("DHR", "2016-07-05"): 71.276596 / 68.771202, ("VTR", "2015-08-18"): (1 - 0.236) / 0.8757 ** 2}
 FIRST, FIRST_REVIEW, END = "2008-01-01", "2013-12-01", "2026-12-24"
 
 
@@ -60,11 +58,6 @@ class Market:
     def __init__(self, facts, panel, barred=(), without_sector=None):
         members = {i.ticker: i.sector for i in INSTRUMENTS if i.kind == "stock" and i.group == "S&P 500"}
         prices = panel["adjusted"].ffill()
-        for (ticker, day), growth in REPAIRS.items():
-            at = prices.index.get_loc(day)
-            path = prices[ticker].to_numpy().copy()
-            path[:at] *= path[at] / path[at - 1] / growth
-            prices[ticker] = path
         self.days, self.prices = prices.index, prices.to_numpy()
         self.column = {t: k for k, t in enumerate(prices.columns)}
         self.sectors = {t: s for t, s in members.items() if t in facts and t in self.column and t not in barred

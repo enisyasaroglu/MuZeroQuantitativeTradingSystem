@@ -232,3 +232,18 @@ The short side made money in one year of twelve: 2022, +6.5%. It lost most in 20
 - **No version four portfolio, and no short selling in the paper portfolios,** as the rules say.
 - **The control is not a discovery.** Holding every scored stock above SPY's 200-day average beat SPY's Sharpe ratio with half the worst fall, but it holds only companies that survived to today, was not a candidate, and earned less than SPY.
 - **Four MuZero-style designs have now failed to beat a simple alternative.** A fifth on daily prices and valuations is not worth building.
+
+### Correction, 2026-12-26: both verdicts stand
+
+Yahoo's prices were wrong on two spin-off days: Danaher (5 July 2016, a false +61%) and Ventas (18 August 2015, a false -24%). They are now corrected in the price loader. Only those two daily returns were changed in this test's saved data, and both checks were rerun with the same code and settings. The tables above are the original run.
+
+| | Original | Corrected |
+|---|---:|---:|
+| Check 1, linear: straight / by market / none | +0.204 / +0.238 / -0.017 | +0.204 / +0.238 / -0.017 |
+| Check 1, network: straight / by market / none | +0.178 / +0.215 / -0.021 | +0.181 / +0.216 / -0.020 |
+| Check 2, plain rule's Sharpe | 0.346 | 0.346 |
+| Check 2, linear model's and control's Sharpe | 0.751 | 0.751 |
+| Linear model's trust | 0 every year | 0 every year |
+| Plain rule's short side, a year above cash | -3.45% | -3.44% |
+
+No Sharpe ratio in the check 2 table moves by more than 0.002.

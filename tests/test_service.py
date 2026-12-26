@@ -863,3 +863,26 @@ def test_an_unreachable_fred_is_not_retried_on_every_page(tmp_path):
     for _ in range(3):
         assert all("sharpe" in p for p in api.get("/api/portfolios").json())
     assert len(calls) == 1  # remembered for 10 minutes
+
+
+def test_two_wrong_spin_offs_are_corrected_and_nothing_else():
+    from src.service.market_data import repair
+    days = pd.DatetimeIndex(["2015-08-17", "2015-08-18", "2015-08-19", "2016-07-01", "2016-07-05", "2016-07-06"])
+    close = pd.DataFrame({"DHR": [60.0, 60, 60, 68.77, 71.28, 71.47], "VTR": [70.0, 53.5, 54, 60, 60, 60],
+                          "SPY": 100.0}, days)
+    adjusted, zero = close.copy(), close * 0.0
+    adjusted.loc[days[:4], "DHR"] *= 0.643
+    dividends, splits = zero.copy(), zero.copy()
+    dividends.at[days[4], "DHR"], splits.at[days[4], "DHR"], splits.at[days[1], "VTR"] = 24.5, 1.319, 0.8757
+    bars = {k: close.copy() for k in ("open", "high", "low", "volume")}
+    wrong = PriceHistory(adjusted, close, bars, dividends, splits=splits)
+    fixed = repair(wrong)
+    moves = fixed.adjusted.pct_change()
+    assert moves.at[days[4], "DHR"] == pytest.approx(71.28 / 68.77 - 1) and fixed.dividends.at[days[4], "DHR"] == 0
+    assert moves.at[days[1], "VTR"] == pytest.approx(53.5 / 70 / 0.8757 ** 2 - 1)
+    # The price traded at the time (rescaled by the later split) is unchanged.
+    assert fixed.close.at[days[0], "VTR"] * fixed.splits.at[days[1], "VTR"] == pytest.approx(70 * 0.8757)
+    others = moves.drop(index=[days[1], days[4]])
+    pd.testing.assert_frame_equal(others, wrong.adjusted.pct_change().drop(index=[days[1], days[4]]))
+    pd.testing.assert_frame_equal(repair(fixed).adjusted, fixed.adjusted)
+    assert wrong.close.at[days[0], "VTR"] == 70
