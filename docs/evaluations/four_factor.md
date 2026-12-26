@@ -2,7 +2,7 @@
 
 Written on 2026-12-26, **before the strategy was built or run.** It fixes the companies, the rules, the test and its pass marks.
 
-**Status:** agreed on 2026-12-26 and fixed from then on. Nothing had been built.
+**Status:** rules agreed on 2026-12-26 and fixed from then on, before anything was built. **Tested the same day: it fails all five pass marks.** Results are at the end.
 
 ## The question
 
@@ -114,4 +114,101 @@ This is research on past data, not investment advice.
 
 ## Amendments
 
-None.
+1. **2026-12-26, before any result was seen:** details the rules left open.
+   - The last review is 30 September 2026. December 2026 has not ended, so it has no review.
+   - "The best two fifths" of a sector means twice its number of places. If more held companies than places are still in it, the best of them stay.
+   - Return on capital is limited to between -100% and 100%. A bank or insurer with no equity or negative equity is left out.
+   - A company held that can no longer be ranked is sold at that review.
+   - A company needs a full year of prices. Twelve months is 252 trading days, one month is 21.
+   - Sharpe ratios use daily returns above the Treasury bill rate.
+2. **2026-12-26, after the first run:** a small bug fixed. Companies with exactly the same value score were being separated by rounding noise instead of counting as equal. A separate recalculation found it. The test was run again with the fix: the Sharpe ratio moves from 0.902 to 0.901 and the share of random portfolios beaten from 8.9% to 6.7%. The results below are from the corrected run. The verdict is the same in both.
+
+## Results (2026-12-26)
+
+Code: `src/service/four_factor.py`, `scripts/four_factor_test.py`.
+
+**It fails all five pass marks.** 3 January 2012 to 24 December 2026, after costs:
+
+| | A year | Volatility | Sharpe | To June 2019 | After | Double costs | Worst fall | Alpha (t) | Beta |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| **Four Factor** | **15.2%** | 15.0% | **0.90** | 1.35 | 0.63 | 0.89 | **-36.1%** | +2.6% (1.6) | 0.83 |
+| Control: all ranked companies, equally | 18.7% | 17.1% | 0.99 | 1.39 | 0.76 | 0.98 | -36.8% | +3.9% (3.0) | 0.98 |
+| SPY | 14.4% | 16.6% | 0.79 | 1.04 | 0.66 | – | -33.7% | – | 1.00 |
+
+- **Did it beat SPY on return? Yes, by 0.8 points a year, but that is not evidence.** Holding every company on the same list beat SPY by 4.3 points without choosing anything, because the list leaves out companies that failed or left the index.
+- **Did the choice of companies matter? It hurt.** It beat 6.7% of the 1,000 random portfolios on Sharpe ratio (their median 0.96) and none of them on return (median 18.2% a year).
+- **How sure is that?** It trailed the control by 3.3 points a year on average (t -2.5). Part of that is simply taking less risk. The 95% interval of the Sharpe difference is -0.23 to +0.08, so on risk-adjusted terms it could still be luck.
+- **Mark 5** fails on the worst fall only: the Sharpe ratio is above SPY's, the fall is deeper.
+
+### The banks' real funds
+
+These hold no hindsight: companies that later failed were in them.
+
+| Fund | Since | A year | SPY | Sharpe | SPY | Worst fall | SPY |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Goldman Sachs (GSLC) | Sep 2015 | 13.4% | 14.4% | 0.68 | 0.72 | -33.7% | -33.7% |
+| JP Morgan (JPUS) | Sep 2015 | 11.7% | 14.7% | 0.62 | 0.73 | -38.7% | -33.7% |
+| BlackRock (LRGF) | Apr 2015 | 11.9% | 13.4% | 0.59 | 0.67 | -36.0% | -33.7% |
+
+**All three earned less than SPY, with a lower Sharpe ratio.** This agrees with our test.
+
+### Each factor alone
+
+| | A year | Sharpe | Worst fall |
+|---|---:|---:|---:|
+| Value | 17.4% | 0.87 | -41.3% |
+| Momentum | 20.6% | 1.05 | -35.4% |
+| Quality | 17.9% | 0.98 | -34.6% |
+| Low risk | 13.7% | 0.85 | -36.5% |
+| Control | 18.7% | 0.99 | -36.8% |
+
+**Momentum was the only one above the control. It is not promoted,** as the rules say: it is the best of four looked at afterwards, and it was not compared with random portfolios. Combining did not help: the mix is below the control, and low risk gave up the most return.
+
+### Also reported
+
+| Year | Four Factor | Control | SPY |
+|---|---:|---:|---:|
+| 2012 | 14.8% | 21.9% | 14.0% |
+| 2013 | 31.6% | 41.7% | 32.3% |
+| 2014 | 21.3% | 19.2% | 13.5% |
+| 2015 | 6.1% | 3.3% | 1.2% |
+| 2016 | 13.4% | 19.6% | 12.0% |
+| 2017 | 26.7% | 27.7% | 21.7% |
+| 2018 | -3.5% | -1.9% | -4.6% |
+| 2019 | 30.6% | 34.4% | 31.2% |
+| 2020 | 5.9% | 22.6% | 18.3% |
+| 2021 | 28.6% | 30.7% | 28.7% |
+| 2022 | -7.5% | -11.7% | -18.2% |
+| 2023 | 12.5% | 24.3% | 26.2% |
+| 2024 | 21.0% | 22.1% | 24.9% |
+| 2025 | 13.6% | 17.8% | 17.7% |
+| 2026 | 20.3% | 19.0% | 9.8% |
+
+- **It missed the rebounds:** its largest gaps to the control are 2020 (-16.7 points) and 2023 (-11.8). It did better in weak years, 2015 and 2022.
+- **Trading:** 134% of the portfolio a year (control 53%), 14% of companies replaced at each review. Costs explain little.
+- **Kelly,** cautious size: strategy 100%, control 100%, SPY 88%.
+- **Monte Carlo, 5 years:** chance of a 20% fall 42%, control 51%, SPY 54%. Chance of a loss 2%, 1% and 3%.
+
+### The predictions
+
+| Predicted | Happened |
+|---|---|
+| Beats SPY on return, mostly from missing failed companies | Right |
+| Within 1.5 points a year of the control | **Wrong:** 3.5 behind |
+| Slightly smaller volatility and worst fall than the control | Right |
+| Sharpe ratio within 0.05 of the control's | **Wrong:** 0.08 below |
+| Beats 40 to 85% of random portfolios | **Wrong:** 6.7% |
+| Does not pass rule 4 | Right |
+| Low risk alone has the smallest worst fall | **Wrong:** quality does |
+| Value alone has the lowest return | **Wrong:** low risk does |
+| At least two of the three real funds earned less than SPY | Right: all three |
+
+### Check
+
+A separate recalculation, with its own measuring, choosing and trading code and an earlier price download, chose the same companies at all 60 reviews and gave the same figures. Both use the platform's code for reading company filings.
+
+### What follows
+
+- **Nothing is changed to rescue it.** It is not added to the paper portfolios.
+- **Choosing large US companies by published recipes has now failed three times here** (Quality Value, Quality Compounders, Four Factor), and the banks' own funds lagged SPY too.
+- **What it did do** is lower the ups and downs. [Steady Core](steady_core.md) did that with a much smaller worst fall (about -19% in the same years) and a Sharpe ratio of 0.85, using index funds only, so its figure is not flattered by missing failed companies as the 0.90 here is.
