@@ -64,6 +64,8 @@ def month_returns(returns, day, month):
 class Model(torch.nn.Module):
     """The same small network for every ETF, so it cannot learn that one of them won."""
 
+    steps = MONTHS  # how often the learned model steps forward
+
     def __init__(self, features, hidden=HIDDEN):
         super().__init__()
         self.represent = torch.nn.Sequential(torch.nn.Linear(features, hidden), torch.nn.Tanh())
@@ -75,7 +77,7 @@ class Model(torch.nn.Module):
         """(batch, assets, features) -> (batch, months, assets) expected returns, each in units
         of that ETF's monthly volatility, so that wild ETFs do not drown out calm ones."""
         state, months = self.represent(x), []
-        for _ in range(MONTHS):
+        for _ in range(self.steps):
             months.append(self.reward(state).squeeze(-1))
             state = torch.tanh(state + self.dynamics(state))
         return torch.stack(months, dim=1)

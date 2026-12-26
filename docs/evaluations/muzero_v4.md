@@ -2,7 +2,7 @@
 
 Written on 2026-12-25, **before version four was built or run.** It fixes the stocks, the rules, the two checks and their pass marks.
 
-**Status:** agreed on 2026-12-26 and fixed from then on. Nothing had been built.
+**Status:** rules agreed on 2026-12-26 and fixed from then on, before anything was built. **Finished the same day: check 1 passed by the linear model, check 2 failed by both candidates.** Results are at the end.
 
 ## The question
 
@@ -141,4 +141,94 @@ This is research on past data, not investment advice.
 
 ## Amendments
 
-None.
+### 1. Details the rules left open (2026-12-26, before check 1 and before any real result)
+
+The rules above are unchanged. These are the choices needed to turn them into code.
+
+- **Position sizes:** a position is set to its size when it opens and then left to grow or shrink. A stock kept after four weeks is set back to its size, and its stop starts again from that price.
+- **If kept positions have grown,** new ones are made smaller rather than borrowing.
+- **The control** is reset to equal weights each week.
+- **After a stop,** the stock cannot be shorted again until the first weekly check at least four weeks later. The stop belongs to the plain rule only.
+- **The model's forecast** is made of four weekly ones, and the best and worst 30 are ranked on their sum. A scored stock without a full year of history is held at the average forecast.
+- **What a short costs on average:** the planner assumes the average stock keeps rising as it did in the training years, so a short must be forecast to do worse than that, plus the borrowing fee, to be worth it.
+- **Fake markets:** drawn from stocks with a full price history that were scored at least once. This leaves out QUBT, a penny stock with unusable old prices; it was never scored, so it cannot be traded on real data either. The made-up value scores match the real ones in average, spread and month-to-month correlation (0.94).
+- **Planted strength:** 0.065 (straight) and 0.068 (by market) of a stock's daily volatility per unit of signal, which gave the rule-knowing trader +0.29 and +0.30 on markets 2000-2039. In a falling market the bad half's push is three times as strong and the good half has none.
+- **One stock is missing:** IBN, as the SEC has no usable file for it. 564 stocks remain.
+
+**Tuned on markets 1000-1009 only, then frozen:**
+
+| Setting | Before | Frozen |
+|---|---:|---:|
+| Network's weight decay | 80 | 30 |
+| Linear model's weight decay | 80 | 80 |
+| Trust | the slope on left-out years | the slope x (1 - 6 / t²), never below zero |
+
+The new trust is cut when the slope could be luck. On the practice markets it reduced the loss with nothing planted from -0.06 to -0.02 for the linear model, and left its planted gains as they were.
+
+## Results (2026-12-26)
+
+Code: `src/agents/muzero_v4.py`, `scripts/muzero_v4_data.py`, `scripts/muzero_v4_checks.py`. Each check was run once.
+
+### Check 1: passed
+
+Gain in Sharpe ratio over the control, on markets 0-39:
+
+| | Straight | By market | None |
+|---|---:|---:|---:|
+| Knows the rule | +0.286 | +0.322 | 0 |
+| **Linear** | **+0.204** (t 8.8) | +0.238 | -0.017 |
+| Network (MuZero-style) | +0.178 (t 8.2) | +0.215 | -0.021 |
+| Network minus linear | -0.026 (t -3.8) | -0.024 (t -2.9) | -0.004 |
+
+Both pass, with at least half of the rule-knowing trader's gain and almost no loss when nothing is planted. The network is slightly *worse* than the linear model, so **the linear model went on and nothing here is called MuZero.**
+
+### Check 2: failed
+
+January 2015 to 24 December 2026, after costs. Market down on 113 of 626 weeks.
+
+| | Sharpe | First half | Second half | Double costs | A year | Worst fall | Alpha (t) |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Plain rule | 0.35 | 0.20 | 0.49 | 0.23 | 6.7% | -33.7% | +4.0% (0.8) |
+| Linear model | 0.75 | 0.75 | 0.76 | 0.71 | 11.0% | -18.0% | +4.0% (1.4) |
+| Control: same timing, no picking | 0.75 | 0.75 | 0.76 | 0.71 | 11.0% | -18.0% | +4.0% (1.4) |
+| SPY | 0.67 | 0.69 | 0.65 | – | 13.2% | -33.7% | – |
+
+- **Plain rule: fails all five.** Its Sharpe ratio is below the control's with 95% confidence (difference -0.76 to -0.05).
+- **Linear model: fails.** Its trust was zero in every year, so it held the control exactly and never shorted. It gained nothing over it.
+
+**Zero trust was checked, as a fault could look the same.** The inputs have no gaps, and the same code trades on the fake markets. On the real left-out years its forecasts' slope had a t-statistic between -2.0 and +2.1, negative in six of twelve years and zero in one. Trust needs about 2.4. The model refused to bet on noise, as designed. It would also refuse a real but weak edge.
+
+**The long and short sides of the plain rule,** a year above cash:
+
+| | |
+|---|---:|
+| Long side | +9.2% (control +9.0%, with far less trading) |
+| Short side | **-3.5%** |
+| Short side without 2022 | -4.4% |
+
+The short side made money in one year of twelve: 2022, +6.5%. It lost most in 2019 (-9.9%), 2023 (-8.5%) and 2020 (-7.8%), when prices rebounded.
+
+**Also reported**
+- **Kelly:** cautious size 0% for the plain rule and for its short side, 94% for the control, 43% for SPY.
+- **Kelly-sized from 2018:** worse for the control (Sharpe 0.20 against 0.68) and SPY (0.19 against 0.63); the plain rule stayed in cash. The sizes start from three years of results, too few for a range that does not include zero, so they sit in cash for long stretches.
+- **Monte Carlo, 5 years:** chance of a 20% fall 78% for the plain rule, 24% for the control, 64% for SPY. Chance of a loss 16%, 2% and 4%.
+- **Trading:** the plain rule trades 15 times its value a year, the control 4.
+- **Plain rule from 2012:** Sharpe 0.55, SPY 0.79.
+- **Steady Core, January 2015 to 8 December 2026,** from its saved report, so roughly comparable: Sharpe 0.83, 11.2% a year, worst fall about -17%. SPY measured the same way: 0.73.
+
+### The predictions
+
+| Predicted | Happened |
+|---|---|
+| Linear passes check 1; the network does not clearly beat it | Right. The network was worse |
+| Both fail check 2 | Right |
+| Plain rule within 0.15 of the control's Sharpe | **Wrong:** 0.41 below |
+| Plain rule below SPY | Right |
+| The short side loses, 2022 its best year | Right |
+| The short side's cautious Kelly size is 0% | Right |
+
+### What follows
+
+- **No version four portfolio, and no short selling in the paper portfolios,** as the rules say.
+- **The control is not a discovery.** Holding every scored stock above SPY's 200-day average beat SPY's Sharpe ratio with half the worst fall, but it holds only companies that survived to today, was not a candidate, and earned less than SPY.
+- **Four MuZero-style designs have now failed to beat a simple alternative.** A fifth on daily prices and valuations is not worth building.

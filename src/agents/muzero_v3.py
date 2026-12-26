@@ -87,13 +87,49 @@ def month_returns(returns, day, month):
 class Linear(torch.nn.Module):
     """The one to beat: a plain linear forecast of each month."""
 
+    steps = MONTHS
+
     def __init__(self, features):
         super().__init__()
-        self.reward = torch.nn.Linear(features, MONTHS)
+        self.reward = torch.nn.Linear(features, self.steps)
         torch.nn.init.zeros_(self.reward.weight)
 
     def forward(self, x):
         return self.reward(x).transpose(1, 2)
+
+
+def train(model_class, x, target, ready, near, epochs=EPOCHS, weight_decay=WEIGHT_DECAY):
+    """Ten copies, each fitted without one fifth of the decisions, then what they said about those and
+    what happened. `near`: decisions this close share days with the left-out ones."""
+    x, target, mask = (torch.tensor(a, dtype=torch.float32) for a in (x, target, ready[:, None].astype(float)))
+    size = mask.sum(dim=2, keepdim=True)
+
+    def forecast(model, rows):
+        """Against the average fund, as the target is."""
+        guess = model(x[rows]) * mask[rows]
+        return (guess - guess.sum(dim=2, keepdim=True) / size[rows]) * mask[rows]
+
+    copies, said, happened = [], [], []
+    fold = np.minimum(np.arange(len(x)) * FOLDS // len(x), FOLDS - 1)
+    for seed in range(COPIES):
+        out = np.flatnonzero(fold == seed % FOLDS)
+        rows = np.r_[0:max(out[0] - near, 0), min(out[-1] + 1 + near, len(x)):len(x)]
+        torch.manual_seed(seed)
+        model = model_class(x.shape[-1])
+        weights = [p for n, p in model.named_parameters() if n.endswith("weight")]
+        biases = [p for n, p in model.named_parameters() if n.endswith("bias")]
+        optimiser = torch.optim.AdamW([{"params": weights, "weight_decay": weight_decay},
+                                       {"params": biases, "weight_decay": 0.0}], lr=LEARNING_RATE)
+        for _ in range(epochs):
+            loss = ((forecast(model, rows) - target[rows]) ** 2).sum() / mask[rows].sum()
+            optimiser.zero_grad()
+            loss.backward()
+            optimiser.step()
+        copies.append(model.eval())
+        with torch.no_grad():
+            said.append(forecast(model, out))
+        happened.append(target[out])
+    return copies, torch.cat(said), torch.cat(happened)
 
 
 class Agent:
@@ -114,36 +150,7 @@ class Agent:
         earned = np.where(ready[:, None], earned, 0.0)
         target = np.where(ready[:, None], (earned - earned.sum(axis=2, keepdims=True) / count) / vol[:, None], 0.0)
         x = np.where(ready[..., None], (x - self.mean) / self.std, 0.0)
-        x, target, mask = (torch.tensor(a, dtype=torch.float32) for a in (x, target, ready[:, None].astype(float)))
-        size = mask.sum(dim=2, keepdim=True)
-
-        def forecast(model, rows):
-            """Against the average fund, as the target is."""
-            guess = model(x[rows]) * mask[rows]
-            return (guess - guess.sum(dim=2, keepdim=True) / size[rows]) * mask[rows]
-
-        self.copies, said, happened = [], [], []
-        fold = np.minimum(np.arange(len(x)) * FOLDS // len(x), FOLDS - 1)
-        near = MONTHS * STEP // every + 1  # decisions this close share days with the left-out ones
-        for seed in range(COPIES):
-            out = np.flatnonzero(fold == seed % FOLDS)
-            rows = np.r_[0:max(out[0] - near, 0), min(out[-1] + 1 + near, len(x)):len(x)]
-            torch.manual_seed(seed)
-            model = self.model(x.shape[-1])
-            weights = [p for n, p in model.named_parameters() if n.endswith("weight")]
-            biases = [p for n, p in model.named_parameters() if n.endswith("bias")]
-            optimiser = torch.optim.AdamW([{"params": weights, "weight_decay": WEIGHT_DECAY},
-                                           {"params": biases, "weight_decay": 0.0}], lr=LEARNING_RATE)
-            for _ in range(EPOCHS):
-                loss = ((forecast(model, rows) - target[rows]) ** 2).sum() / mask[rows].sum()
-                optimiser.zero_grad()
-                loss.backward()
-                optimiser.step()
-            self.copies.append(model.eval())
-            with torch.no_grad():
-                said.append(forecast(model, out))
-            happened.append(target[out])
-        said, happened = torch.cat(said), torch.cat(happened)
+        self.copies, said, happened = train(self.model, x, target, ready, MONTHS * STEP // every + 1)
         self.trust = float(torch.clamp((said * happened).sum() / (said ** 2).sum().clamp(min=1e-12), min=0))
         return self
 
