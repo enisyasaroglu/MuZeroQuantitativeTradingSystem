@@ -2,7 +2,7 @@
 
 Written on 2026-12-26, **before the strategy was built or run.** It fixes the data, the rules, the test and its pass marks.
 
-**Status:** agreed on 2026-12-26 and fixed from then on. Nothing had been built, and the main data had not been downloaded.
+**Status:** agreed on 2026-12-26 and fixed from then on. Nothing had been built, and the main data had not been downloaded. **Built and run the same day: both versions fail.** See Results.
 
 ## The question
 
@@ -118,4 +118,90 @@ The nine sector funds and SPY come from Yahoo, as in earlier tests.
 
 ## Amendments
 
-None.
+1. **2026-12-26, before any result was seen:** details the rules left open.
+   - The library's value-weighted returns are used: larger companies count for more, as in the sector funds.
+   - Each period starts from cash. The first check is the last session of the week before it begins. Earlier days are used only for the signals.
+   - An empty place is filled only from the three strongest (or weakest) industries, never from the fourth or fifth.
+   - Ties in strength go to the industry listed first.
+   - "Same timing" gives each industry above its average an equal share of all the money (one twelfth, or one ninth for the funds), and is reset whenever the set changes.
+   - A random stand-in stays until the industry it stands for is sold. No industry is held twice, or bought and sold short at once.
+   - Doubled trading costs double the fee and slippage, not the borrowing cost.
+   - A year is counted as its real number of sessions, because old years had more.
+   - The short side's t-statistic uses monthly sums. "Joined" means the three periods' daily returns end to end, period 3 on the sector funds.
+   - Library data ends on 30 October 2026, so the repeat of period 3 on 12 industries ends there.
+
+## Results (added 2026-12-26, after the run)
+
+**Both versions fail.** Picking strong industries worked until 1998. Since 2000, on funds that could really be bought, it did worse than holding all nine, and worse than most random picks.
+
+| Sharpe ratio after costs | 1927-1963 | 1963-1998 | 2000-2026 |
+|---|---:|---:|---:|
+| **Long** | 0.79 | **0.59** | 0.24 |
+| **Long and short** | 0.76 | 0.35 | 0.02 |
+| All industries | 0.53 | 0.53 | **0.46** |
+| Same timing, no picking | **0.82** | 0.55 | 0.43 |
+| US market (SPY from 2000) | 0.48 | 0.48 | 0.40 |
+
+| Return a year (worst fall) | 1927-1963 | 1963-1998 | 2000-2026 |
+|---|---:|---:|---:|
+| **Long** | 13.8% (-70.5%) | 13.4% (-35.1%) | 4.5% (-36.6%) |
+| **Long and short** | 12.7% (-59.0%) | 9.8% (-40.2%) | 1.2% (-36.8%) |
+| All industries | 10.1% (-83.7%) | 12.8% (-46.9%) | 8.9% (-53.3%) |
+| Same timing, no picking | 10.7% (-44.9%) | 11.3% (-29.0%) | 5.9% (-18.1%) |
+| US market (SPY from 2000) | 9.0% (-84.1%) | 12.2% (-48.2%) | 8.1% (-55.2%) |
+
+**Did it beat SPY on return since 2000? No:** 4.5% a year for Long and 1.2% for Long and short, against 8.1%.
+
+### The pass marks
+
+| Mark | Long | Long and short |
+|---|---|---|
+| 1. Beats both controls in each period | **No:** only in 1963-1998 | **No:** in no period |
+| 2. The same with costs doubled | **No:** in no period (0.73, 0.50, 0.17) | **No** (0.66, 0.20, -0.09) |
+| 3. Beats 95% of random portfolios, periods joined | **Yes:** 99.6% | **Yes:** 99.5% |
+| 4. Beats SPY since 2000 on Sharpe ratio and worst fall | **No:** smaller fall, lower Sharpe ratio | **No:** the same |
+| 5. Beats Long in each period | - | **No:** in no period |
+| 6. Short sales make money, t of at least 2 | - | **No:** -2.6% a year, t -2.96 |
+
+"Promising, not proven" needed marks 1, 3 and 4, so neither version is that either.
+
+### What it shows
+
+- **The pattern was real, then went away.** Long beat 99.8% and 99.5% of the random portfolios in the two older periods, but only **7.2%** since 2000. Mark 3 passes only because 71 old years outweigh 27 recent ones.
+- **The 12 library industries say much the same since 2000:** Long 0.39, all industries 0.47, same timing 0.52. So the sector funds are not the reason.
+- **The 200-day rule did much of the work again.** Without any picking it had a higher Sharpe ratio than Long in two of the three periods. But since 2000 it returned less than SPY (5.9% against 8.1% a year), with a far smaller worst fall. It was a control, so this is not a passed test.
+- **Short sales lost in all three periods:** -1.2%, -3.5% and -3.3% a year. They gained in long crashes and gave much back in the rebounds:
+
+| Short side, daily results added up | |
+|---|---:|
+| Sep 1929 to Jun 1932 | +78.2% |
+| Jul 1932 to Dec 1933 | -53.1% |
+| 1937 | +18.6% |
+| 1973-1974 | +22.2% |
+| 1987 | -7.9% |
+| 2000-2002 | +4.2% |
+| 2008 | +19.2% |
+| 2009 | -8.3% |
+| 2020 | -5.5% |
+| 2022 | +2.7% |
+
+- **None of the three strength measures alone** beat either control since 2000 (0.18, 0.26 and 0.27).
+- **Over all years joined,** Long's Sharpe ratio was 0.57, against 0.50 for all industries and 0.63 for same timing. Neither gap is clear: the 95% ranges are -0.08 to +0.22 and -0.15 to +0.04.
+- **Alpha of Long:** +7.3% a year in 1927-1963 (t 3.7), +2.2% in 1963-1998 (t 1.7), -0.5% since 2000 (t -0.3).
+- **Trading:** Long traded about 9 times its value a year, and Long and short about 13. **Cautious Kelly since 2000** is 0% for both, meaning no money. A five-year loss came up in 24% and 42% of the Monte Carlo runs, against 14% for SPY.
+
+### Predictions, checked
+
+- Long beats both controls in periods 1 and 2: **half wrong.** In period 1 it lost narrowly to same timing.
+- Long beats at least 95% of the random portfolios over all years: **right.**
+- Long fails in period 3 and overall: **right,** and below both controls and SPY.
+- Short sales lose overall, gain in 1929-32 and 2008, and lose in the rebounds: **right.**
+- Long and short is below Long in at least two periods: **right,** in all three.
+
+### How it was checked
+
+The strategy was first run on made-up prices: with nothing planted it sat in the middle of the random portfolios (49%), and with real trends planted it beat all of them. The two strategies and two controls were then recalculated for every period with separate code. All Sharpe ratios, returns, worst falls and short results matched.
+
+### What happens now
+
+As agreed, no setting is changed to rescue it, it is not added to the platform, and no short selling feature is built.
