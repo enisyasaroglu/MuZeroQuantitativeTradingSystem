@@ -40,3 +40,7 @@ runs/
 logs/training/
 logs/evaluation/*/
 data/service/
+
+# The compiled C++ engine (built from cpp/)
+cpp/build/
+cpp/*.so

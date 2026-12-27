@@ -28,6 +28,10 @@ jobs:
       - name: Lint
         run: ruff check .
 
+      # Without it, tests/test_cpp_engine.py is skipped.
+      - name: Compile the C++ engine
+        run: cmake -S cpp -B cpp/build -DPython_EXECUTABLE="$(which python)" && cmake --build cpp/build
+
       # Synthetic data only: no download, network or trained model needed.
       - name: Test
         run: pytest -q

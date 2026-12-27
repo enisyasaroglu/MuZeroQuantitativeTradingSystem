@@ -94,6 +94,7 @@ src/env/, src/agents/, src/networks/
                  Research: trading environments and the MuZero, PPO and SAC agents
 main_*.py, evaluate.py
                  Research: training and pre-registered evaluation
+cpp/             Optional C++ version of the backtest loop, with a guide and a benchmark
 docs/            service.md (the platform), findings.md (the research), evaluations/ and results/ (reports)
 tests/           Automated tests
 ```
