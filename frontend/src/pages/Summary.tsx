@@ -33,6 +33,8 @@ const TESTS: { idea: string; how: string; passed: boolean; result: string }[] = 
     result: "15.2% a year, but holding all the same stocks equally made 18.7%" },
   { idea: "Industry Swing", how: "Buy strong industries, short weak ones", passed: false,
     result: "Worked until 1998. Since 2000: 4.5% a year, SPY 8.1%" },
+  { idea: "MuZero, version five", how: "An AI that holds more in calm markets, less in wild ones", passed: false,
+    result: "7.0% a year since 2000, SPY 8.3%. Worst fall 31% against 54%. The wildest weeks paid the most" },
   { idea: "MuZero, versions two to four", how: "An AI that forecasts and plans ahead", passed: false,
     result: "It learned planted patterns, but found none it could use in real prices" },
   { idea: "Market-Conditions Switcher", how: "A different strategy for each kind of market", passed: false,
