@@ -41,6 +41,7 @@ from src.execution.broker import SimulatedBroker
 from src.execution.orders import Fill, Order, Side
 from src.service.alpaca import BUY_FRACTION, FINAL, KEY_ENV, SECRET_ENV, AlpacaPaper, in_order_window
 from src.service.config import PortfolioConfig, Settings
+from src.service.exchange_calendar import previous_session
 from src.service.market_data import (DataError, MarketData, PriceHistory, clean_history, last_finished_session,
                                      session_final_at, suspect_prices)
 from src.service.rebalance import plan_orders
@@ -447,6 +448,27 @@ def missed_sessions(store: Store, portfolio_id: str, history: PriceHistory) -> l
         return []
     index = history.close.index
     return list(index[(index > pd.Timestamp(last)) & (index < index[-1])])
+
+
+def trading_record(store: Store, now: datetime, sessions: int = 20) -> List[dict]:
+    """For each of the latest finished sessions, how many active portfolios traded it on the day
+    ("live"), had it filled in later, are still missing it, or skipped it for good (later sessions
+    are already recorded, as after a pause). Each portfolio counts from its first live day, so the
+    simulated history before that is not reported as missed."""
+    days = [last_finished_session(now)]
+    while len(days) < sessions:
+        days.append(previous_session(days[-1] - timedelta(days=1)))
+    record = [{"date": d.isoformat(), "live": 0, "filled": 0, "missing": 0, "skipped": 0} for d in reversed(days)]
+    for portfolio in store.list_portfolios(active_only=True):
+        source = {row["date"]: row["source"] for row in store.equity_curve(portfolio["portfolio_id"])}
+        first = min((d for d, s in source.items() if s == "live"), default=None)
+        for day in record:
+            if first is not None and day["date"] >= first:
+                if day["date"] in source:
+                    day["live" if source[day["date"]] == "live" else "filled"] += 1
+                else:
+                    day["missing" if day["date"] > max(source) else "skipped"] += 1
+    return record
 
 
 def run_daily(store: Store, settings: Settings, market_data: MarketData,

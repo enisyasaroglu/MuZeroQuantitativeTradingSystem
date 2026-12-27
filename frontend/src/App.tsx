@@ -1,6 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import {
-  Calculator, Database, Scale, Layers, LayoutGrid, LogIn, type LucideIcon, Settings as SettingsIcon, ShieldCheck,
+  Calculator, Database, Scale, Layers, LayoutGrid, LogIn, type LucideIcon, Presentation, Settings as SettingsIcon, ShieldCheck,
   UserRound, Wallet,
 } from "lucide-react";
 import { lazy, Suspense } from "react";
@@ -21,6 +21,7 @@ import Risk from "./pages/Risk";
 import Settings, { Access, Trading, User } from "./pages/Settings";
 import Strategies from "./pages/Strategies";
 import StrategyLibrary from "./pages/StrategyLibrary";
+import Summary from "./pages/Summary";
 import System from "./pages/System";
 import TradePlanner from "./pages/TradePlanner";
 import Valuation from "./pages/Valuation";
@@ -33,6 +34,7 @@ type NavItem = { to: string; label: string; icon: LucideIcon; end?: boolean };
 /** The sections. Risk sits beside Portfolios, not inside it: limits are set and enforced independently. */
 const NAV: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutGrid, end: true },
+  { to: "/summary", label: "Summary", icon: Presentation },
   { to: "/portfolios", label: "Portfolios", icon: Wallet },
   { to: "/risk", label: "Risk", icon: ShieldCheck },
   { to: "/planner", label: "Trade planner", icon: Calculator },
@@ -83,6 +85,7 @@ export default function App() {
       <main className="main">
         <Routes>
           <Route path="/" element={<Dashboard />} />
+          <Route path="/summary" element={<Summary />} />
           <Route path="/portfolios" element={<Overview />} />
           <Route path="/portfolios/new" element={<NewPortfolio />} />
           <Route path="/portfolios/:id" element={<PortfolioPage />} />

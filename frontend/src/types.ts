@@ -381,6 +381,14 @@ export interface Health {
   accounts?: number;  // how many accounts exist (older servers leave it out)
 }
 
+export interface TradingRecord {
+  /** How many active portfolios traded each session on the day, had it filled in later, still miss it
+   *  (the next run fills it in), or skipped it for good. */
+  days: { date: string; live: number; filled: number; missing: number; skipped: number }[];
+  automatic: boolean;
+  error: string | null;
+}
+
 export interface RunLog {
   id: number;
   portfolio_id: string;

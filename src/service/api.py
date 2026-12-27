@@ -65,6 +65,7 @@ Research (offline experiments: MuZero, PPO, SAC, baselines)
     GET    /api/research/training                learning curves of the training runs
 Operations
     GET    /health, /api/runs, /api/providers
+    GET    /api/trading-record                   the last 20 sessions: traded on the day, filled in later, missing
     GET    /api/settings                         Settings page values, automatic-trading status
     PUT    /api/settings                         change them                                 (token)
     POST   /api/run-daily                        trade the latest finished session now       (token)
@@ -113,6 +114,7 @@ from src.service.baskets import tickers as basket_tickers
 from src.service.baskets import window as basket_window
 from src.service.trade_plan import Plan, PlanRequest, TradeRules, journal_stats, plan_trade, trade_pnl
 from src.service.alpaca import KEY_ENV, SECRET_ENV, AlpacaPaper, in_order_window
+from src.service.daily import trading_record
 from src.service.config import AppSettings, PortfolioConfig, RiskLimits, Settings
 from src.service.universe import ASSET_CLASSES, BY_TICKER, INSTRUMENTS
 from src.service.universe import describe as describe_universe
@@ -716,6 +718,13 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     @app.get("/api/runs")
     def recent_runs(limit: int = 50):
         return store.recent_runs(min(max(limit, 1), 500))
+
+    @app.get("/api/trading-record")
+    def daily_record():
+        """The last 20 sessions, and whether anything stops the next one from being traded."""
+        return {"days": trading_record(store, datetime.now(timezone.utc)),
+                "automatic": autotrader is not None and store.app_settings().auto_trading,
+                "error": None if autotrader is None else autotrader.status["last_error"]}
 
     # ----- portfolios -----
 

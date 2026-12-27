@@ -51,11 +51,12 @@ Kept: the last 14 daily backups, the last backup of each of the 12 months before
 
 ## The web app
 
-The sidebar has six sections: **Dashboard**, **Portfolios**, **Risk**, **Strategies**, **Data sources** and **Settings**. Risk is a section of its own rather than part of Portfolios, because limits are set and enforced independently of the strategy that trades. Old addresses (`/library`, `/backtests`, `/evaluations`, `/research`, `/operations`) redirect to their new place.
+The sidebar has nine sections: **Dashboard**, **Summary**, **Portfolios**, **Risk**, **Trade planner**, **Valuation**, **Strategies**, **Data sources** and **Settings**. Risk is a section of its own rather than part of Portfolios, because limits are set and enforced independently of the strategy that trades. Old addresses (`/library`, `/backtests`, `/evaluations`, `/research`, `/operations`) redirect to their new place.
 
 | Page | What it shows |
 |---|---|
 | Dashboard | One period selector (1D, 5D, 1M, 3M, 6M, 1Y, 5Y, YTD) for the whole page. Market cards you choose (indices, VIX, commodities, FX, sectors); your portfolios with total equity, profit and loss and return for the period; chart (its range is the period) and watchlist; sector heatmap; breadth and volatility curve; movers; news; economic data. Sections can be hidden and reordered; the choice is kept in the browser |
+| Summary | The project on one page, to show to someone: the active portfolios and why each is kept, growth against SPY, what each did on the latest day and why, the daily trading record, and the ideas tested with their verdicts (the verdicts are written in `Summary.tsx`; add a line after each new test) |
 | Portfolios | Each portfolio's holdings (on its card), equity and drawdown, positions, target vs approved weights, risk (with tracking error and information ratio against SPY), trades with turnover, commission, slippage, cost drag and profit by asset (value now minus net cash paid; these minus commission add up to the portfolio's profit), risk events and settings (a summary of its limits, configuration, audit log); new portfolio form |
 | Risk | Every portfolio at once: how much of each limit is used (loss limits flagged from 75%; allocation limits, enforced before each trade, only if holdings drift past them), VaR and volatility, exposure by asset class, today's holdings under shocks and past crises, all risk events, each portfolio's limits (edited with a reason), pause and kill switch with a reason, an emergency stop for all portfolios, and the default limits new portfolios start with |
 | Strategies | **Library**: every strategy with what it does and its logic (built-ins as editor code, MuZero's decision steps, your code), settings and saved configurations; **Editor**: write a strategy in Python, from scratch, a template or a copy of a built-in (tested to give the built-in's weights), with versions; **Backtest**: one strategy over past prices; **Compare**: evaluate one or several strategies under identical conditions; **Agent research**: pre-registered results of MuZero, PPO and SAC against the baselines, with bootstrap intervals, and training progress of every run |
@@ -222,6 +223,10 @@ With `next_close`, an order is stored as `pending` and settled at the next sessi
 ## Automatic trading and the Alpaca paper account
 
 **Automatic trading.** With "Trade automatically" on (Settings › Trading, stored in the `app_settings` table), `serve` runs the daily trade in a background thread every `check_minutes` (5 to 1440, default 30); "Run now" runs it at once. One run at a time; a session is only traded once, so frequent checks are safe. In Docker the `scheduler` container does the same job: leave the setting off there so only one process trades. `run-daily` from cron or EventBridge remains the alternative.
+
+**What needs attention.** `GET /api/trading-record` gives the last 20 sessions for the active portfolios: traded on the day, filled in later, not recorded yet, or skipped for good. The Summary page shows them. If the last run failed, automatic trading is off, or a session is still missing, the Dashboard and the Summary say so at the top.
+
+**Keep the computer awake.** `serve` only trades while it runs. On a Mac, `caffeinate -i .venv/bin/python -m src.service serve` stops the computer from going to sleep by itself for as long as the server runs. Closing the lid still puts it to sleep.
 
 **Alpaca paper account** (`src/service/alpaca.py`). Set `TRADING_ALPACA_KEY_ID` and `TRADING_ALPACA_SECRET_KEY` (from a free Alpaca paper account) in the server's environment and restart; then create a portfolio with broker "Alpaca paper account". Only the paper endpoint (`paper-api.alpaca.markets`) is ever called; there is no setting for live trading. Rules:
 

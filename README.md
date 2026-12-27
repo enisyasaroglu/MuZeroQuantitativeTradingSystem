@@ -37,7 +37,7 @@ prices (Yahoo, after the close) ─▶ strategy: target weights
 | **Execution** | A simulated broker with fees, slippage, dividends, interest on cash and stock splits, plus an Alpaca paper adapter with retries and order reconciliation. |
 | **Evaluation** | Walk-forward tests, comparison of many strategies at once, Sharpe over T-bills with bootstrap confidence intervals, deflated Sharpe that counts every configuration tried, rolling windows, regime analysis, stress tests and sensitivity. Reports are reproducible from a code hash and a data snapshot. |
 | **Operations** | Alembic migrations on SQLite or PostgreSQL, verified backups with rotation, Docker Compose, and CI on GitHub Actions (Python 3.11 and 3.13, PostgreSQL 16, frontend type-check). |
-| **Web app** | React and TypeScript, in six sections: Dashboard, Portfolios, Risk, Strategies, Data sources, Settings. |
+| **Web app** | React and TypeScript, with the project on one page (Summary), then the Dashboard, Portfolios, Risk, Trade planner, Valuation, Strategies, Data sources and Settings. |
 
 ## Results
 
@@ -66,7 +66,7 @@ How to read this:
 - **One code path.** Backtests and evaluations run the same daily engine that trades.
 - **Everything is recorded.** Each day stores the strategy's weights, the approved weights, the orders, the fills, the risk events and the income. Configuration changes are audited.
 - **Safe schema changes.** Starting the server never alters the database. `migrate` backs up first and runs in one transaction.
-- **Tests.** About 500 tests run on synthetic data, with no download or trained model needed. CI also runs them against PostgreSQL.
+- **Tests.** More than 700 tests run on synthetic data, with no download or trained model needed. CI also runs them against PostgreSQL.
 
 ## Run it
 

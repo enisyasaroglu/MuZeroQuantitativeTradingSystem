@@ -269,3 +269,40 @@ def test_settings_and_broker_api(tmp_path, monkeypatch):
     assert resumed.status_code == 409  # two portfolios on one paper account
     status = linked.get("/api/broker").json()
     assert status["configured"] and status["portfolio"] == "paper2" and status["account"]["equity"] == 87_500.0
+
+
+def test_the_trading_record_separates_days_traded_filled_in_and_missing(tmp_path):
+    from src.service.daily import trading_record
+
+    store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
+    history = synthetic_prices(60)
+    days = history.close.index[-5:]
+    now = datetime.combine(days[-1].date(), datetime.min.time(), timezone.utc) + timedelta(hours=23)
+    for name, sources in (("first", ["backfill", "live", "live", "backfill", "live"]),
+                          ("second", ["backfill", "live", None, "live", None]),
+                          ("never_live", ["backfill"] * 5), ("paused", ["live"] * 5)):
+        store.create_portfolio(name, PortfolioConfig("equal_weight", tickers=TICKERS))
+        for day, source in zip(days, sources):
+            if source:
+                assert trade_portfolio_day(store, name, history.up_to(day.date()), source=source).status == "completed"
+    store.set_active("paused", False, "test")
+    record = trading_record(store, now, sessions=5)
+    assert [d["date"] for d in record] == [d.date().isoformat() for d in days]
+    assert [(d["live"], d["filled"], d["missing"], d["skipped"]) for d in record] == [
+        (0, 0, 0, 0), (2, 0, 0, 0), (1, 0, 0, 1), (1, 1, 0, 0), (1, 0, 1, 0)]
+
+
+def test_the_trading_record_api_reports_the_last_error(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from src.service.api import create_app
+    from src.service.config import Settings
+
+    store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
+    settings = Settings(database_url="sqlite://", tickers=TICKERS)
+    trader = AutoTrader(store, settings, None)
+    trader.status["last_error"] = "DataError: late"
+    where = {"research_root": str(tmp_path), "ui_dir": str(tmp_path)}
+    body = TestClient(create_app(store, settings, autotrader=trader, **where)).get("/api/trading-record").json()
+    assert len(body["days"]) == 20 and body["error"] == "DataError: late" and body["automatic"] is False
+    assert TestClient(create_app(store, settings, **where)).get("/api/trading-record").json()["error"] is None

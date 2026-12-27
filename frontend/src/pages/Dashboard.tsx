@@ -5,6 +5,7 @@ import { Link } from "react-router-dom";
 
 import { api } from "../api";
 import { DEFAULT_SHOWN, OVERLAYS, PANELS, PriceChart, type Shown, Sparkline } from "../components/PriceChart";
+import { TradingWarning } from "../components/TradingRecord";
 import { useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, PortfolioName, Stat, Table } from "../components/ui";
 import { useMarketStream } from "../hooks/useMarketStream";
@@ -188,6 +189,7 @@ export default function Dashboard() {
       </div>
       {customizing && <Customise snapshot={snapshot} order={order} setOrder={setOrder} hidden={hidden}
         setHidden={setHidden} cards={cards} setCards={setCards} onClose={() => setCustomizing(false)} />}
+      <TradingWarning />
       {error && !snapshot && <ErrorBox error={error} />}
       {snapshot?.error && <div className="notice bad">Latest refresh failed ({snapshot.error}); showing the last good data.</div>}
       {order.filter((id) => !hidden.includes(id)).map((id) => <div key={id} style={{ minWidth: 0 }}>{sections[id]}</div>)}

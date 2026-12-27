@@ -4,7 +4,7 @@
 import type {
   Account, Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, PeriodReturns, RiskOverview, EvaluationRequest, Execution, Preset, StrategyParams,
   AppSettings, BrokerStatus, Broker, DayResult, SettingsResponse,
-  Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TrainingRun,
+  Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TradingRecord, TrainingRun,
   AlertStatus, LuckCheck, OutlookSnapshot, BasketDetail, BasketSummary, LongShortReport, ValuationDetail, ValuationList, Journal, JournalTrade, TradePlan, TradePlanInput, TradeRules,
 } from "./types";
 
@@ -88,6 +88,7 @@ const p = (id: string) => `/api/portfolios/${encodeURIComponent(id)}`;
 export const api = {
   health: () => request<Health>("/health"),
   runs: () => request<RunLog[]>("/api/runs?limit=100"),
+  tradingRecord: () => request<TradingRecord>("/api/trading-record"),
   portfolios: () => request<PortfolioSummary[]>("/api/portfolios"),
   luckCheck: () => request<LuckCheck | null>("/api/luck-check"),
   portfolio: (id: string) => request<PortfolioSummary>(p(id)),
