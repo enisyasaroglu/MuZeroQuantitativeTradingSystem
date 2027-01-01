@@ -1,0 +1,8 @@
+{
+  "name": "fund_flows",
+  "idea": "Heavy inflows push a fund's holdings above what they are worth, and the prices then slip back. Full card: docs/evaluations/signal_card_2.md",
+  "formula": "sum of the last 63 daily log changes in shares outstanding, each limited to between -0.20 and 0.20, to the next-to-last session of the month",
+  "direction": -1,
+  "source": "iShares and State Street daily shares outstanding, public one session later. Not in Git: iShares allows personal use only",
+  "data": "data/raw/signals/fund_flows.csv"
+}

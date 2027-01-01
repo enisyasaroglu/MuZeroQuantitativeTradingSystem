@@ -1,0 +1,8 @@
+{
+  "name": "country_yield_curve",
+  "idea": "A yield curve steeper than usual for a country often comes before stronger growth. Full card: docs/evaluations/signal_card_1.md",
+  "formula": "(10-year rate - overnight rate) minus its own average of the last 60 months",
+  "direction": 1,
+  "source": "OECD monthly rates from FRED, IRLTLT01xxM156N and IRSTCI01xxM156N, public on the last day of the following month",
+  "data": "docs/evaluations/signal_cards/country_yield_curve.csv"
+}
