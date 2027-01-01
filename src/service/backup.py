@@ -6,7 +6,7 @@ Backups of the trading database, and restoring one.
 
 Taken automatically after every daily run that traded, and before every
 migration and restore. The folder is TRADING_BACKUP_DIR
-(data/service/backups by default).
+(by default `backups` beside the database file, so each database has its own).
 
 SQLite: SQLite's online backup API, so the server can keep running while it
 copies; the copy is checked with PRAGMA integrity_check and opened to read
@@ -41,6 +41,10 @@ OTHER = re.compile(r"^trading-(\d{4}-\d{2}-\d{2}T\d{6})-before-\w+\.(db|dump)$")
 
 class BackupError(RuntimeError):
     pass
+
+
+class WouldLose(BackupError):
+    """The backup lacks portfolios the current database has: it may belong to another database."""
 
 
 def _sqlite_path(url: str) -> Optional[str]:
@@ -155,13 +159,28 @@ def prune(folder: str) -> List[str]:
     return removed
 
 
-def restore(url: str, path: str, folder: str, now: Optional[datetime] = None) -> Optional[str]:
+def _portfolios(path: str) -> set:
+    try:
+        with closing(sqlite3.connect(f"file:{path}?mode=ro", uri=True)) as db:
+            return {row[0] for row in db.execute("SELECT portfolio_id FROM portfolios")}
+    except sqlite3.DatabaseError:  # missing, empty or damaged: it has none to lose
+        return set()
+
+
+def restore(url: str, path: str, folder: str, now: Optional[datetime] = None,
+            accept_loss: bool = False) -> Optional[str]:
     """Replace the database with a backup, after checking it and backing up the current one.
-    Returns the path of that backup of the current database (None if there was none)."""
+    Returns the path of that backup of the current database (None if there was none).
+    A SQLite backup that lacks portfolios the database has now is refused, unless accept_loss."""
     check(path)
     target = _sqlite_path(url)
     if (target is None) != path.endswith(".dump"):
         raise BackupError("a SQLite backup restores into SQLite, a PostgreSQL dump into PostgreSQL")
+    lost = sorted(_portfolios(target) - _portfolios(path)) if target is not None and not accept_loss else []
+    if lost:
+        raise WouldLose(f"Nothing was restored. {path} does not have these portfolios, which would be lost: "
+                        f"{', '.join(lost)}. It may be older than they are, or from another database. "
+                        "To restore it anyway, add --accept-loss.")
     saved = before("restore", url, folder, now) if target is None or os.path.exists(target) else None
     if target is not None:
         os.makedirs(os.path.dirname(target) or ".", exist_ok=True)

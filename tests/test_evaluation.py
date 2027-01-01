@@ -10,10 +10,11 @@ import pandas as pd
 import pytest
 
 from src.service.backtest import run_backtest
-from src.service.config import RiskLimits, Settings
+from src.service.config import PortfolioConfig, RiskLimits, Settings
 from src.service.evaluation import (STRATEGY_ONLY, EvaluationSpec, StrategySpec, calendar_windows, evaluate,
-                                    prepare, regime_labels, report_markdown, variants)
+                                    prepare, regime_labels, report_markdown, trial_key, trials_tried, variants)
 from src.service.store import Store
+from src.service.strategies import BUILT_IN, Param
 from tests.test_service import TICKERS, FakeMarket, synthetic_prices
 
 DAYS = synthetic_prices(700).close.index
@@ -291,6 +292,33 @@ def test_trials_count_every_configuration_ever_tested(result, market, tmp_path):
     assert first == 3  # the earlier evaluation's trend filter counts too
     store.update_evaluation(store.create_evaluation("same again", prepare(quick).to_dict()), status="completed")
     assert evaluate(quick, store, market)["provenance"]["trials"] == first  # repeating is not a new trial
+
+
+def test_trials_stay_counted_when_a_strategy_gains_a_setting(tmp_path, monkeypatch):
+    momentum = BUILT_IN["momentum"]
+    store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
+    request = prepare(spec())  # with the settings variants
+    store.update_evaluation(store.create_evaluation("old", request.to_dict()), status="completed")
+    store.save_backtest("old", PortfolioConfig("momentum", tickers=TICKERS, strategy_params={"k": 1, "window": 60}),
+                        "2024-01-01", "2025-01-01", {}, {})
+    before = trials_tried(store, [])
+    assert before == 3 + len(variants(request.strategies[1]))
+
+    monkeypatch.setattr(momentum, "PARAMS", {**momentum.PARAMS, "skip": Param("Days skipped", 21, 0, 60)})
+    assert any(v["skip"] != 21 for v in variants(prepare(spec()).strategies[1]))
+    assert trials_tried(store, []) == before  # nothing lost, and variants of the new setting were never run
+    # The same settings run again, with the new one at its default, are not new trials.
+    again = prepare(spec()).strategies[1]
+    assert trials_tried(store, [trial_key("momentum", again.params, TICKERS),
+                                trial_key("momentum", {"k": 1, "window": 60, "skip": 21}, TICKERS)]) == before
+
+
+def test_a_strategy_and_its_shortcut_name_are_one_trial(tmp_path):
+    store = Store(f"sqlite:///{tmp_path / 'trading.db'}")
+    for name, params in (("momentum_top3", {}), ("momentum", {"k": 3})):
+        store.save_backtest(name, PortfolioConfig(name, tickers=TICKERS, strategy_params=params),
+                            "2024-01-01", "2025-01-01", {}, {})
+    assert trials_tried(store, []) == 1
 
 
 def test_a_snapshot_reruns_on_exactly_the_same_data(market, tmp_path):

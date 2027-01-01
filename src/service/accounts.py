@@ -7,7 +7,8 @@ Two roles: a trader makes changes; an admin can also add and remove accounts.
 
 Passwords are stored as scrypt hashes with a random salt. A session token is
 random, shown to the browser once, and stored only as its SHA-256 hash, so a
-copy of the database cannot be used to sign in.
+copy of the database cannot be used to sign in. Changing a password ends the
+account's other sessions.
 """
 
 import hashlib

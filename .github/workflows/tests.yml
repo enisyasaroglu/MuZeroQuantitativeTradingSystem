@@ -95,7 +95,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # A stand-in .env, to check that secrets are not copied into the image.
       - name: Build image
-        run: docker build -t muzero-trading .
+        run: echo "SECRET=test" > .env && docker build -t muzero-trading .
+      - name: No .env in the image
+        run: docker run --rm muzero-trading test ! -e /app/.env
       - name: Run tests in the container
         run: docker run --rm muzero-trading

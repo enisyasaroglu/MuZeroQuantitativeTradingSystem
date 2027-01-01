@@ -41,9 +41,10 @@ SHOCKS = (
     ("Broad sell-off", "Every asset falls 10%", {"equity": -0.10, "bond": -0.10, "commodity": -0.10}),
 )
 
-# Recorded with the risk events but not rules firing: stock splits, and differences
-# between the ledger and a broker account (shown on the portfolio page).
-BOOKKEEPING = ("split", "reconcile", "order_unfilled")
+# Recorded with the risk events but not rules firing: stock splits, corrected prices, a trained
+# model that is out of date, differences between the ledger and a broker account, and the
+# drawdown limit's new start after the kill switch is released (shown on the portfolio page).
+BOOKKEEPING = ("split", "price_corrected", "model_outdated", "reconcile", "order_unfilled", "peak_reset")
 
 
 def usage(rule: str, label: str, value: float, limit: Optional[float], kind: str = "loss") -> Optional[dict]:

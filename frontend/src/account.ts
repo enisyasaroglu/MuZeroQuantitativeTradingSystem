@@ -3,26 +3,31 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
-import { api, getSession, setSession } from "./api";
+import { api, ApiError, getSession, setSession } from "./api";
 import { prefs } from "./prefs";
 import type { Account } from "./types";
+
+/** Who the saved session belongs to, or null if the server no longer accepts it. */
+export async function loadAccount(): Promise<Account | null> {
+  try {
+    const account = await api.me();
+    prefs.setTimezone(account.timezone);
+    return account;
+  } catch (error) {
+    // Any other failure (the server is busy or restarting) says nothing about the session: keep it.
+    if (!(error instanceof ApiError && (error.status === 401 || error.status === 403))) throw error;
+    setSession("");          // expired or removed: forget it
+    prefs.setTimezone(null);
+    return null;
+  }
+}
 
 /** The signed-in account, or null when signed out or the session has expired. */
 export function useAccount(): { account: Account | null; loading: boolean } {
   const session = getSession();
   const me = useQuery({
     queryKey: ["me", session], enabled: !!session, retry: false, staleTime: 60_000,
-    queryFn: async () => {
-      try {
-        const account = await api.me();
-        prefs.setTimezone(account.timezone);
-        return account;
-      } catch {
-        setSession("");          // expired or removed: forget it
-        prefs.setTimezone(null);
-        return null;
-      }
-    },
+    queryFn: loadAccount,
   });
   return { account: me.data ?? null, loading: !!session && me.isLoading };
 }

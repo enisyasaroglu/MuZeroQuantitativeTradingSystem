@@ -4,10 +4,11 @@ import {
   UserRound, Wallet,
 } from "lucide-react";
 import { lazy, Suspense } from "react";
-import { Navigate, NavLink, Route, Routes, useParams } from "react-router-dom";
+import { Navigate, NavLink, Route, Routes, useLocation, useParams } from "react-router-dom";
 
 import { useAccount } from "./account";
 import { api } from "./api";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { Badge, Loading } from "./components/ui";
 import Backtests from "./pages/Backtests";
 import Dashboard from "./pages/Dashboard";
@@ -67,6 +68,7 @@ function Moved({ to }: { to: string }) {
 }
 
 export default function App() {
+  const { pathname } = useLocation();
   return (
     <div className="shell">
       <aside className="sidebar">
@@ -83,7 +85,7 @@ export default function App() {
         </div>
       </aside>
       <main className="main">
-        <Routes>
+        <ErrorBoundary path={pathname}><Routes>
           <Route path="/" element={<Dashboard />} />
           <Route path="/summary" element={<Summary />} />
           <Route path="/portfolios" element={<Overview />} />
@@ -117,7 +119,7 @@ export default function App() {
             <Route path="access" element={<Access />} />
           </Route>
           <Route path="*" element={<div className="empty">Page not found.</div>} />
-        </Routes>
+        </Routes></ErrorBoundary>
       </main>
     </div>
   );

@@ -225,6 +225,12 @@ class Settings:
             portfolios["momentum_managed"] = replace(self.default_portfolio("momentum_top3"), risk=managed)
         return portfolios
 
+    def backup_folder(self) -> str:
+        """backup_dir, or `backups` beside a SQLite file, so that two databases never share a folder."""
+        path = self.database_url.removeprefix("sqlite:///")
+        beside = os.path.dirname(path) if path != self.database_url else "data/service"
+        return self.backup_dir or os.path.join(beside, "backups")
+
     @classmethod
     def from_env(cls, env=None) -> "Settings":
         env = os.environ if env is None else env
@@ -236,7 +242,7 @@ class Settings:
             return tuple(x.strip() for x in env[name].split(",") if x.strip()) if name in env else default
 
         base = cls()
-        return cls(
+        settings = cls(
             database_url=env.get("TRADING_DATABASE_URL", base.database_url),
             tickers=names("TRADING_TICKERS", base.tickers),
             strategies=names("TRADING_STRATEGIES", base.strategies),
@@ -244,5 +250,7 @@ class Settings:
             fee_rate=number("TRADING_FEE_RATE", base.fee_rate),
             slippage=number("TRADING_SLIPPAGE", base.slippage),
             api_token=env.get("TRADING_API_TOKEN") or None,
-            backup_dir=env.get("TRADING_BACKUP_DIR", "data/service/backups") or None,
+            backup_dir=env.get("TRADING_BACKUP_DIR") or None,
         )
+        # Set but empty: no automatic backups.
+        return settings if "TRADING_BACKUP_DIR" in env else replace(settings, backup_dir=settings.backup_folder())

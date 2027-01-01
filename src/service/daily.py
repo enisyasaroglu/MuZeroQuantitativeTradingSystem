@@ -17,6 +17,8 @@ Guarantees:
     run every hour, rerun after a crash, or run twice by mistake.
   * Isolated: one portfolio failing does not stop the others; the failure
     is logged and reported.
+  * Protected: if a strategy crashes, the kill switch, drawdown limit and
+    stop-losses still act on what is held (see trade_portfolio_day).
   * Incomplete data is never traded: see market_data.clean_history.
 
 The same function trades live days, backfilled days and backtests, so all
@@ -34,6 +36,7 @@ from dataclasses import dataclass, replace
 from datetime import date, datetime, timedelta, timezone
 from typing import Callable, List, Optional, Tuple
 
+import numpy as np
 import pandas as pd
 
 from src.env.costs import CostModel
@@ -45,8 +48,8 @@ from src.service.exchange_calendar import previous_session
 from src.service.market_data import (DataError, MarketData, PriceHistory, clean_history, last_finished_session,
                                      session_final_at, suspect_prices)
 from src.service.rebalance import plan_orders
-from src.service.risk import RiskContext, RiskEvent, RiskState, apply_risk, stop_loss_checks
-from src.service.store import DayRecord, Store
+from src.service.risk import RiskContext, RiskDecision, RiskEvent, RiskState, apply_risk, stop_loss_checks
+from src.service.store import DayRecord, PortfolioState, Store
 from src.service.strategies import StrategyContext, get_strategy
 from src.service.universe import ASSET_CLASSES
 
@@ -54,6 +57,13 @@ log = logging.getLogger("trading.daily")
 COVARIANCE_WINDOW = 60
 # How long after a session's close its prices may still be missing before that is reported as an error.
 DATA_GRACE = timedelta(hours=4)
+
+
+def session_due(now: datetime) -> date:
+    """The latest session that should have been traded by `now`. One that closed less than
+    DATA_GRACE ago is not due yet: its run may still be waiting for prices."""
+    session = last_finished_session(now)
+    return session if now >= session_final_at(session) + DATA_GRACE else previous_session(session - timedelta(days=1))
 
 
 @dataclass(frozen=True)
@@ -67,7 +77,13 @@ class DayResult:
     day_return: Optional[float] = None
 
 # Risk rules whose firing is worth an alert, not just a line in the event log.
-ALERT_RULES = ("max_drawdown", "max_daily_loss", "reconcile", "order_unfilled")
+ALERT_RULES = ("max_drawdown", "max_daily_loss", "reconcile", "order_unfilled", "strategy_failed", "invalid_targets",
+               "price_corrected", "model_outdated")
+# Risk events of a day on which the strategy could not trade: a weekly or monthly rebalance
+# that falls on such a day is still due the next day.
+FROZEN_RULES = ("max_daily_loss", "invalid_targets", "strategy_failed")
+# Risk events of a day that the portfolio ended with its kill switch on.
+KILL_RULES = ("kill_switch", "max_drawdown")
 
 
 def risk_context(store: Store, portfolio_id: str, config: PortfolioConfig, history: PriceHistory,
@@ -82,42 +98,83 @@ def risk_context(store: Store, portfolio_id: str, config: PortfolioConfig, histo
     if limits.stop_loss:
         index = history.adjusted.index
         cutoff = index[max(len(index) - 1 - limits.stop_cooldown_days, 0)].date().isoformat()
-        cooling = set(store.stops_since(portfolio_id, cutoff))
-        held = {s: store.holding_since(portfolio_id, s) for s, q in positions.items() if q > 0 and s not in cooling}
-        triggers = stop_loss_checks(history.adjusted, held, limits.stop_loss)
+        stopped = store.stops_since(portfolio_id, cutoff)
+        cooling = set(stopped)
+        # The Alpaca account sells whole shares only: a fraction left over there cannot be sold.
+        smallest = 1.0 if config.broker == "alpaca_paper" else 0.0
+        held = [s for s, q in positions.items() if q > 0 and q >= smallest]
+        since = {s: store.holding_since(portfolio_id, s) for s in held if s not in cooling}
+        triggers = stop_loss_checks(history.adjusted, since, limits.stop_loss)
+        # Nothing buys a cooling asset, so one that is still held was never (fully) sold.
+        triggers.update({s: f"{s} is still held after its stop-loss of {stopped[s]}; selling it again"
+                         for s in held if s in cooling})
     prices = history.close.iloc[-1]
     current = {s: q * float(prices[s]) / equity_now for s, q in positions.items()} if equity_now > 0 else {}
     return RiskContext(covariance=covariance, asset_classes=ASSET_CLASSES,
                        stop_triggers=triggers, cooling_down=cooling, current_weights=current)
 
 
-# A recorded close and the same day's close in today's data differing by more than
-# this (either way) can only be a stock split or reverse split: Yahoo rescales every
-# earlier close after one. Ordinary data revisions are far smaller; the smallest
-# splits in practice are 6-for-5 (1.2) and 5-for-4 (1.25).
-SPLIT_THRESHOLD = 1.09
+# A recorded close and the same day's close in today's data differing by more than this
+# (either way) needs an explanation: a split or a corrected price. Ordinary data revisions
+# are far smaller.
+PRICE_TOLERANCE = 1.09
 
 
-def split_factors(store: Store, portfolio_id: str, since: Optional[str], history: PriceHistory) -> dict:
-    """Per held symbol, the factor that puts its shares on today's price basis.
+def _near(a: float, b: float) -> bool:
+    return 1 / PRICE_TOLERANCE <= a / b <= PRICE_TOLERANCE
 
-    The ledger recorded each position's close on day `since`; today's data
-    holds the same day's close. If a split happened in between, Yahoo has
-    rescaled that close (a 10-for-1 split divides it by 10), so the recorded
-    shares are multiplied by recorded / current. A backtest that downloaded
-    the whole period at once sees the same close twice, and nothing changes.
+
+def price_changes(store: Store, portfolio_id: str, since: Optional[str], history: PriceHistory) -> Tuple[dict, dict]:
+    """Why held assets' closes on day `since` differ between the ledger and today's data, as
+    (split ratio per symbol, corrected close per symbol).
+
+    After a split Yahoo rescales every earlier close (a 10-for-1 split divides them by 10), so the
+    recorded shares must be multiplied by the ratio. That is done only for a split Yahoo reports
+    after `since` whose ratio matches the change. A change without one is a corrected price if the
+    recorded day before it did not change too; otherwise all the history was rescaled, the split's
+    report is probably late, and DataError is raised so that the day is tried again. A backtest that
+    downloaded the whole period at once sees the same close twice, and nothing changes.
     """
     if since is None or pd.Timestamp(since) not in history.close.index:
-        return {}
-    now = history.close.loc[pd.Timestamp(since)]
-    factors = {}
+        return {}, {}
+
+    def change(row) -> Optional[float]:
+        day, symbol = pd.Timestamp(row["date"]), row["symbol"]
+        if row["quantity"] <= 0 or symbol not in history.close or day not in history.close.index:
+            return None
+        return float(row["price"]) / float(history.close.at[day, symbol])
+
+    splits, corrected = {}, {}
     for row in store.latest_positions(portfolio_id):
-        symbol = row["symbol"]
-        if symbol in now.index and now[symbol] > 0 and row["quantity"] > 0:
-            factor = float(row["price"]) / float(now[symbol])
-            if factor > SPLIT_THRESHOLD or factor < 1 / SPLIT_THRESHOLD:
-                factors[symbol] = factor
-    return factors
+        symbol, factor = row["symbol"], change(row)
+        if factor is None:
+            continue
+        ratio = 1.0
+        if history.splits is not None and symbol in history.splits:
+            reported = history.splits[symbol]
+            ratio = float(reported[(reported.index > pd.Timestamp(since)) & (reported > 0)].prod())
+        if abs(np.log(factor / ratio)) < abs(np.log(factor)) and _near(factor, ratio):
+            splits[symbol] = ratio
+        elif not _near(factor, 1.0):
+            earlier = [change(r) for r in store.positions_before(portfolio_id, since) if r["symbol"] == symbol]
+            if not earlier or earlier[0] is None or _near(earlier[0], factor):
+                raise DataError(f"{symbol}'s close on {since} was recorded as {row['price']:,.2f} and is now "
+                                f"{history.close.at[pd.Timestamp(since), symbol]:,.2f}, but no split that explains "
+                                "it is reported; not traded until it is")
+            corrected[symbol] = float(history.close.at[pd.Timestamp(since), symbol])
+    return splits, corrected
+
+
+def corrected_state(store: Store, portfolio_id: str, state: PortfolioState, corrected: dict) -> PortfolioState:
+    """`state` with its equity, and its peak if that day set it, as they would have been at the
+    corrected closes: otherwise the correction of a price that was too high looks like a loss."""
+    if not corrected:
+        return state
+    recorded = {r["symbol"]: r["price"] for r in store.latest_positions(portfolio_id)}
+    equity = state.equity + sum(state.positions[s] * (price - recorded[s]) for s, price in corrected.items())
+    before = [row["peak_equity"] for row in store.equity_curve(portfolio_id) if row["date"] < state.date]
+    peak = max(before[-1], equity) if before and state.peak_equity > before[-1] else state.peak_equity
+    return replace(state, equity=equity, peak_equity=peak)
 
 
 def income_for_day(history: PriceHistory, since: Optional[str], positions: dict, cash: float) -> list:
@@ -144,7 +201,9 @@ def income_for_day(history: PriceHistory, since: Optional[str], positions: dict,
 
 
 def is_rebalance_day(frequency: str, day: pd.Timestamp, previous: Optional[pd.Timestamp]) -> bool:
-    """Daily: every session. Weekly or monthly: the first session of each week or month."""
+    """Daily: every session. Weekly or monthly: the first session of each week or month on which
+    the portfolio can trade. `previous` is the last day it could (None: never), so a session that
+    was missed or frozen postpones the rebalance to the next one instead of skipping the period."""
     if frequency == "daily" or previous is None:
         return True
     if frequency == "weekly":
@@ -215,6 +274,29 @@ def alpaca_settlement(client: AlpacaPaper, store: Store, portfolio_id: str, stat
     return broker, settled, fills, events
 
 
+def withdraw_buys(store: Store, portfolio_id: str, alpaca: Optional[AlpacaPaper]) -> None:
+    """After the kill switch is engaged: cancel the buys already sent to Alpaca for the next open.
+    Sales are left to fill, as in the simulator (settle_pending). Raises RuntimeError naming the
+    buys that could not be cancelled and may still fill."""
+    if store.portfolio_config(portfolio_id).broker != "alpaca_paper":
+        return
+    buys = [order for order in store.pending_orders(portfolio_id) if order.side == Side.BUY]
+    left = []
+    for i, order in enumerate(buys):
+        try:
+            if alpaca is None:
+                raise RuntimeError(f"{KEY_ENV} and {SECRET_ENV} are not set")
+            alpaca.cancel(order.order_id)
+        except Exception as exc:
+            log.warning("%s: could not cancel %s: %s", portfolio_id, order.order_id, exc)
+            left.append(f"{order.symbol} ({exc})")
+            if alpaca is None or getattr(exc, "transient", False):  # the others would fail too, each after a long wait
+                left += [other.symbol for other in buys[i + 1:]]
+                break
+    if left:
+        raise RuntimeError("the kill switch is on, but these buys at Alpaca may still fill: " + ", ".join(left))
+
+
 def whole_shares(orders: List[Order], positions: dict) -> List[Order]:
     """Orders the opening auction accepts: buys rounded down to whole shares; a sale of the
     whole position sells all of it; other sales rounded down."""
@@ -236,14 +318,19 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
 
     `strategy` overrides the configured one (backtests pass code strategies
     with their weights computed in advance). A portfolio linked to the Alpaca
-    paper account trades live sessions only, through `alpaca`."""
+    paper account trades live sessions only, through `alpaca`.
+
+    If the strategy crashes, the risk rules are applied to the current holdings
+    instead. The day is recorded if one of them has to sell, or if a sale decided
+    the session before was filled today. Otherwise the error is raised and nothing
+    is recorded, so the next check tries the strategy again. A backtest always
+    raises: its result would not be the strategy's."""
     day = history.last_date.isoformat()
     if store.has_day(portfolio_id, day):
         return DayResult(portfolio_id, day, "skipped", "already recorded")
 
     portfolio = store.portfolio(portfolio_id)
     config = store.portfolio_config(portfolio_id)
-    strategy = strategy or get_strategy(config.strategy, store, config.strategy_params)
     state = store.state(portfolio_id)
     if state.date is not None and state.date > day:
         return DayResult(portfolio_id, day, "skipped", f"ledger is already at {state.date}")
@@ -258,15 +345,20 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         raise RuntimeError(f"the Alpaca paper account is not configured: set {KEY_ENV} and {SECRET_ENV}")
 
     if on_alpaca:
-        # The account applies dividends and splits itself and holds the real fills.
+        # The account holds the real fills, cash and shares. Alpaca does not simulate dividends for
+        # paper accounts, so none are recorded here: the ledger must agree with the account.
         broker, settled, fills, split_events = alpaca_settlement(alpaca, store, portfolio_id, state, tickers, day)
         income = []
     else:
         # Stock splits since the last recorded day: hold the same value in more (or fewer) shares.
-        splits = split_factors(store, portfolio_id, state.date, history)
+        splits, corrected = price_changes(store, portfolio_id, state.date, history)
         held = {s: q * splits.get(s, 1.0) for s, q in state.positions.items()}
         split_events = [RiskEvent("split", f"{s}: shares x{f:g} to match a stock split since {state.date}", s)
                         for s, f in sorted(splits.items())]
+        split_events += [RiskEvent("price_corrected", f"{s}: the close recorded on {state.date} has been corrected to "
+                                                      f"{price:,.2f}; the shares are unchanged", s)
+                         for s, price in sorted(corrected.items())]
+        state = corrected_state(store, portfolio_id, state, corrected)
         broker = SimulatedBroker(state.cash, CostModel(fee_rate=config.fee_rate, slippage=config.slippage), held)
 
         # Income first: it belongs to what was held at the last recorded close.
@@ -286,25 +378,64 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
                 fills.append(fill)
 
     equity_before = broker.equity(prices)
-    risk_state = RiskState(equity=equity_before, peak_equity=max(state.peak_equity, equity_before),
+    peak = max(state.peak_equity, equity_before)
+    notices = list(split_events)
+    # Released since the last recorded day: measure the drawdown from here, or the old peak
+    # would engage the switch again at once.
+    if (state.date is not None and not portfolio["kill_switch"]
+            and store.last_day_without(portfolio_id, KILL_RULES) != state.date):
+        notices.append(RiskEvent("peak_reset", f"kill switch released: drawdown is now measured from "
+                                               f"{equity_before:,.2f}, not from the earlier peak of {peak:,.2f}"))
+        peak = equity_before
+    risk_state = RiskState(equity=equity_before, peak_equity=peak,
                            previous_equity=state.equity, kill_switch=bool(portfolio["kill_switch"]))
 
-    if getattr(strategy, "uses_context", False):
-        holdings = pd.Series({s: broker.positions.get(s, 0.0) * float(prices[s]) / equity_before
-                              for s in tickers}) if equity_before > 0 else pd.Series(0.0, index=tickers)
-        wanted = strategy.target_weights(history.adjusted, StrategyContext(history, holdings))
-    else:
-        wanted = strategy.target_weights(history.adjusted)
+    holdings = pd.Series({s: broker.positions.get(s, 0.0) * float(prices[s]) / equity_before
+                          for s in tickers}) if equity_before > 0 else pd.Series(0.0, index=tickers)
+    crash = None
+    try:
+        strategy = strategy or get_strategy(config.strategy, store, config.strategy_params)
+        if getattr(strategy, "uses_context", False):
+            wanted = strategy.target_weights(history.adjusted, StrategyContext(history, holdings))
+        else:
+            wanted = strategy.target_weights(history.adjusted)
+        if not isinstance(wanted, pd.Series):
+            raise TypeError(f"target weights must be a pandas Series, got {type(wanted).__name__}")
+        if source == "backtest" and not np.isfinite(wanted.to_numpy(dtype=float)).all():
+            raise ValueError(f"target weights are not finite: {wanted.to_dict()}")
+    except Exception as exc:
+        if source == "backtest":
+            raise
+        crash, wanted = exc, holdings
     context = risk_context(store, portfolio_id, config, history, broker.positions, equity_before)
     decision = apply_risk(wanted, risk_state, config.risk, context)
-    decision.events.extend(split_events)
+    if crash is not None:
+        if not decision.forced:
+            if not any(fill.signed_quantity < 0 for fill in fills):
+                raise crash
+            decision = RiskDecision(None)  # record today's fills, trade nothing new
+        log.error("%s: the strategy failed on %s; only protective rules applied", portfolio_id, day, exc_info=crash)
+        decision.events.append(RiskEvent("strategy_failed", f"{type(crash).__name__}: {crash}; "
+                                                            "only protective rules applied"))
+    elif source == "live" and hasattr(strategy, "model_problem"):
+        problem = strategy.model_problem(history.close.index[-1])
+        if problem and not any(e["rule"] == "model_outdated" and e["detail"] == problem
+                               for e in store.recent_risk_events(portfolio_id, limit=500)):  # told once
+            notices.append(RiskEvent("model_outdated", problem))
+    decision.events.extend(notices)
 
     trade = decision.weights is not None
-    index = history.close.index
-    scheduled = is_rebalance_day(config.risk.rebalance_frequency, index[-1], index[-2] if len(index) > 1 else None)
+    frequency = config.risk.rebalance_frequency
+    could_trade = None if frequency == "daily" else store.last_day_without(portfolio_id, FROZEN_RULES)
+    scheduled = is_rebalance_day(frequency, history.close.index[-1], could_trade and pd.Timestamp(could_trade))
     invested = any(q > 0 for q in broker.positions.values())
     if trade and not scheduled and not decision.forced and invested:
         trade = False  # between rebalancing days: hold; targets are still recorded
+    # Between rebalancing days, or on a frozen one, a stop-loss sells its own asset and nothing else.
+    stopped = {e.symbol for e in decision.events if e.rule == "stop_loss"}
+    stops_only = bool(stopped) and (not scheduled or any(e.rule in FROZEN_RULES for e in decision.events))
+    if stops_only:
+        decision.weights = holdings.where(~holdings.index.isin(stopped), 0.0)
     band = config.risk.rebalance_band
     if trade and band > 0 and not decision.forced and broker.positions:
         current = {s: q * float(prices[s]) / equity_before for s, q in broker.positions.items()}
@@ -320,6 +451,8 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         planned = plan_orders(portfolio_id, day, decision.weights, broker.positions, prices, equity_before,
                               cost_rate=(1 - BUY_FRACTION) if on_alpaca else config.fee_rate + config.slippage,
                               min_trade_value=config.risk.min_trade_value)
+        if stops_only:
+            planned = [order for order in planned if order.symbol in stopped]
         if on_alpaca:
             planned = whole_shares(planned, broker.positions)
     next_close = config.execution == "next_close"
@@ -331,7 +464,7 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         portfolio_id=portfolio_id, date=day, source=source, cash=broker.cash, equity=equity_after,
         peak_equity=max(risk_state.peak_equity, equity_after),
         positions=broker.positions, prices={s: float(p) for s, p in prices.items()},
-        strategy_weights={s: float(w) for s, w in wanted.items()},
+        strategy_weights={} if crash is not None else {s: float(w) for s, w in wanted.items() if np.isfinite(w)},
         approved_weights=None if decision.weights is None else {s: float(w) for s, w in decision.weights.items()},
         risk_events=decision.events, orders=planned, fills=fills,
         engage_kill_switch=decision.events[0].detail if decision.engage_kill_switch else None,
@@ -355,6 +488,11 @@ def trade_portfolio_day(store: Store, portfolio_id: str, history: PriceHistory,
         if refused:
             placed += f", {len(refused)} refused: {'; '.join(refused)}"
             notes.append(f"Alpaca refused {len(refused)} orders: {'; '.join(refused)}")
+        if store.portfolio(portfolio_id)["kill_switch"]:  # perhaps engaged while they were being sent
+            try:
+                withdraw_buys(store, portfolio_id, alpaca)
+            except RuntimeError as exc:
+                notes.append(str(exc))
     return DayResult(portfolio_id, day, "completed", f"{len(fills)} fills, {placed}, equity {equity_after:,.2f}",
                      notes=tuple(notes), equity=equity_after,
                      day_return=equity_after / state.equity - 1 if state.equity else None)
@@ -432,8 +570,8 @@ def _history_days(store: Store, settings: Settings, portfolio_ids) -> int:
         config = store.portfolio_config(pid)
         try:
             days = max(days, get_strategy(config.strategy, store, config.strategy_params).lookback + 5)
-        except ValueError:
-            pass  # an unknown strategy fails on its own day, with its own error
+        except Exception:
+            pass  # a strategy that cannot be loaded fails on its own day, with its own error
     return days
 
 

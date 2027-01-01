@@ -72,6 +72,21 @@ def test_profile_and_password_changes(setup):
     assert login(http, "ana", "a new password")[0].status_code == 200
 
 
+def test_changing_the_password_signs_out_every_other_session_of_that_account(setup):
+    http, store = setup
+    store.create_user("ben", "Ben", accounts.hash_password("battery staple"), "trader", "UTC")
+    here, elsewhere = (login(http, "ana", "correct horse")[1] for _ in range(2))
+    ben = login(http, "ben", "battery staple")[1]
+    change = {"current": "nope", "new": "a new password"}
+    assert http.put("/api/auth/password", headers=here, json=change).status_code == 401
+    assert http.get("/api/auth/me", headers=elsewhere).status_code == 200  # a failed change ends nothing
+
+    assert http.put("/api/auth/password", headers=here, json={**change, "current": "correct horse"}).status_code == 204
+    assert http.get("/api/auth/me", headers=elsewhere).status_code == 401
+    assert http.get("/api/auth/me", headers=here).status_code == 200
+    assert http.get("/api/auth/me", headers=ben).status_code == 200
+
+
 def test_only_admins_manage_accounts_and_the_last_admin_stays(setup):
     http, _ = setup
     _, admin = login(http, "ana", "correct horse")

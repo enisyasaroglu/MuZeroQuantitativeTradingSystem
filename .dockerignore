@@ -1,5 +1,8 @@
 .git
 .venv
+# Passwords and keys: given to a container when it starts, never stored in the image.
+**/.env
+**/.env.*
 data
 runs
 checkpoints

@@ -247,3 +247,32 @@ def test_a_postgres_backup_restores_every_row(url, tmp_path):
         conn.execute(sa.text("DELETE FROM positions"))
     backup.restore(url, saved, folder)
     assert row_counts(url) == before
+
+
+# ---------- two databases on one machine ----------
+
+def test_each_database_keeps_its_own_backups():
+    def folder(**env):
+        return Settings.from_env(env).backup_dir
+    assert folder() == "data/service/backups"
+    assert folder(TRADING_DATABASE_URL="sqlite:///data/service/preview/trading.db") == "data/service/preview/backups"
+    assert folder(TRADING_DATABASE_URL="postgresql://db/trading") == "data/service/backups"
+    assert folder(TRADING_BACKUP_DIR="/elsewhere") == "/elsewhere"
+    assert folder(TRADING_BACKUP_DIR="") is None  # switched off
+
+
+def test_restoring_another_databases_backup_is_refused_unless_accepted(tmp_path, monkeypatch, capsys):
+    main_url, preview_url = (f"sqlite:///{tmp_path / name / 'trading.db'}" for name in ("main", "preview"))
+    traded(main_url)
+    traded(preview_url)
+    Store(main_url).create_portfolio("only_in_main", PortfolioConfig("equal_weight", tickers=TICKERS))
+    other = backup.backup(preview_url, str(tmp_path / "preview" / "backups"), "2026-12-30")
+    before = row_counts(main_url)
+    monkeypatch.setenv("TRADING_DATABASE_URL", main_url)
+    monkeypatch.delenv("TRADING_BACKUP_DIR", raising=False)
+    assert main(["restore", other]) == 2
+    assert "only_in_main" in capsys.readouterr().err
+    assert row_counts(main_url) == before and not (tmp_path / "main" / "backups").exists()
+    assert main(["restore", other, "--accept-loss"]) == 0
+    assert Store(main_url).portfolio("only_in_main") is None
+    assert os.listdir(tmp_path / "main" / "backups")  # the replaced database was saved first

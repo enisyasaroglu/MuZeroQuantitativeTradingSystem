@@ -6,6 +6,7 @@ data up to the end of the year before.
     python -m scripts.train_muzero_v2 2027       # one year, each January
 """
 
+import hashlib
 import os
 import sys
 from datetime import date
@@ -28,8 +29,11 @@ def main():
         prices = prices.dropna()
         returns = excess_returns(prices, rate)
         agent = Agent().fit(returns, len(returns) - 1)
+        first, last = (day.date().isoformat() for day in (prices.index[0], prices.index[-1]))
+        agent.record = {"trained_from": first, "trained_to": last,
+                        "data_sha256": hashlib.sha256(returns.tobytes()).hexdigest()}
         agent.save(os.path.join(V2_MODEL_DIR, f"{year}.pth"))
-        print(f"{year}: trained on {prices.index[0].date()} to {prices.index[-1].date()}, trust {agent.trust:.2f}",
+        print(f"{year}: trained on {first} to {last}, trust {agent.trust:.2f}",
               flush=True)
 
 

@@ -78,10 +78,11 @@ export function PortfolioName({ p }: { p: PortfolioSummary }) {
   );
 }
 
-export function Table<T>({ rows, columns, empty = "Nothing yet.", onRowClick }: {
-  rows: T[] | undefined; columns: Column<T>[]; empty?: string; onRowClick?: (row: T) => void;
+/** `error`: why the rows could not be loaded. Rows loaded earlier stay on screen. */
+export function Table<T>({ rows, columns, empty = "Nothing yet.", onRowClick, error }: {
+  rows: T[] | undefined; columns: Column<T>[]; empty?: string; onRowClick?: (row: T) => void; error?: unknown;
 }) {
-  if (!rows) return <Loading />;
+  if (!rows) return error ? <ErrorBox error={error} /> : <Loading />;
   if (!rows.length) return <div className="empty">{empty}</div>;
   return (
     <div className="table-wrap">
@@ -103,6 +104,12 @@ export function Table<T>({ rows, columns, empty = "Nothing yet.", onRowClick }: 
       </table>
     </div>
   );
+}
+
+/** A chart once its data has arrived; until then, whether it is loading or has failed. */
+export function ChartState({ query, children }: { query: { data?: unknown; error: unknown }; children: ReactNode }) {
+  if (query.data) return <>{children}</>;
+  return query.error ? <ErrorBox error={query.error} /> : <Loading />;
 }
 
 export function Loading() {

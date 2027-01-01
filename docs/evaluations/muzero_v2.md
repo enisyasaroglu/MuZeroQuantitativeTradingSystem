@@ -118,4 +118,4 @@ The rules above say that no portfolio is created after a failed check. The proje
 - **The predictions held:** close to equal weight and slightly below it, better than version one, well behind SPY.
 - **Checked independently:** monthly equal weight computed from prices alone gives $153,913 on 24 December 2026, against the platform's $154,458 (0.4% apart; the simple version ignores interest on cash and the timing of dividends).
 
-These are simulated days on data used many times before in this project. The portfolio `muzero_v2` stays on the dashboard as an experiment. It needs a new model each January: `python -m scripts.train_muzero_v2 2027`. Until then it uses the 2026 one.
+These are simulated days on data used many times before in this project. The portfolio `muzero_v2` stays on the dashboard as an experiment. It needs a new model each January: `python -m scripts.train_muzero_v2 2027`. Until then it uses the 2026 one. Run it after the last session of the year: each model saved from now on records the dates and a fingerprint of the data it learned from, and the service warns once if the model in use is old or incomplete.

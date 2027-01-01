@@ -93,14 +93,18 @@ def database_command(args, settings) -> int:
 
     from src.service import backup, schema
 
-    folder = settings.backup_dir or "data/service/backups"
+    folder = settings.backup_folder()
     if args.command == "backup":
         path = backup.backup(settings.database_url, folder, f"{datetime.now():%Y-%m-%dT%H%M%S}-manual")
         print(f"backed up to {path} (manual backups are never deleted automatically)")
         return 0
     if args.command == "restore":
         print(f"{args.file}: {backup.check(args.file)}")
-        saved = backup.restore(settings.database_url, args.file, folder)
+        try:
+            saved = backup.restore(settings.database_url, args.file, folder, accept_loss=args.accept_loss)
+        except backup.WouldLose as exc:
+            print(exc, file=sys.stderr)
+            return 2
         if saved:
             print(f"the database it replaced is saved as {saved}")
         print("restored; run `python -m src.service migrate` if the code needs a newer schema")
@@ -174,6 +178,8 @@ def main(argv=None) -> int:
     sub.add_parser("backup", help="back the database up now")
     p_restore = sub.add_parser("restore", help="replace the database with a backup")
     p_restore.add_argument("file")
+    p_restore.add_argument("--accept-loss", action="store_true",
+                           help="restore even if the backup lacks portfolios the database has now")
     args = parser.parse_args(argv)
 
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -224,7 +230,7 @@ def main(argv=None) -> int:
         if unknown:
             print(f"unknown portfolio(s): {unknown}", file=sys.stderr)
             return 2
-        folder = settings.backup_dir or "data/service/backups"
+        folder = settings.backup_folder()
         print(f"backed up to {backup.before('reset', settings.database_url, folder)}")
         for pid in ids:
             print(f"{pid}: reset, {store.reset_portfolio(pid, args.reason)} rows deleted")
@@ -371,6 +377,13 @@ def main(argv=None) -> int:
     if args.command == "kill-switch":
         store.set_kill_switch(args.portfolio, args.state == "on", args.reason)
         print(f"{args.portfolio}: kill switch {args.state} ({args.reason})")
+        if args.state == "on":
+            from src.service.daily import withdraw_buys
+            try:
+                withdraw_buys(store, args.portfolio, alpaca)
+            except RuntimeError as exc:
+                print(exc, file=sys.stderr)
+                return 1
     return 0
 
 

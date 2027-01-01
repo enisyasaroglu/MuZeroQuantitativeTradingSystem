@@ -37,7 +37,7 @@ docker compose run --rm scheduler python -m src.service backfill --start 2025-01
 
 ## Backups and schema changes
 
-**Backups** (src/service/backup.py) are taken after every daily run that traded something, before every migration and before every restore, into `TRADING_BACKUP_DIR` (`data/service/backups` locally, the `backups` volume in Docker). SQLite is copied with its online backup API, so the server keeps running; PostgreSQL with `pg_dump` (installed in the Docker image, matching the server's version). Every backup is checked before it gets its final name: SQLite's integrity check and reading its schema revision, or `pg_restore --list`. A failed daily backup sends an urgent alert and never undoes the day's trading.
+**Backups** (src/service/backup.py) are taken after every daily run that traded something, before every migration and before every restore, into `TRADING_BACKUP_DIR` (by default `backups` beside the database file, so the preview has its own; the `backups` volume in Docker). SQLite is copied with its online backup API, so the server keeps running; PostgreSQL with `pg_dump` (installed in the Docker image, matching the server's version). Every backup is checked before it gets its final name: SQLite's integrity check and reading its schema revision, or `pg_restore --list`. A failed daily backup sends an urgent alert and never undoes the day's trading.
 
 ```bash
 python -m src.service backup                        # one now (kept until you delete it)
@@ -45,7 +45,7 @@ python -m src.service restore data/service/backups/trading-2026-11-25.db
                                                     # stop the server first; the current database is backed up before it is replaced
 ```
 
-Kept: the last 14 daily backups, the last backup of each of the 12 months before them, and the last 5 taken before a migration or restore. A restore refuses a damaged file and one written by a newer version of the code. Backups on the same disk do not survive losing it: copy the folder elsewhere (S3, once the service runs on AWS).
+Kept: the last 14 daily backups, the last backup of each of the 12 months before them, and the last 5 taken before a migration or restore. A restore refuses a damaged file, one written by a newer version of the code, and (SQLite) one that lacks portfolios the database has now, which may come from another database; `--accept-loss` restores that last kind anyway. Backups on the same disk do not survive losing it: copy the folder elsewhere (S3, once the service runs on AWS).
 
 **Schema changes** are Alembic migrations in src/service/migrations/versions. Starting the server never changes the database: on a database that is behind, `serve`, `scheduler` and `run-daily` stop with "run `python -m src.service migrate`", and `migrate` backs the database up and then applies the migrations in one transaction, so a failure leaves it as it was. A new, empty database is created at the latest revision. Databases from before Alembic (schema versions 2 to 9) are brought up by the first migration, `0001_baseline`, with their data. To change the schema: edit the tables in store.py, draft a migration with `alembic revision --autogenerate -m "what changed"`, read and fix it, and run tests/test_migrations.py; it checks that the migrations build exactly the tables the code uses, on SQLite and (in CI) PostgreSQL. To undo a migration, restore the backup it took.
 
@@ -99,9 +99,11 @@ The sidebar has nine sections: **Dashboard**, **Summary**, **Portfolios**, **Ris
 | Runs each day once | `(portfolio, date)` is the primary key of the equity table; the job can run hourly, after a crash, or twice by mistake |
 | No look-ahead | Strategy and risk rules see prices up to the decision day only. Tested: a backfill gives exactly the same ledger as running live every day, and a backtest the same as a backfill |
 | One failure does not stop the rest | Each portfolio runs separately; a failure is logged and the job exits with status 1 for alerting |
+| A crashing strategy does not switch off protection | The kill switch, drawdown limit and stop-losses are then applied to the current holdings, and their sales are filled and recorded, with a `strategy_failed` event and an alert. If none of them has to act, nothing is recorded and the strategy is tried again at the next check. Not covered: missing prices, or a strategy that hangs instead of failing |
+| An out-of-date model is reported | MuZero version two needs a new model each January. If the one in use is for an earlier year, missed the last sessions before its year, or does not say what trained it, the portfolio keeps trading and a `model_outdated` event and alert say so once |
 | All or nothing | Each portfolio-day is one database transaction |
 | Changes are audited | Strategy, money and costs are fixed at creation; risk-limit changes, pauses and kill-switch use are recorded with a reason |
-| Stale data is noticed | A run fails if the newest complete bar is more than 5 days old; `/health` reports `stale` |
+| Stale data is noticed | A run fails if the newest complete bar is more than 5 days old. `/health` reports `stale` and `degraded` once a session is still not recorded 4 hours after its prices are final (NYSE holidays counted), and Docker then shows the API as unhealthy |
 | Old databases are refused | A schema version is stored; a mismatch stops the service with a clear message instead of failing later |
 
 ## Strategies
@@ -186,16 +188,16 @@ Per portfolio, editable in the app. In order (`src/service/risk.py`):
 
 | Rule | Default | Effect |
 |---|---|---|
-| Kill switch engaged | – | All cash until released by hand |
+| Kill switch engaged | – | All cash until released by hand. After a release, the drawdown limit is measured from the portfolio's value at the next session, not from its old peak; the change is recorded as `peak_reset` |
 | Max drawdown | 15% from peak | All cash, kill switch engaged |
 | Max daily loss | 4% | No trades that day, except stop-loss sales |
-| Invalid targets | negative or not finite | No trades that day |
-| Trailing stop | off (e.g. 8%) | Sell an asset that far below its highest close since it was bought; keep it out for the cooldown (10 days) |
+| Invalid targets | negative or not finite | No trades that day, except stop-loss sales; an alert is sent. A backtest stops with an error if a weight is not a number |
+| Trailing stop | off (e.g. 8%) | Sell an asset that far below its highest close since it was bought; keep it out for the cooldown (10 days). Between rebalancing days only that asset is sold. A sale that was not filled is sent again at the next session, and the cooldown starts again |
 | Max weight | 40% per asset | Capped, excess in cash |
 | Asset-class caps | off (e.g. equity 70%) | Scale the whole class down |
 | Volatility target | off (e.g. 10%) | Scale exposure down when expected volatility (60-day covariance) is above it; never up |
 | Max gross exposure | 100% | Scaled down; no leverage |
-| Rebalancing schedule | every session | Weekly or monthly: trade only on the first session of each week or month (and on a portfolio's first day, or when it holds nothing); targets are still recorded daily. Kill switch, drawdown and stop-losses act on any day |
+| Rebalancing schedule | every session | Weekly or monthly: trade only on the first session of each week or month on which the portfolio can trade: if that session is missed, or frozen by another rule, the rebalance moves to the next one (and on a portfolio's first day, or when it holds nothing); targets are still recorded daily. Kill switch, drawdown and stop-losses act on any day |
 | Rebalancing band | off (e.g. 5%) | Skip the day's rebalance when no weight is that far from target |
 
 Every rule that fires is stored in `risk_events`, so the record shows why the portfolio differs from what the strategy asked for.
@@ -233,14 +235,16 @@ With `next_close`, an order is stored as `pending` and settled at the next sessi
 - One active portfolio per paper account, created only when the account is flat; its starting cash is the account's equity.
 - Decided after day d's close as usual, but only inside Alpaca's window for opening-auction orders, 7pm to 9:28am ET (orders sent between 9:28am and 7pm are rejected); until then the portfolio shows "waiting for Alpaca's order window".
 - Orders are whole-share market orders for the next opening auction (`time_in_force: opg`; the auction takes no fractions). Buys are sized on 97% of equity so a higher open does not need margin.
-- At the next decision each order's fill (quantity and average price) is read back by its id; orders Alpaca did not fill, or that failed to send, are recorded as `cancelled`, and open ones are withdrawn; unfilled and partly filled orders are recorded as `order_unfilled` events and alerted. Cash and positions are then taken from the account, which applies dividends and splits itself; any difference from what the ledger expected is recorded as a `reconcile` event.
+- At the next decision each order's fill (quantity and average price) is read back by its id; orders Alpaca did not fill, or that failed to send, are recorded as `cancelled`, and open ones are withdrawn; unfilled and partly filled orders are recorded as `order_unfilled` events and alerted. Cash and positions are then taken from the account; any difference from what the ledger expected is recorded as a `reconcile` event.
 - Backfills skip it: Alpaca can only trade live sessions.
+- **No dividends.** [Alpaca does not simulate dividends](https://docs.alpaca.markets/us/docs/paper-trading) for paper accounts, so this portfolio's return is too low by roughly its dividend yield. Do not compare it directly with a simulated portfolio, a backtest or SPY with dividends.
+- Engaging the kill switch, by hand or with the emergency stop, cancels buys already sent for the next open. Sales are left to fill, because they lower the risk. A buy that could not be cancelled (Alpaca is unreachable, or it is after 9:28am) is reported: stop again, or cancel it on Alpaca's dashboard.
 - Requests that hit an outage or rate limit (no answer, 429, 5xx) are retried after 1, 3 and 9 seconds; refusals are not. An order whose submission got no answer is looked up by its id before it is sent again, so it is never placed twice.
 - Orders sent the night before a holiday are queued by Alpaca for the next session's opening auction and settled at the decision after that session.
 
 **Alerts** (`src/service/alerts.py`). Every daily run (`serve`, `scheduler`, `run-daily`) reports through two optional channels, configured by environment variables (see `.env.example`): Telegram (`TRADING_TELEGRAM_BOT_TOKEN`, `TRADING_TELEGRAM_CHAT_ID`) and email over SMTP (`TRADING_SMTP_HOST`, `TRADING_SMTP_PORT`, `TRADING_SMTP_USER`, `TRADING_SMTP_PASSWORD`, `TRADING_ALERT_EMAIL`, `TRADING_ALERT_EMAIL_FROM`).
 
-- Urgent, to Telegram: the whole run failed (data source down, stale data), a portfolio failed, the kill switch engaged, the daily loss limit froze trading, Alpaca refused orders, or the paper account differs from the ledger (`reconcile`).
+- Urgent, to Telegram: the whole run failed (data source down, stale data), a portfolio failed, the kill switch engaged, the daily loss limit froze trading, Alpaca refused orders, a trained model is out of date (`model_outdated`), or the paper account differs from the ledger (`reconcile`).
 - Summary, by email: after each run that traded or failed, every portfolio's equity, day return and orders.
 - With only one channel set up, everything goes there; with none, alerts are only recorded.
 - Each urgent alert has a key (what, which portfolio, which session) and is sent once it has reached a channel; a failed delivery is retried at the next check. Sending never stops trading.
@@ -278,7 +282,7 @@ Evaluations run in a background thread, one at a time, with progress in the `eva
 
 ## API
 
-Interactive documentation at `/docs`. Reads are open; changes need `Authorization: Bearer <TRADING_API_TOKEN>`.
+Interactive documentation at `/docs`. Changing risk limits, settings or trade rules changes only the fields sent; an unknown field, or a number that is not finite, is refused (422). Reads are open; changes need `Authorization: Bearer <TRADING_API_TOKEN>`.
 
 | Method and path | Purpose |
 |---|---|
@@ -286,6 +290,7 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 | `GET /api/portfolios/{id}` and `/equity`, `/positions`, `/targets`, `/orders`, `/risk-events`, `/changes`, `/risk` | One portfolio |
 | `PUT /api/portfolios/{id}/risk` | Change risk limits (with a reason) |
 | `POST /api/portfolios/{id}/active`, `/kill-switch` | Pause or resume; engage or release |
+| `POST /api/kill-switch` | Emergency stop: engage every portfolio's kill switch, active ones first, and cancel buys already sent to Alpaca; answers with those stopped and those that failed |
 | `GET /api/strategies`, `/api/universe`, `/api/providers` | Catalogue (with each built-in's settings and ranges), tradable assets, data providers |
 | `GET /api/strategies/{name}/code?params=` | A built-in strategy's logic as editor code, with the given settings |
 | `GET /api/risk` | Limit usage, measures, scenarios and events of every portfolio |
@@ -310,14 +315,14 @@ Interactive documentation at `/docs`. Reads are open; changes need `Authorizatio
 
 ## Known limitations
 
-- **Simulated fills are at a close.** `next_close` fills at the next session's closing price with a fixed slippage; there is no partial liquidity or market impact. `same_close` remains for older portfolios and is optimistic. The Alpaca paper account fills at the next open, at its simulator's prices.
+- **Simulated fills are at a close.** `next_close` fills at the next session's closing price with a fixed slippage; there is no partial liquidity or market impact. `same_close` remains for older portfolios and is optimistic. The Alpaca paper account fills at the next open, at its simulator's prices, and pays no dividends.
 - **The Alpaca adapter is tested against a fake account**, not end to end: the first live paper session should be watched (Settings › Trading shows each run's result).
 - **Yahoo Finance** is free and unofficial; fine for paper trading, not for real money. The `MarketData` protocol is where a paid feed plugs in.
 - **Backfilled days are a simulation**, with strategies chosen in hindsight. The app marks where live trading starts.
 - **The NYSE calendar is rule-based.** Regular holidays and early closes follow NYSE's rules; one-off closures (weather, national mourning) must be added to `SPECIAL_CLOSURES` when announced. A missing one is reported as missing prices, not traded.
 - **Backups stay on the machine** until the AWS setup copies them elsewhere. For a PostgreSQL dump, `restore` checks that the file is readable but not its schema revision.
 - **Income is simplified.** Dividends are credited on the ex-date (in reality they are paid weeks later) and capital-gain distributions are ignored; idle cash earns the full T-bill rate, as a money-market sweep roughly would. Days recorded before version 7 have no income.
-- **Stock splits are detected from prices.** Each day the ledger compares the close it recorded on its last day with that day's close in the new data; Yahoo rescales earlier closes after a split, so a gap of more than 9% either way is taken as a split and the shares (and any pending order) are rescaled to keep the same value, with a `split` event. A download that contains a split drops that stock's older cached closes so they are fetched again on the new basis.
+- **Shares change only for a reported split.** Each day the ledger compares the close it recorded on its last day with that day's close in the new data. Yahoo rescales earlier closes after a split, so if it also reports a split that matches the change, the shares (and any pending order) are multiplied by the reported ratio, with a `split` event. If only that one close changed by more than 9%, it was a wrong price: the shares stay, the day's return and peak are measured from the corrected value, and a `price_corrected` alert is sent (the wrong value stays on the equity curve). If earlier closes changed too, or there is no earlier recorded holding to compare, and no split is reported, the portfolio does not trade, with an alert, until one is. A download that contains a split drops that stock's older cached closes so they are fetched again on the new basis.
 - **Read endpoints are unauthenticated.** The API binds to localhost; put it behind a login proxy before exposing it.
 - **Only MuZero of the research agents is traded**, and none has shown an edge over simple baselines (see above).
 

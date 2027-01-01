@@ -7,6 +7,7 @@ import { api } from "../api";
 import { RiskLimitsForm } from "../components/RiskLimitsForm";
 import { useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Stat, Table } from "../components/ui";
+import { stopProblem } from "../explain";
 import { label, money, num, pct, signedPct, tone } from "../format";
 import type { LimitUsage, PortfolioRisk, RiskLimits, RiskStatus } from "../types";
 
@@ -232,9 +233,11 @@ function EmergencyStop({ portfolios }: { portfolios: PortfolioRisk[] }) {
   const [reason, setReason] = useState("");
   const targets = portfolios.filter((p) => !p.kill_switch);
   const stop = useMutation({
-    mutationFn: async () => { for (const p of targets) await api.killSwitch(p.portfolio_id, true, reason); },
-    onSuccess: () => { setOpen(false); setReason(""); client.invalidateQueries(); },
+    mutationFn: () => api.stopAll(reason),
+    onSuccess: (result) => { if (!result.failed.length) { setOpen(false); setReason(""); } },
+    onSettled: () => { client.invalidateQueries(); },
   });
+  const problem = stop.data && stopProblem(stop.data);
   if (!targets.length) return null;
   return open ? (
     <form className="row" onSubmit={(e) => { e.preventDefault(); stop.mutate(); }}>
@@ -242,8 +245,9 @@ function EmergencyStop({ portfolios }: { portfolios: PortfolioRisk[] }) {
         style={{ width: 220 }} />
       <button type="submit" className="danger" disabled={stop.isPending}>
         <OctagonX size={15} /> Stop all {targets.length}</button>
-      <button type="button" className="ghost" onClick={() => setOpen(false)}>Cancel</button>
+      <button type="button" className="ghost" onClick={() => { setOpen(false); stop.reset(); }}>Cancel</button>
       {stop.error && <ErrorBox error={stop.error} />}
+      {problem && <div className="notice bad" role="alert">{problem}</div>}
     </form>
   ) : <button className="danger" onClick={() => setOpen(true)}><OctagonX size={15} /> Emergency stop</button>;
 }

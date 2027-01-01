@@ -4,6 +4,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router-dom";
 
 import App from "./App";
+import { ErrorBoundary } from "./components/ErrorBoundary";
 import { applyTheme } from "./prefs";
 import "./styles.css";
 
@@ -19,7 +20,7 @@ createRoot(document.getElementById("root")!).render(
   <StrictMode>
     <QueryClientProvider client={queryClient}>
       <BrowserRouter>
-        <App />
+        <ErrorBoundary><App /></ErrorBoundary>
       </BrowserRouter>
     </QueryClientProvider>
   </StrictMode>,

@@ -39,7 +39,7 @@ import json
 import os
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timezone
-from typing import Dict, List, Optional, Sequence
+from typing import Callable, Dict, List, Optional, Sequence
 
 import pandas as pd
 import sqlalchemy as sa
@@ -412,13 +412,21 @@ class Store:
             statement = statement.where(portfolios.c.active.is_(True))
         return self._rows(statement)
 
-    def update_risk(self, portfolio_id: str, risk: RiskLimits, reason: str):
-        """Replace a portfolio's risk limits, recording each changed field."""
-        risk.validate()
-        old = self.portfolio_config(portfolio_id)
-        new = replace(old, risk=risk)
-        before, after = old.to_dict()["risk"], new.to_dict()["risk"]
+    def _config_to_change(self, conn, portfolio_id: str) -> PortfolioConfig:
+        """The configuration as it is now, held until `conn` commits, so no other change is overwritten."""
+        mine = portfolios.c.portfolio_id == portfolio_id
+        # A write that changes nothing takes the lock on both SQLite and PostgreSQL; a read would not.
+        if conn.execute(portfolios.update().where(mine).values(portfolio_id=portfolio_id)).rowcount == 0:
+            raise KeyError(portfolio_id)
+        return PortfolioConfig.from_dict(json.loads(conn.execute(sa.select(portfolios.c.config).where(mine)).scalar()))
+
+    def update_risk(self, portfolio_id: str, change: Callable[[RiskLimits], RiskLimits], reason: str):
+        """Change a portfolio's risk limits: `change` gets the current ones. Records each changed field."""
         with self.engine.begin() as conn:
+            old = self._config_to_change(conn, portfolio_id)
+            new = replace(old, risk=change(old.risk))
+            new.risk.validate()
+            before, after = old.to_dict()["risk"], new.to_dict()["risk"]
             conn.execute(portfolios.update().where(portfolios.c.portfolio_id == portfolio_id)
                          .values(config=json.dumps(new.to_dict(), sort_keys=True)))
             for key in after:
@@ -432,9 +440,9 @@ class Store:
         name = name.strip()
         if len(name) > 80:
             raise ValueError("Name: at most 80 characters")
-        old = self.portfolio_config(portfolio_id)
-        new = replace(old, name=name)
         with self.engine.begin() as conn:
+            old = self._config_to_change(conn, portfolio_id)
+            new = replace(old, name=name)
             conn.execute(portfolios.update().where(portfolios.c.portfolio_id == portfolio_id)
                          .values(config=json.dumps(new.to_dict(), sort_keys=True)))
             conn.execute(portfolio_changes.insert().values(
@@ -540,6 +548,14 @@ class Store:
             (risk_events.c.portfolio_id == portfolio_id) & (risk_events.c.rule == "stop_loss")
             & (risk_events.c.date >= day)))
         return {r["symbol"]: r["date"] for r in rows if r["symbol"]}
+
+    def last_day_without(self, portfolio_id: str, rules: Sequence[str]) -> Optional[str]:
+        """The latest recorded day on which none of these risk rules fired."""
+        fired = sa.select(risk_events.c.date).where((risk_events.c.portfolio_id == portfolio_id)
+                                                    & risk_events.c.rule.in_(rules))
+        with self.engine.connect() as conn:
+            return conn.execute(sa.select(sa.func.max(equity.c.date)).where(
+                (equity.c.portfolio_id == portfolio_id) & equity.c.date.not_in(fired))).scalar()
 
     def record_day(self, rec: DayRecord):
         with self.engine.begin() as conn:
@@ -911,9 +927,16 @@ class Store:
         return self._rows(sa.select(users).order_by(users.c.username))
 
     def update_user(self, username: str, **values):
-        """Change display_name, timezone, role or password_hash."""
+        """Change display_name, timezone or role."""
         with self.engine.begin() as conn:
             conn.execute(users.update().where(users.c.username == username).values(**values))
+
+    def change_password(self, username: str, password_hash: str, keep_session: str):
+        """Set a new password and end the account's sessions, except the one with token hash `keep_session`."""
+        with self.engine.begin() as conn:
+            conn.execute(users.update().where(users.c.username == username).values(password_hash=password_hash))
+            conn.execute(sessions.delete().where((sessions.c.username == username)
+                                                 & (sessions.c.token_hash != keep_session)))
 
     def delete_user(self, username: str):
         with self.engine.begin() as conn:
@@ -1010,6 +1033,13 @@ class Store:
         last = sa.select(sa.func.max(equity.c.date)).where(equity.c.portfolio_id == portfolio_id).scalar_subquery()
         return self._rows(sa.select(positions).where(
             (positions.c.portfolio_id == portfolio_id) & (positions.c.date == last)).order_by(positions.c.symbol))
+
+    def positions_before(self, portfolio_id: str, date: str) -> List[dict]:
+        """Positions on the last recorded day before `date`."""
+        last = sa.select(sa.func.max(equity.c.date)).where(
+            (equity.c.portfolio_id == portfolio_id) & (equity.c.date < date)).scalar_subquery()
+        return self._rows(sa.select(positions).where(
+            (positions.c.portfolio_id == portfolio_id) & (positions.c.date == last)))
 
     def latest_targets(self, portfolio_id: str) -> List[dict]:
         last = sa.select(sa.func.max(targets.c.date)).where(targets.c.portfolio_id == portfolio_id).scalar_subquery()

@@ -92,6 +92,7 @@ class Agent:
 
     def __init__(self, model=Model):
         self.model = model
+        self.record = {}  # what it was trained on, saved with it
 
     def fit(self, returns, last_day, every=5):
         """Learn from decisions whose three months all end by `last_day` (an index)."""
@@ -136,14 +137,16 @@ class Agent:
         return self
 
     def save(self, path):
-        torch.save({"mean": torch.tensor(self.mean), "std": torch.tensor(self.std), "average": self.average,
-                    "trust": self.trust, "copies": [model.state_dict() for model in self.copies]}, path)
+        torch.save({"record": self.record, "mean": torch.tensor(self.mean), "std": torch.tensor(self.std),
+                    "average": self.average, "trust": self.trust,
+                    "copies": [model.state_dict() for model in self.copies]}, path)
 
     @classmethod
     def load(cls, path):
         saved, agent = torch.load(path, map_location="cpu", weights_only=True), cls()
         agent.mean, agent.std = saved["mean"].numpy(), saved["std"].numpy()
         agent.average, agent.trust, agent.copies = saved["average"], saved["trust"], []
+        agent.record = saved.get("record", {})  # empty in models saved before December 2026
         for state in saved["copies"]:
             model = agent.model(len(agent.mean))
             model.load_state_dict(state)

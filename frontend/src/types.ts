@@ -915,3 +915,6 @@ export interface OutlookSnapshot {
   consensus: { firms: number; equities: Record<string, number>; bonds: Record<string, number>;
     sp500_targets: { firm: string; target: number }[]; sp500_range: [number, number] | null; mentions_ai: number };
 }
+
+/** What the emergency stop did: the portfolios stopped, and those it could not stop. */
+export interface StopResult { stopped: string[]; failed: { portfolio_id: string; error: string }[] }

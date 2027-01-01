@@ -67,7 +67,8 @@ services:
     ports:
       - "127.0.0.1:8000:8000"   # local machine only; put a login proxy in front to expose it
     healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
+      # "degraded" (a session was missed, or no database) counts as unhealthy, not only no answer.
+      test: ["CMD", "python", "-c", "import json, sys, urllib.request; sys.exit(json.load(urllib.request.urlopen('http://localhost:8000/health'))['status'] != 'ok')"]
       interval: 30s
       timeout: 5s
       retries: 3

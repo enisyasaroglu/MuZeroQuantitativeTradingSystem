@@ -5,9 +5,12 @@ import pandas as pd
 import pytest
 
 from src.agents import muzero_v2 as v2
+from src.service.config import PortfolioConfig, RiskLimits
+from src.service.daily import trade_portfolio_day
 from src.service.market_data import PriceHistory
 from src.service.muzero_strategy import MuZeroV2, excess_returns
-from src.service.strategies import InsufficientHistory, StrategyContext
+from src.service.store import Store
+from src.service.strategies import InsufficientHistory, StrategyContext, describe
 
 
 def noise(days=900, seed=0):
@@ -120,3 +123,67 @@ def test_a_days_own_cash_rate_is_not_used():
     changed = rate.copy()
     changed.iloc[-1] = 50.0
     np.testing.assert_array_equal(excess_returns(prices, rate), excess_returns(prices, changed))
+
+
+def recorded(tmp_path, year, **record):
+    agent = v2.Agent().fit(noise(), 700, every=20)
+    agent.record = record
+    agent.save(tmp_path / f"{year}.pth")
+
+
+def test_training_saves_what_the_model_learned_from(tmp_path, monkeypatch):
+    from scripts import train_muzero_v2 as script
+
+    url, models = f"sqlite:///{tmp_path / 'trading.db'}", tmp_path / "models"
+    prices = prices_to("2026-12-24").sort_index(axis=1)
+    Store(url).save_prices(prices, prices)
+    monkeypatch.setenv("TRADING_DATABASE_URL", url)
+    monkeypatch.setattr(script, "V2_MODEL_DIR", str(models))
+    monkeypatch.setattr(script, "fred_fetcher", lambda: lambda *_: pd.Series(2.0, index=prices.index))
+    hashes = []
+    for change in (1.0, 1.0, 1.01):
+        prices.iloc[200, 0] *= change
+        Store(url).save_prices(prices, prices)
+        monkeypatch.setattr("sys.argv", ["train", "2027"])
+        script.main()
+        record = v2.Agent.load(models / "2027.pth").record
+        assert record["trained_from"] == prices.index[0].date().isoformat()
+        assert record["trained_to"] == "2026-12-24"  # where the prices end, not the end of the year
+        hashes.append(record["data_sha256"])
+    assert hashes[0] == hashes[1] != hashes[2]
+
+
+def test_the_app_is_told_when_the_training_data_really_ends(tmp_path):
+    recorded(tmp_path, 2020, trained_to="2019-12-24")
+    assert describe(MuZeroV2(model_dir=str(tmp_path)))["model"]["trained_until"] == "2019-12-24"
+    recorded(tmp_path, 2021)  # saved before records existed: unknown, not guessed
+    assert describe(MuZeroV2(model_dir=str(tmp_path)))["model"]["trained_until"] is None
+
+
+def test_an_out_of_date_model_is_named(tmp_path):
+    def problem(day):
+        return MuZeroV2(model_dir=str(tmp_path)).model_problem(pd.Timestamp(day))
+
+    recorded(tmp_path, 2026)  # from before records existed
+    assert "does not say" in problem("2026-12-30")
+    assert "for 2026" in problem("2027-01-04") and "train_muzero_v2 2027" in problem("2027-01-04")
+    recorded(tmp_path, 2027)
+    assert "does not say" in problem("2027-01-04")
+    recorded(tmp_path, 2027, trained_to="2026-12-24")
+    assert "2026-12-24" in problem("2027-01-04")
+    recorded(tmp_path, 2027, trained_to="2026-12-31")
+    assert problem("2027-01-04") is None and problem("2027-12-31") is None
+    assert "for 2027" in problem("2028-01-03")
+
+
+def test_the_warning_is_given_once_and_trading_goes_on(tmp_path, monkeypatch):
+    strategy, prices = service_strategy(tmp_path), prices_to("2022-01-31")
+    history = PriceHistory(prices, prices)
+    store = Store("sqlite://")
+    store.create_portfolio("pf", PortfolioConfig("equal_weight", tickers=tuple(prices.columns),
+                                                 risk=RiskLimits(max_weight=1.0)))
+    results = [trade_portfolio_day(store, "pf", history.up_to(day.date()), "live", strategy=strategy)
+               for day in prices.index[-3:]]
+    assert [r.status for r in results] == ["completed"] * 3
+    warned = [e for e in store.recent_risk_events("pf", 100) if e["rule"] == "model_outdated"]
+    assert len(warned) == 1 and [bool(r.notes) for r in results] == [True, False, False]

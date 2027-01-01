@@ -44,7 +44,9 @@ class DataFetcher:
             console.print(Panel(header, box=box.ROUNDED, expand=False, border_style="cyan"))
 
         if os.path.exists(full_path):
-            df = pd.read_csv(full_path, parse_dates=["date"])
+            # round_trip: the default parser can change a price's last digit, enough to flip a tie
+            # inside an indicator, so the cached file would build a different dataset.
+            df = pd.read_csv(full_path, parse_dates=["date"], float_precision="round_trip")
             if verbose:
                 console.print(f"[dim]Cached file found — skipping download "
                                f"({len(df):,} rows, {full_path})[/dim]\n")

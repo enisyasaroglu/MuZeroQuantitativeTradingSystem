@@ -1,4 +1,4 @@
-import type { Order, PortfolioSummary, Target, TradingRecord } from "./types";
+import type { Order, PortfolioSummary, StopResult, Target, TradingRecord } from "./types";
 import { pct, signedPct } from "./format";
 
 const list = (items: string[]) =>
@@ -48,3 +48,14 @@ export const dayReturn = (equity: { equity: number }[]) => {
   const n = equity.length;
   return n > 1 ? signedPct(equity[n - 1].equity / equity[n - 2].equity - 1, 2) : "–";
 };
+
+/** Which portfolios an emergency stop did not fully stop (still running, or with buys left at Alpaca),
+ * or null when it stopped them all. */
+export function stopProblem({ stopped, failed }: StopResult): string | null {
+  if (!failed.length) return null;
+  return `Stopped ${stopped.length}. Not fully stopped: ${list(failed.map((f) => `${f.portfolio_id} (${f.error})`))}. Try again.`;
+}
+
+/** A trained model's facts in one line; a missing one is unknown. */
+export const describeModel = (model: Record<string, unknown>) => Object.entries(model)
+  .map(([k, v]) => `${k.replace(/_/g, " ")} ${Array.isArray(v) ? v.join("/") : v ?? "unknown"}`).join(" · ");

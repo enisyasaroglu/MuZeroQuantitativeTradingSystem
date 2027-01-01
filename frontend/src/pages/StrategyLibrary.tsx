@@ -5,6 +5,7 @@ import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { api } from "../api";
 import { byCategory, formatParams, ParamFields, StrategyName, useStrategyTitle } from "../components/StrategySettings";
 import { Badge, ErrorBox, Loading, Panel, Table } from "../components/ui";
+import { describeModel } from "../explain";
 import type { Preset, Strategy, StrategyAbout, StrategyParams } from "../types";
 
 const KIND_LABEL: Record<Strategy["kind"], string> = {
@@ -141,9 +142,7 @@ export default function StrategyLibrary() {
               {!!selected.required_tickers?.length && (
                 <p className="small">Trades exactly: <b>{selected.required_tickers.join(", ")}</b></p>)}
               {selected.model && (
-                <p className="small muted">Trained model: {Object.entries(selected.model)
-                  .map(([k, v]) => `${k.replace(/_/g, " ")} ${Array.isArray(v) ? v.join("/") : String(v)}`)
-                  .join(" · ")}</p>)}
+                <p className="small muted">Trained model: {describeModel(selected.model)}</p>)}
               {selected.kind === "code" && (
                 <div className="row" style={{ marginTop: 8 }}>
                   <button type="button" disabled={archive.isPending}
@@ -210,7 +209,7 @@ export default function StrategyLibrary() {
       </div>
 
       <Panel title="Saved configurations">
-        <Table rows={presets.data} empty="None yet. Adjust a built-in strategy's settings and save them."
+        <Table rows={presets.data} error={presets.error} empty="None yet. Adjust a built-in strategy's settings and save them."
           columns={[
             { key: "name", label: "Name" },
             { key: "strategy", label: "Strategy", render: (p) => titleOf(p.strategy) },
@@ -283,10 +282,11 @@ function Logic({ strategy, params }: { strategy: Strategy; params: StrategyParam
       </Panel>
     );
   }
-  const code = strategy.kind === "built-in" ? builtIn.data?.code : coded.data?.code;
+  const source = strategy.kind === "built-in" ? builtIn : coded;
+  const code = source.data?.code;
   return (
     <Panel title="Logic" extra={strategy.kind === "built-in" ? "the built-in rule, written as editor code" : "your code, latest version"}>
-      {code ? <pre className="code-block">{code}</pre> : <Loading />}
+      {code ? <pre className="code-block">{code}</pre> : source.error ? <ErrorBox error={source.error} /> : <Loading />}
     </Panel>
   );
 }

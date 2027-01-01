@@ -63,7 +63,7 @@ from src.service.backtest import BENCHMARK, BacktestError, MAX_YEARS, Simulation
 from src.service.config import PortfolioConfig, RiskLimits
 from src.service.market_data import MarketData, PriceHistory
 from src.service.store import Store
-from src.service.strategies import BUILT_IN, canonical_name, get_strategy
+from src.service.strategies import ALIASES, BUILT_IN, canonical_name, get_strategy
 from src.service.universe import BY_TICKER
 
 TRADING_DAYS = 252
@@ -364,6 +364,15 @@ def deflated_sharpe(excess: np.ndarray, trials: int) -> dict:
             "probability": float(probability)}
 
 
+def with_defaults(strategy: str, params: dict) -> dict:
+    """`params` with every setting the strategy has today: one added after a request was saved is at its default."""
+    cls = BUILT_IN.get(canonical_name(strategy))
+    if cls is None:
+        return params
+    filled = {**{k: p.default for k, p in cls.PARAMS.items()}, **ALIASES.get(strategy, ("", {}))[1], **params}
+    return {k: v if k not in cls.PARAMS else int(v) if cls.PARAMS[k].integer else float(v) for k, v in filled.items()}
+
+
 def trial_key(strategy: str, params: dict, tickers) -> str:
     return json.dumps([canonical_name(strategy), params, sorted(tickers)], sort_keys=True)
 
@@ -376,15 +385,19 @@ def trials_tried(store: Store, current: List[str]) -> int:
     keys = set(current)
     for row in store.list_backtests(limit=100_000):
         config = row["config"]
-        keys.add(trial_key(config["strategy"], config.get("strategy_params") or {}, config.get("tickers") or ()))
+        params = with_defaults(config["strategy"], config.get("strategy_params") or {})
+        keys.add(trial_key(config["strategy"], params, config.get("tickers") or ()))
     for row in store.list_evaluations(limit=100_000):
         if row["status"] != "completed":  # failed before testing anything, or this one (in `current`)
             continue
         try:
             spec = EvaluationSpec.from_dict(row["spec"])
             for item in spec.strategies:
-                for params in [item.params] + (variants(item) if spec.sensitivity else []):
-                    keys.add(trial_key(item.strategy, params, spec.tickers))
+                params = with_defaults(item.strategy, item.params)
+                added = params.keys() - item.params.keys()  # no variants of these were run
+                for tried in [params] + (variants(replace(item, params=params)) if spec.sensitivity else []):
+                    if all(tried[k] == params[k] for k in added):
+                        keys.add(trial_key(item.strategy, tried, spec.tickers))
         except (TypeError, ValueError, KeyError):  # a malformed or unfinished request: nothing was tested
             continue
     return len(keys)

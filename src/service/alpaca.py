@@ -21,9 +21,12 @@ How a day works for a portfolio linked to the paper account (daily.py):
     close does not need margin.
   * At the next decision, each order's fill is read back from Alpaca (its
     quantity and average price), and cash and positions are taken from the
-    account, which is the source of truth: dividends and splits are
-    applied by Alpaca. Any difference between what the ledger expected and
-    what the account holds is recorded as a "reconcile" event.
+    account, which is the source of truth. Any difference between what
+    the ledger expected and what the account holds is recorded as a
+    "reconcile" event.
+  * Dividends are missing: Alpaca does not simulate them for paper
+    accounts, so the portfolio's return is too low by its dividend yield.
+  * The kill switch cancels buys already sent; sales are left to fill.
 
 Dedicate the paper account to one portfolio and start it flat (reset it
 on Alpaca's dashboard): positions the service did not place would be

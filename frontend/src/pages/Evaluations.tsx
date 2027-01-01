@@ -38,7 +38,7 @@ export default function Evaluations() {
         strategies. Past results only, not a promise of future returns.</p>
       {id && selected.data ? <EvaluationView item={selected.data} /> : <EvaluationForm />}
       <Panel title="Evaluations">
-        <Table rows={list.data} empty="None yet." onRowClick={(e) => navigate(`/strategies/compare/${e.id}`)}
+        <Table rows={list.data} error={list.error} empty="None yet." onRowClick={(e) => navigate(`/strategies/compare/${e.id}`)}
           columns={[
             { key: "id", label: "#" },
             { key: "name", label: "Name" },

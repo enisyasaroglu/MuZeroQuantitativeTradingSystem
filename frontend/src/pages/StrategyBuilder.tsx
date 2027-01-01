@@ -308,7 +308,7 @@ function LibraryTab() {
     <div className="stack" style={{ gap: 6 }}>
       <p className="small muted">Available in every strategy without importing. Indicators take a price table and
         return the latest value for each asset. You may also import math, statistics, numpy and pandas.</p>
-      <Table rows={library.data?.functions} columns={[
+      <Table rows={library.data?.functions} error={library.error} columns={[
         { key: "signature", label: "Function", render: (f) => <code>{f.signature}</code> },
         { key: "doc", label: "What it does", wrap: true },
       ]} />

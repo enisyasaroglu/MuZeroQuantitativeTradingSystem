@@ -22,6 +22,7 @@ Portfolios
     PUT    /api/portfolios/{id}/name             change the name shown, audited              (token)
     POST   /api/portfolios/{id}/active           pause or resume                             (token)
     POST   /api/portfolios/{id}/kill-switch      engage or release                           (token)
+    POST   /api/kill-switch                      emergency stop: engage every portfolio's    (token)
     GET    /api/portfolios/{id}/equity | positions | targets | orders | risk-events | changes
     GET    /api/portfolios/{id}/risk             VaR, CVaR, beta, exposures, risk contributions
 Strategies and backtests
@@ -90,8 +91,9 @@ from typing import Callable, Dict, List, Literal, Optional
 import numpy as np
 import pandas as pd
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
-from fastapi.responses import FileResponse, HTMLResponse, PlainTextResponse, StreamingResponse
-from pydantic import BaseModel, Field
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, PlainTextResponse, StreamingResponse
+from pydantic import BaseModel, ConfigDict, Field
 
 from src.service.analytics import (MIN_DAYS, TRADING_DAYS, expected_risk, performance, realised_risk, risk_free_daily,
                                    trading_activity)
@@ -112,13 +114,13 @@ from src.service.strategy_library import TEMPLATES, describe_library
 from src.service.baskets import performance as basket_performance
 from src.service.baskets import tickers as basket_tickers
 from src.service.baskets import window as basket_window
-from src.service.trade_plan import Plan, PlanRequest, TradeRules, journal_stats, plan_trade, trade_pnl
+from src.service.trade_plan import Plan, PlanRequest, journal_stats, plan_trade, trade_pnl
 from src.service.alpaca import KEY_ENV, SECRET_ENV, AlpacaPaper, in_order_window
-from src.service.daily import trading_record
+from src.service.daily import session_due, trading_record, withdraw_buys
 from src.service.config import AppSettings, PortfolioConfig, RiskLimits, Settings
 from src.service.universe import ASSET_CLASSES, BY_TICKER, INSTRUMENTS
 from src.service.universe import describe as describe_universe
-from src.service.market_data import MAX_STALENESS_DAYS, MarketData, last_finished_session
+from src.service.market_data import MarketData, last_finished_session
 from src.service.risk_overview import overview as risk_overview
 from src.service.store import Store
 from src.service.strategies import BUILT_IN, all_strategies, canonical_name, describe, get_strategy
@@ -132,7 +134,18 @@ NAME = re.compile(r"^[a-z_]+$")
 
 # ---------- request bodies ----------
 
-class RiskBody(BaseModel):
+class Body(BaseModel):
+    """Numbers must be finite: Python's JSON reader accepts NaN, Infinity and 1e999. Bodies that change
+    saved settings also refuse unknown fields (extra="forbid"), so a misspelt one is not ignored."""
+    model_config = ConfigDict(allow_inf_nan=False)
+
+
+def updated(current, body: Body):
+    """`current` (a dataclass) with only the fields the request sent; the rest keep their values."""
+    return replace(current, **body.model_dump(exclude_unset=True))
+
+
+class RiskBody(Body, extra="forbid"):
     max_weight: float = Field(0.40, ge=0, le=1)
     max_gross_exposure: float = Field(1.0, gt=0, le=1)
     max_drawdown: float = Field(0.15, ge=0, le=1)
@@ -149,7 +162,7 @@ class RiskBody(BaseModel):
         return RiskLimits(**self.model_dump()).validate()
 
 
-class PortfolioBody(BaseModel):
+class PortfolioBody(Body):
     portfolio_id: str
     strategy: str
     initial_cash: float = Field(100_000, gt=0)
@@ -169,22 +182,22 @@ class PortfolioBody(BaseModel):
                                strategy_params=self.strategy_params, broker=self.broker, name=self.name.strip())
 
 
-class LoginBody(BaseModel):
+class LoginBody(Body):
     username: str = Field(..., max_length=64)
     password: str = Field(..., max_length=256)
 
 
-class ProfileBody(BaseModel):
+class ProfileBody(Body):
     display_name: str = Field(..., max_length=80)
     timezone: str = Field(..., max_length=64)
 
 
-class PasswordBody(BaseModel):
+class PasswordBody(Body):
     current: str = Field(..., max_length=256)
     new: str = Field(..., max_length=256)
 
 
-class NewUserBody(BaseModel):
+class NewUserBody(Body):
     username: str = Field(..., max_length=64)
     display_name: str = Field(..., max_length=80)
     password: str = Field(..., max_length=256)
@@ -192,15 +205,15 @@ class NewUserBody(BaseModel):
     timezone: str = "America/New_York"
 
 
-class ArchiveBody(BaseModel):
+class ArchiveBody(Body):
     archived: bool
 
 
-class NameBody(BaseModel):
+class NameBody(Body):
     name: str = Field(..., max_length=80)
 
 
-class AppSettingsBody(BaseModel):
+class AppSettingsBody(Body, extra="forbid"):
     auto_trading: bool = False
     check_minutes: int = Field(30, ge=5, le=1440)
     initial_cash: float = Field(100_000, gt=0)
@@ -209,16 +222,18 @@ class AppSettingsBody(BaseModel):
     execution: Literal["next_close", "same_close"] = "next_close"
     risk: RiskBody = RiskBody()
 
-    def values(self) -> AppSettings:
-        return AppSettings(**{**self.model_dump(exclude={"risk"}), "risk": self.risk.limits()}).validate()
+    def changing(self, current: AppSettings) -> AppSettings:
+        """`current` with only the settings, and risk limits, that the request sent."""
+        sent = self.model_dump(exclude_unset=True, exclude={"risk"})
+        return replace(current, **sent, risk=updated(current.risk, self.risk))
 
 
-class RiskUpdate(BaseModel):
+class RiskUpdate(Body, extra="forbid"):
     risk: RiskBody
     reason: str = Field(min_length=3, max_length=500)
 
 
-class FlagBody(BaseModel):
+class FlagBody(Body):
     reason: str = Field(min_length=3, max_length=500)
 
 
@@ -230,7 +245,7 @@ class ActiveBody(FlagBody):
     active: bool
 
 
-class CodeBody(BaseModel):
+class CodeBody(Body):
     code: str = Field(min_length=1, max_length=50_000)
     tickers: List[str] = Field(min_length=1, max_length=150)
 
@@ -245,13 +260,13 @@ class CheckCodeBody(CodeBody):
     days: int = Field(5, ge=1, le=20)
 
 
-class EvaluationStrategyBody(BaseModel):
+class EvaluationStrategyBody(Body):
     strategy: str
     params: Dict[str, float] = {}
     label: str = Field("", max_length=64)
 
 
-class EvaluationBody(BaseModel):
+class EvaluationBody(Body):
     name: str = Field("evaluation", min_length=1, max_length=128)
     strategies: List[EvaluationStrategyBody] = Field(min_length=1, max_length=8)
     start: date
@@ -284,7 +299,7 @@ class EvaluationBody(BaseModel):
             monte_carlo_paths=self.monte_carlo_paths, **extra)
 
 
-class BacktestBody(BaseModel):
+class BacktestBody(Body):
     name: str = Field("backtest", min_length=1, max_length=128)
     start: date
     end: date
@@ -298,7 +313,7 @@ class BacktestBody(BaseModel):
     strategy_params: Dict[str, float] = {}
 
 
-class PresetBody(BaseModel):
+class PresetBody(Body):
     strategy: str
     params: Dict[str, float] = {}
     description: str = Field("", max_length=1000)
@@ -309,7 +324,7 @@ BACKTEST_REPORT = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(o
 VALUATION_SUMMARY = ("earnings_yield", "fcf_yield", "ebit_ev", "momentum_12_1", "return_on_capital", "market_value")
 
 
-class TradeRulesBody(BaseModel):
+class TradeRulesBody(Body, extra="forbid"):
     account_size: float = Field(10_000, gt=0)
     currency: str = Field("GBP", min_length=1, max_length=8)
     risk_per_trade: float = Field(0.01, gt=0, le=1)
@@ -322,7 +337,7 @@ class TradeRulesBody(BaseModel):
     min_reward_risk: float = Field(1.5, ge=0, le=20)
 
 
-class TradePlanBody(BaseModel):
+class TradePlanBody(Body):
     symbol: str = Field(min_length=1, max_length=32)
     direction: Literal["long", "short"] = "long"
     entry: float = Field(gt=0)
@@ -341,7 +356,7 @@ class TradeBody(TradePlanBody):
     opened_on: Optional[date] = None
 
 
-class TradeCloseBody(BaseModel):
+class TradeCloseBody(Body):
     exit_price: float = Field(gt=0)
     closed_on: Optional[date] = None
     fees: float = Field(0.0, ge=0)
@@ -513,6 +528,11 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     app = FastAPI(title="Trading service", version="2.0", lifespan=lifespan,
                   description="Paper-trading portfolios, risk management, backtests and research results.")
 
+    @app.exception_handler(RequestValidationError)
+    async def invalid_request(_request, exc: RequestValidationError):
+        """FastAPI's 422 without the rejected input: JSON has no NaN or infinity to repeat it with."""
+        return JSONResponse({"detail": [{k: e[k] for k in ("type", "loc", "msg")} for e in exc.errors()]}, 422)
+
     def portfolio_or_404(portfolio_id: str) -> dict:
         row = store.portfolio(portfolio_id)
         if row is None:
@@ -580,14 +600,17 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         return accounts.public(store.user(who["username"]))
 
     @app.put("/api/auth/password", status_code=204)
-    def change_password(body: PasswordBody, who: dict = Depends(require_account)):
+    def change_password(body: PasswordBody, who: dict = Depends(require_account),
+                        authorization: str = Header()):
+        """Signs out the account's other sessions; the one making the change stays signed in."""
         if not accounts.check_password(body.current, store.user(who["username"])["password_hash"]):
             raise HTTPException(401, "The current password is wrong")
         try:
             accounts.validate(password=body.new)
         except ValueError as exc:
             invalid(exc)
-        store.update_user(who["username"], password_hash=accounts.hash_password(body.new))
+        store.change_password(who["username"], accounts.hash_password(body.new),
+                              keep_session=accounts.token_hash(authorization[len("Bearer "):]))
 
     @app.get("/api/users", dependencies=[Depends(require_admin)])
     def list_users():
@@ -627,8 +650,9 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
             database_ok, newest = store.ping(), store.newest_day()
         except Exception:
             database_ok, newest = False, None
-        expected = last_finished_session(datetime.now(timezone.utc))
-        stale = newest is None or (expected - date.fromisoformat(newest)).days > MAX_STALENESS_DAYS
+        now = datetime.now(timezone.utc)
+        expected = last_finished_session(now)
+        stale = newest is None or date.fromisoformat(newest) < session_due(now)
         return {"status": "ok" if database_ok and not stale else "degraded", "database": database_ok,
                 "last_trading_day": newest, "expected_trading_day": expected.isoformat(), "stale": stale,
                 "writes_enabled": bool(settings.api_token) or bool(store.list_users()),
@@ -673,7 +697,7 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     @app.put("/api/settings", dependencies=[Depends(require_token)])
     def put_settings(body: AppSettingsBody):
         try:
-            store.save_app_settings(body.values())
+            store.save_app_settings(body.changing(store.app_settings()))
         except ValueError as exc:
             invalid(exc)
         return get_settings()
@@ -790,7 +814,7 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     def update_risk(portfolio_id: str, body: RiskUpdate):
         portfolio_or_404(portfolio_id)
         try:
-            store.update_risk(portfolio_id, body.risk.limits(), body.reason)
+            store.update_risk(portfolio_id, lambda now: updated(now, body.risk), body.reason)
         except ValueError as exc:
             invalid(exc)
         return get_portfolio(portfolio_id)
@@ -814,10 +838,40 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
         store.set_active(portfolio_id, body.active, body.reason)
         return get_portfolio(portfolio_id)
 
+    @app.post("/api/kill-switch", dependencies=[Depends(require_token)])
+    def emergency_stop(body: FlagBody):
+        """Engage every portfolio's kill switch, active ones first, then cancel the buys already sent
+        to Alpaca. One failure does not stop the rest. Portfolios stopped earlier keep their reason,
+        but their buys are tried again."""
+        stopped, failed = [], []
+        for p in sorted(store.list_portfolios(), key=lambda p: not p["active"]):
+            if p["kill_switch"]:
+                continue
+            try:
+                store.set_kill_switch(p["portfolio_id"], True, body.reason)
+                stopped.append(p["portfolio_id"])
+            except Exception as exc:
+                log.exception("emergency stop: %s was not stopped", p["portfolio_id"])
+                failed.append({"portfolio_id": p["portfolio_id"], "error": str(exc).split("\n")[0]})
+        for p in store.list_portfolios():  # after every switch is on: an Alpaca outage takes long to give up
+            if not p["kill_switch"]:
+                continue
+            try:
+                withdraw_buys(store, p["portfolio_id"], alpaca)
+            except Exception as exc:
+                stopped = [pid for pid in stopped if pid != p["portfolio_id"]]
+                failed.append({"portfolio_id": p["portfolio_id"], "error": str(exc)})
+        return {"stopped": stopped, "failed": failed}
+
     @app.post("/api/portfolios/{portfolio_id}/kill-switch", dependencies=[Depends(require_token)])
     def kill_switch(portfolio_id: str, body: KillSwitchBody):
         portfolio_or_404(portfolio_id)
         store.set_kill_switch(portfolio_id, body.engaged, body.reason)
+        if body.engaged:
+            try:
+                withdraw_buys(store, portfolio_id, alpaca)
+            except RuntimeError as exc:
+                raise HTTPException(502, str(exc)) from exc
         return get_portfolio(portfolio_id)
 
     @app.get("/api/portfolios/{portfolio_id}/equity")
@@ -950,7 +1004,7 @@ def create_app(store: Store, settings: Settings, market_data: Optional[MarketDat
     @app.put("/api/trade-rules", dependencies=[Depends(require_token)])
     def put_trade_rules(body: TradeRulesBody):
         try:
-            return store.save_trade_rules(TradeRules(**body.model_dump())).to_dict()
+            return store.save_trade_rules(updated(store.trade_rules(), body)).to_dict()
         except ValueError as exc:
             invalid(exc)
 

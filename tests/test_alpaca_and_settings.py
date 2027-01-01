@@ -183,6 +183,20 @@ def test_client_uses_the_paper_endpoint_and_opening_auction_orders():
         client.submit("y", "SPY", "buy", 1.5)
 
 
+def test_client_cancels_an_open_order_and_reports_one_it_cannot():
+    order = {"id": "abc", "status": "new"}
+    session = FakeSession([FakeResponse(200, order), FakeResponse(204, None),
+                           FakeResponse(200, {"id": "abc", "status": "filled"}),
+                           FakeResponse(200, order), FakeResponse(422, {"message": "order is not cancelable"})])
+    client = AlpacaPaper("key", "secret", session=session)
+    client.cancel("p:2026-11-24:SPY")
+    assert session.calls[1][:2] == ("DELETE", "https://paper-api.alpaca.markets/v2/orders/abc")
+    client.cancel("p:2026-11-24:SPY")  # already filled: nothing to cancel
+    assert len(session.calls) == 3
+    with pytest.raises(AlpacaError, match="not cancelable"):
+        client.cancel("p:2026-11-24:SPY")
+
+
 def test_keys_come_from_the_environment_only(monkeypatch):
     monkeypatch.delenv("TRADING_ALPACA_KEY_ID", raising=False)
     monkeypatch.delenv("TRADING_ALPACA_SECRET_KEY", raising=False)

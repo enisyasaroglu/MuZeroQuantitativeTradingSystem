@@ -11,7 +11,7 @@ Runs after the strategy and before any order exists. Rules, in order:
    for the day: positions are kept rather than chasing a volatile market,
    except that stop-losses still sell (a freeze never blocks protection).
 4. Invalid targets. Non-finite or negative weights (the service is
-   long-only) freeze trading for the day.
+   long-only) freeze trading for the day in the same way.
 5. Stop-losses. An asset `stop_loss` below its highest close since the
    position was opened is sold, and kept out for `stop_cooldown_days`.
 6. Per-asset cap: no weight above `max_weight`.
@@ -94,20 +94,12 @@ def apply_risk(targets: pd.Series, state: RiskState, limits: RiskLimits,
     daily = state.equity / state.previous_equity - 1.0
     if daily <= -limits.max_daily_loss:
         detail = f"one-day loss {daily:.2%} breaches limit {limits.max_daily_loss:.2%}; no trades today"
-        events = [RiskEvent("max_daily_loss", detail)]
-        if not context.stop_triggers:
-            return RiskDecision(None, events)
-        # Frozen, but stop-losses still sell: keep every other holding as it is.
-        held = pd.Series(context.current_weights, dtype=float).reindex(targets.index).fillna(0.0)
-        for symbol, why in context.stop_triggers.items():
-            events.append(RiskEvent("stop_loss", why, symbol))
-            held[symbol] = 0.0
-        return RiskDecision(held, events, forced=True)
+        return _frozen(RiskEvent("max_daily_loss", detail), targets.index, context)
 
     values = targets.to_numpy(dtype=float)
     if not np.all(np.isfinite(values)) or np.any(values < 0):
         detail = f"invalid targets {targets.round(4).to_dict()}; no trades today"
-        return RiskDecision(None, [RiskEvent("invalid_targets", detail)])
+        return _frozen(RiskEvent("invalid_targets", detail), targets.index, context)
 
     events: List[RiskEvent] = []
     weights = targets.astype(float).copy()
@@ -147,6 +139,18 @@ def apply_risk(targets: pd.Series, state: RiskState, limits: RiskLimits,
                                 f"scaled exposure {gross:.2%} down to {limits.max_gross_exposure:.0%}"))
         weights = weights * (limits.max_gross_exposure / gross)
     return RiskDecision(weights, events, forced=forced)
+
+
+def _frozen(reason: RiskEvent, symbols, context: RiskContext) -> RiskDecision:
+    """No trading today, except that stop-losses still sell: every other holding is kept as it is."""
+    events = [reason]
+    if not context.stop_triggers:
+        return RiskDecision(None, events)
+    held = pd.Series(context.current_weights, dtype=float).reindex(symbols).fillna(0.0)
+    for symbol, why in context.stop_triggers.items():
+        events.append(RiskEvent("stop_loss", why, symbol))
+        held[symbol] = 0.0
+    return RiskDecision(held, events, forced=True)
 
 
 def stop_loss_checks(adjusted: pd.DataFrame, holding_since: Dict[str, Optional[str]],

@@ -28,6 +28,7 @@ behaves live, not because it is expected to make money.
 
 import json
 import os
+from datetime import date
 from typing import Optional
 
 import numpy as np
@@ -37,6 +38,7 @@ from configs.base_config import config as research_config
 from src.portfolio.constraints import PortfolioConstraints
 from src.portfolio.methods.risk_parity import RiskParityOptimizer
 from src.portfolio.portfolio import Portfolio
+from src.service.exchange_calendar import previous_session
 from src.service.market_data import PriceHistory
 from src.service.strategies import About, BuiltIn, InsufficientHistory, Param, StrategyContext
 
@@ -380,8 +382,6 @@ class MuZeroV2(BuiltIn):
         self.years = self.available_years(model_dir)
         if not self.years:
             raise ValueError(f"muzero_v2: no trained model in {model_dir}; run python -m scripts.train_muzero_v2")
-        self.model_info = {"model": "muzero_v2", "assets": list(self.required_tickers),
-                           "trained_until": f"{self.years[-1] - 1}-12-31"}
         self._agents, self._rates, self._rate = {}, rates, None
 
     @staticmethod
@@ -392,6 +392,30 @@ class MuZeroV2(BuiltIn):
 
     def editor_code(self):
         return None
+
+    @property
+    def model_info(self) -> dict:
+        try:
+            trained_until = self.agent(pd.Timestamp(self.years[-1], 1, 1)).record.get("trained_to")
+        except Exception:
+            trained_until = None  # an unreadable model fails when it trades, not when strategies are listed
+        return {"model": "muzero_v2", "assets": list(self.required_tickers), "trained_until": trained_until}
+
+    def model_problem(self, day: pd.Timestamp) -> Optional[str]:
+        """What is wrong with the model used on `day`, if anything: it is for an earlier year, or it
+        did not learn from every session before its year, or it does not say."""
+        year = max(y for y in self.years if y <= day.year)
+        needed = previous_session(date(day.year - 1, 12, 31)).isoformat()
+        trained_to = self.agent(day).record.get("trained_to")
+        if year < day.year:
+            problem = f"there is no model for {day.year}, so it uses the one for {year}"
+        elif trained_to is None:
+            problem = f"the model for {year} does not say what data trained it"
+        elif trained_to < needed:
+            problem = f"the model for {year} was trained on data to {trained_to}, not to {needed}"
+        else:
+            return None
+        return f"{problem}; run python -m scripts.train_muzero_v2 {day.year}, then restart the service"
 
     def agent(self, day: pd.Timestamp):
         """The newest model trained only on years before this day's."""

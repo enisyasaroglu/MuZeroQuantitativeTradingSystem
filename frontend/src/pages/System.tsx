@@ -26,7 +26,7 @@ export default function System() {
         ) : <div className="empty">{health.isError ? "API unreachable." : "Loading…"}</div>}
       </Panel>
       <Panel title="Job runs" extra={failed ? <Badge tone="bad">{failed} failed in the last 100</Badge> : "latest 100"}>
-        <Table rows={runs.data} columns={[
+        <Table rows={runs.data} error={runs.error} columns={[
           { key: "logged_at", label: "Logged", render: (r) => clock(r.logged_at, true) },
           { key: "portfolio_id", label: "Portfolio" },
           { key: "date", label: "Trading day", render: (r) => r.date ?? "–" },

@@ -6,7 +6,7 @@ import { api } from "../api";
 import { Bars, DrawdownArea, Heatmap, MultiLine } from "../components/charts";
 import { describeLimits } from "../components/RiskLimitsForm";
 import { formatParams, StrategyName, useStrategyName } from "../components/StrategySettings";
-import { Badge, ErrorBox, Loading, Panel, Stat, StatusBadge, Table, Tabs, WeightBar } from "../components/ui";
+import { Badge, ChartState, ErrorBox, Loading, Panel, Stat, StatusBadge, Table, Tabs, WeightBar } from "../components/ui";
 import { label, money, num, pct, signedPct, tone } from "../format";
 import type { PortfolioSummary } from "../types";
 
@@ -72,16 +72,18 @@ function OverviewTab({ p }: { p: PortfolioSummary }) {
   return (
     <div className="stack">
       <Panel title="Equity" extra={p.live_since ? `dashed line: live from ${p.live_since}` : "all days backfilled"}>
-        <MultiLine data={rows} format={(v) => money(v)}
+        <ChartState query={equity}><MultiLine data={rows} format={(v) => money(v)}
           series={[{ key: "equity", label: "Equity" }, { key: "peak", label: "Peak", dashed: true, color: "var(--c6)", width: 1 }]}
-          marker={p.live_since ? { x: p.live_since, label: "live" } : undefined} />
+          marker={p.live_since ? { x: p.live_since, label: "live" } : undefined} /></ChartState>
       </Panel>
       <Panel title="Drawdown">
-        <DrawdownArea data={(equity.data ?? []).map((r) => ({ date: r.date, drawdown: -r.drawdown }))} />
+        <ChartState query={equity}>
+          <DrawdownArea data={(equity.data ?? []).map((r) => ({ date: r.date, drawdown: -r.drawdown }))} />
+        </ChartState>
       </Panel>
       <div className="grid cols-2">
         <Panel title="Positions" extra={`cash ${money(p.cash)}`}>
-          <Table rows={positions.data} empty="All cash." columns={[
+          <Table rows={positions.data} error={positions.error} empty="All cash." columns={[
             { key: "symbol", label: "Symbol" },
             { key: "quantity", label: "Shares", right: true, render: (r) => num(r.quantity, 3) },
             { key: "price", label: "Close", right: true, render: (r) => num(r.price) },
@@ -91,7 +93,7 @@ function OverviewTab({ p }: { p: PortfolioSummary }) {
           ]} />
         </Panel>
         <Panel title="Target weights" extra="what the strategy asked for vs what risk approved">
-          <Table rows={targets.data} columns={[
+          <Table rows={targets.data} error={targets.error} columns={[
             { key: "symbol", label: "Symbol" },
             { key: "strategy_weight", label: "Strategy", right: true, render: (r) => pct(r.strategy_weight) },
             { key: "approved_weight", label: "Approved", right: true,
@@ -222,7 +224,7 @@ function TradesTab({ id }: { id: string }) {
 function TradesTable({ orders }: { orders: UseQueryResult<Awaited<ReturnType<typeof api.orders>>> }) {
   return (
     <Panel title="Orders and fills" extra="market-on-close, simulated broker">
-      <Table rows={orders.data} empty="No trades yet." columns={[
+      <Table rows={orders.data} error={orders.error} empty="No trades yet." columns={[
         { key: "date", label: "Decided" },
         { key: "status", label: "Status", render: (r) => <span className={r.status === "cancelled" ? "muted" : ""}>{r.status}</span> },
         { key: "symbol", label: "Symbol" },
@@ -253,7 +255,7 @@ function EventsTab({ id }: { id: string }) {
     <div className="stack">
       <div className="row">{counts.map(([rule, n]) => <Badge key={rule} tone={RULE_TONES[rule]}>{label(rule)} · {n}</Badge>)}</div>
       <Panel title="Risk events" extra="every rule that changed what the strategy asked for">
-        <Table rows={events.data} empty="No risk rule has fired." columns={[
+        <Table rows={events.data} error={events.error} empty="No risk rule has fired." columns={[
           { key: "date", label: "Date" },
           { key: "rule", label: "Rule", render: (r) => <Badge tone={RULE_TONES[r.rule]}>{label(r.rule)}</Badge> },
           { key: "symbol", label: "Asset", render: (r) => r.symbol ?? "–" },
@@ -285,7 +287,7 @@ function SettingsTab({ p }: { p: PortfolioSummary }) {
         </div>
       </Panel>
       <Panel title="Audit log">
-        <Table rows={changes.data} columns={[
+        <Table rows={changes.data} error={changes.error} columns={[
           { key: "changed_at", label: "When (UTC)" },
           { key: "field", label: "Field" },
           { key: "old_value", label: "Old", render: (r) => r.old_value ?? "–" },

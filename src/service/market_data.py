@@ -50,8 +50,9 @@ class PriceHistory:
     # Interest rate on idle cash, annual fraction, by date (the 3-month T-bill).
     # None: cash earns nothing.
     cash_rate: Optional[pd.Series] = None
-    # Stock split ratios on their dates (0 or NaN: none), as downloaded. Used only
-    # when caching: closes before a split are rescaled by the source afterwards.
+    # Stock split ratios on their dates (0 or NaN: none), as downloaded. The source rescales
+    # every close before a split, so these say what basis the prices are on. `up_to` keeps
+    # later ones for that reason: they are for the ledger and the cache, not for signals.
     splits: Optional[pd.DataFrame] = None
 
     def up_to(self, day: date) -> "PriceHistory":
@@ -60,7 +61,7 @@ class PriceHistory:
         bars = None if self.bars is None else {k: v.loc[:stamp] for k, v in self.bars.items()}
         return PriceHistory(self.adjusted.loc[:stamp], self.close.loc[:stamp], bars,
                             None if self.dividends is None else self.dividends.loc[:stamp],
-                            None if self.cash_rate is None else self.cash_rate.loc[:stamp])
+                            None if self.cash_rate is None else self.cash_rate.loc[:stamp], self.splits)
 
     def select(self, tickers: Sequence[str]) -> "PriceHistory":
         """The same history for `tickers` only."""
@@ -69,7 +70,8 @@ class PriceHistory:
             return self
         bars = None if self.bars is None else {k: v[tickers] for k, v in self.bars.items()}
         dividends = None if self.dividends is None else self.dividends.reindex(columns=tickers)
-        return PriceHistory(self.adjusted[tickers], self.close[tickers], bars, dividends, self.cash_rate)
+        splits = None if self.splits is None else self.splits.reindex(columns=tickers)
+        return PriceHistory(self.adjusted[tickers], self.close[tickers], bars, dividends, self.cash_rate, splits)
 
     def with_cash_rate(self, rate: Optional[pd.Series]) -> "PriceHistory":
         return replace(self, cash_rate=rate)
@@ -208,7 +210,9 @@ def clean_history(history: PriceHistory, tickers: Sequence[str], cutoff: date) -
         paid = paid.loc[adjusted.index[0]:adjusted.index[-1]]
         paid = paid.groupby(adjusted.index[adjusted.index.searchsorted(paid.index)]).sum()
         dividends = paid.reindex(adjusted.index).fillna(0.0)
-    cleaned = PriceHistory(adjusted, close, bars, dividends, history.cash_rate)
+    # Splits keep their own dates: one on a dropped day still rescaled the earlier closes.
+    splits = None if history.splits is None else history.splits.reindex(columns=list(tickers))
+    cleaned = PriceHistory(adjusted, close, bars, dividends, history.cash_rate, splits)
     if (cutoff - cleaned.last_date).days > MAX_STALENESS_DAYS:
         raise DataError(f"Newest complete bar is {cleaned.last_date}, more than "
                         f"{MAX_STALENESS_DAYS} days before {cutoff}: the feed looks stale")

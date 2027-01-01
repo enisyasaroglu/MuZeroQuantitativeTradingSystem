@@ -87,7 +87,7 @@ export default function Backtests() {
 
       <Panel title="Saved backtests" extra="Grade: Sharpe against SPY's over the same days">
         <GradeLegend />
-        <Table rows={history.data} empty="No backtests yet." columns={[
+        <Table rows={history.data} error={history.error} empty="No backtests yet." columns={[
           { key: "grade", label: "Grade", render: (b) => <GradeBadge grade={b.summary.grade} /> },
           { key: "name", label: "Name", render: (b) => <Link to={`/strategies/backtest/${b.id}`}>{b.name}</Link> },
           { key: "strategy", label: "Strategy",

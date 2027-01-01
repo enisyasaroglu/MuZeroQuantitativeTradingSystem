@@ -763,7 +763,9 @@ def test_a_stock_split_keeps_the_value_held_and_rescales_pending_orders(settings
     split_close, split_adjusted = prices.close.copy(), prices.adjusted.copy()
     split_close["SPY"] /= 10
     split_adjusted["SPY"] /= 10
-    after_split = replace(prices, close=split_close, adjusted=split_adjusted)
+    splits = pd.DataFrame(0.0, index=days, columns=TICKERS)
+    splits.at[days[-1], "SPY"] = 10.0
+    after_split = replace(prices, close=split_close, adjusted=split_adjusted, splits=splits)
     trade_portfolio_day(store, "splitter", after_split, "live")
     after = store.state("splitter")
     assert after.positions["SPY"] == pytest.approx(before.positions["SPY"] * 10, rel=0.05)
@@ -774,14 +776,14 @@ def test_a_stock_split_keeps_the_value_held_and_rescales_pending_orders(settings
 
 
 def test_a_backtest_on_one_consistent_download_sees_no_split(settings):
-    from src.service.daily import split_factors
+    from src.service.daily import price_changes
 
     store = Store(settings.database_url)
     prices = synthetic_prices(260)
     store.create_portfolio("plain", PortfolioConfig(strategy="equal_weight", tickers=TICKERS))
     for day in prices.close.index[-5:]:
         trade_portfolio_day(store, "plain", prices.up_to(day.date()), "backfill")
-    assert split_factors(store, "plain", store.state("plain").date, prices) == {}
+    assert price_changes(store, "plain", store.state("plain").date, prices) == ({}, {})
 
 
 def test_a_download_with_a_split_drops_older_cached_closes(settings):
@@ -830,7 +832,7 @@ def test_portfolio_sharpe_is_measured_over_the_t_bill_rate():
 
 
 def test_a_five_for_four_split_is_detected(settings):
-    from src.service.daily import split_factors
+    from src.service.daily import price_changes
 
     store = Store(settings.database_url)
     prices = synthetic_prices(260)
@@ -839,8 +841,11 @@ def test_a_five_for_four_split_is_detected(settings):
     trade_portfolio_day(store, "small_split", prices.up_to(prices.close.index[-2].date()), "live")
     rescaled = prices.close.copy()
     rescaled["EFA"] /= 1.25
-    factors = split_factors(store, "small_split", store.state("small_split").date, replace(prices, close=rescaled))
-    assert factors == {"EFA": pytest.approx(1.25)}
+    splits = pd.DataFrame(0.0, index=prices.close.index, columns=TICKERS)
+    splits.at[prices.close.index[-1], "EFA"] = 1.25
+    found = price_changes(store, "small_split", store.state("small_split").date,
+                          replace(prices, close=rescaled, splits=splits))
+    assert found == ({"EFA": 1.25}, {})
 
 
 def test_an_unreachable_fred_is_not_retried_on_every_page(tmp_path):

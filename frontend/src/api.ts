@@ -5,7 +5,7 @@ import type {
   Account, Backtest, BacktestListItem, Breadth, Headline, History, MacroSeries, MarketSnapshot, Change, CheckResult, CodeLibrary, CodeStrategyDetail, CodeStrategySummary, EquityRow, EvaluationItem, PeriodReturns, RiskOverview, EvaluationRequest, Execution, Preset, StrategyParams,
   AppSettings, BrokerStatus, Broker, DayResult, SettingsResponse,
   Health, Instrument, Order, PortfolioSummary, Position, Provider, ResearchDetail, ResearchSet, RiskEvent, RiskLimits, RiskReport, RunLog, Strategy, Target, TradingRecord, TrainingRun,
-  AlertStatus, LuckCheck, OutlookSnapshot, BasketDetail, BasketSummary, LongShortReport, ValuationDetail, ValuationList, Journal, JournalTrade, TradePlan, TradePlanInput, TradeRules,
+  AlertStatus, LuckCheck, StopResult, OutlookSnapshot, BasketDetail, BasketSummary, LongShortReport, ValuationDetail, ValuationList, Journal, JournalTrade, TradePlan, TradePlanInput, TradeRules,
 } from "./types";
 
 const TOKEN_KEY = "trading-desk-token";
@@ -115,6 +115,7 @@ export const api = {
   setActive: (id: string, active: boolean, reason: string) => post<PortfolioSummary>(`${p(id)}/active`, { active, reason }),
   killSwitch: (id: string, engaged: boolean, reason: string) =>
     post<PortfolioSummary>(`${p(id)}/kill-switch`, { engaged, reason }),
+  stopAll: (reason: string) => post<StopResult>("/api/kill-switch", { reason }),
   strategies: () => request<Strategy[]>("/api/strategies"),
   riskOverview: () => request<RiskOverview>("/api/risk"),
   valuation: () => request<ValuationList>("/api/valuation"),
