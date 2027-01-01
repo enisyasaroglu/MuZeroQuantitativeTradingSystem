@@ -1,0 +1,305 @@
+{
+    "dataset": "multi_asset",
+    "cost_profile": "baseline",
+    "split": "val",
+    "seeds": [
+        1,
+        2,
+        3
+    ],
+    "benchmark": "Equal weight",
+    "traded_start": "2021-09-03",
+    "traded_end": "2023-10-30",
+    "traded_days": 542,
+    "bootstrap": {
+        "block_days": 20,
+        "resamples": 5000
+    },
+    "agents": {
+        "MuZero": {
+            "per_seed": {
+                "1": {
+                    "total_return": -0.09109363620054123,
+                    "sharpe": -0.17244515695603466,
+                    "max_drawdown": -0.27060619396315533,
+                    "position_changes": 1,
+                    "actions": {
+                        "All-EFA": 0.7988929889298892,
+                        "Cash": 0.2011070110701107
+                    }
+                },
+                "2": {
+                    "total_return": -0.15793350695550334,
+                    "sharpe": -0.7356560891798706,
+                    "max_drawdown": -0.2346510982390013,
+                    "position_changes": 0,
+                    "actions": {
+                        "Optimizer": 1.0
+                    }
+                },
+                "3": {
+                    "total_return": -0.11658687008902435,
+                    "sharpe": -0.6396376850298713,
+                    "max_drawdown": -0.13127897202635633,
+                    "position_changes": 1,
+                    "actions": {
+                        "All-IEF": 0.7269372693726938,
+                        "Cash": 0.2730627306273063
+                    }
+                }
+            },
+            "mean": {
+                "total_return": -0.1218713377483563,
+                "sharpe": -0.5159129770552588,
+                "max_drawdown": -0.21217875474283765,
+                "position_changes": 0.6666666666666666
+            },
+            "min": {
+                "total_return": -0.15793350695550334,
+                "sharpe": -0.7356560891798706,
+                "max_drawdown": -0.27060619396315533,
+                "position_changes": 0.0
+            },
+            "max": {
+                "total_return": -0.09109363620054123,
+                "sharpe": -0.17244515695603466,
+                "max_drawdown": -0.13127897202635633,
+                "position_changes": 1.0
+            },
+            "mean_actions": {
+                "All-EFA": 0.26629766297662977,
+                "Cash": 0.15805658056580565,
+                "Optimizer": 0.3333333333333333,
+                "All-IEF": 0.24231242312423126
+            },
+            "seed_averaged": {
+                "sharpe": -0.5304734057547814,
+                "sharpe_ci95": [
+                    -2.011955912948491,
+                    0.9245530455083503
+                ],
+                "sharpe_minus_benchmark_ci95": [
+                    -0.22753037335380255,
+                    0.5266175935585834
+                ]
+            }
+        },
+        "PPO": {
+            "per_seed": {
+                "1": {
+                    "total_return": -0.07468214872172552,
+                    "sharpe": -0.1087090404176002,
+                    "max_drawdown": -0.20355459812723203,
+                    "position_changes": 35,
+                    "actions": {
+                        "All-SPY": 0.7287822878228782,
+                        "Optimizer": 0.08302583025830258,
+                        "All-IEF": 0.07749077490774908,
+                        "EqualWeight": 0.05719557195571956,
+                        "Cash": 0.05350553505535055
+                    }
+                },
+                "2": {
+                    "total_return": -0.08725144704794108,
+                    "sharpe": -0.24281847219069022,
+                    "max_drawdown": -0.2861465303993264,
+                    "position_changes": 57,
+                    "actions": {
+                        "All-GLD": 0.26383763837638374,
+                        "Cash": 0.24723247232472326,
+                        "Optimizer": 0.2011070110701107,
+                        "All-EFA": 0.1033210332103321,
+                        "All-SPY": 0.09225092250922509,
+                        "EqualWeight": 0.09040590405904059,
+                        "All-IEF": 0.0018450184501845018
+                    }
+                },
+                "3": {
+                    "total_return": -0.1431973137916539,
+                    "sharpe": -0.6889006646552146,
+                    "max_drawdown": -0.2042938951705961,
+                    "position_changes": 58,
+                    "actions": {
+                        "Optimizer": 0.4612546125461255,
+                        "EqualWeight": 0.26383763837638374,
+                        "Cash": 0.23616236162361623,
+                        "All-TLT": 0.03874538745387454
+                    }
+                }
+            },
+            "mean": {
+                "total_return": -0.10171030318710683,
+                "sharpe": -0.34680939242116837,
+                "max_drawdown": -0.2313316745657182,
+                "position_changes": 50.0
+            },
+            "min": {
+                "total_return": -0.1431973137916539,
+                "sharpe": -0.6889006646552146,
+                "max_drawdown": -0.2861465303993264,
+                "position_changes": 35.0
+            },
+            "max": {
+                "total_return": -0.07468214872172552,
+                "sharpe": -0.1087090404176002,
+                "max_drawdown": -0.20355459812723203,
+                "position_changes": 58.0
+            },
+            "mean_actions": {
+                "All-SPY": 0.2736777367773678,
+                "Optimizer": 0.24846248462484624,
+                "All-IEF": 0.02644526445264453,
+                "EqualWeight": 0.13714637146371464,
+                "Cash": 0.1789667896678967,
+                "All-GLD": 0.08794587945879458,
+                "All-EFA": 0.03444034440344403,
+                "All-TLT": 0.012915129151291513
+            },
+            "seed_averaged": {
+                "sharpe": -0.3531951560275847,
+                "sharpe_ci95": [
+                    -1.666436437189947,
+                    1.0298918161198307
+                ],
+                "sharpe_minus_benchmark_ci95": [
+                    -0.24292926928430422,
+                    0.9297364554620686
+                ]
+            }
+        }
+    },
+    "baselines": {
+        "Equal weight": {
+            "total_return": -0.16568466528854997,
+            "sharpe": -0.6903872447726709,
+            "max_drawdown": -0.23919996473901636,
+            "position_changes": 0,
+            "actions": {
+                "EqualWeight": 1.0
+            },
+            "sharpe_ci95": [
+                -2.0936784354526323,
+                0.7421610451979375
+            ],
+            "pre_registered": true
+        },
+        "Cash": {
+            "total_return": 0.0,
+            "sharpe": 0.0,
+            "max_drawdown": 0.0,
+            "position_changes": 0,
+            "actions": {
+                "Cash": 1.0
+            },
+            "pre_registered": true
+        },
+        "All SPY": {
+            "total_return": -0.05235488627080831,
+            "sharpe": -0.03351847915007409,
+            "max_drawdown": -0.24496376908509493,
+            "position_changes": 0,
+            "actions": {
+                "All-SPY": 1.0
+            },
+            "sharpe_ci95": [
+                -1.194210295930538,
+                1.2197538345978927
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -0.20010796749131107,
+                1.4965382905711049
+            ],
+            "pre_registered": true
+        },
+        "Risk parity": {
+            "total_return": -0.15793350695550334,
+            "sharpe": -0.7356560891798706,
+            "max_drawdown": -0.2346510982390013,
+            "position_changes": 0,
+            "actions": {
+                "Optimizer": 1.0
+            },
+            "sharpe_ci95": [
+                -2.158197446122216,
+                0.7218064735025882
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -0.25598033170219836,
+                0.14133210980427638
+            ],
+            "pre_registered": true
+        },
+        "Mean-variance": {
+            "total_return": -0.15815266727745214,
+            "sharpe": -0.7013476583970933,
+            "max_drawdown": -0.2265768252408407,
+            "position_changes": 0,
+            "actions": {
+                "Optimizer": 1.0
+            },
+            "sharpe_ci95": [
+                -2.129381080054824,
+                0.7658381013358757
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -0.7515650961459162,
+                0.6927719459715806
+            ],
+            "pre_registered": true
+        },
+        "HRP": {
+            "total_return": -0.1446813089177954,
+            "sharpe": -0.7276656848365416,
+            "max_drawdown": -0.2158032352589807,
+            "position_changes": 0,
+            "actions": {
+                "Optimizer": 1.0
+            },
+            "sharpe_ci95": [
+                -2.162327553057736,
+                0.7038449858667557
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -0.48161998584970633,
+                0.376703652385499
+            ],
+            "pre_registered": true
+        },
+        "Min CVaR": {
+            "total_return": -0.13593814112296876,
+            "sharpe": -0.6954307273430528,
+            "max_drawdown": -0.2025772193067553,
+            "position_changes": 0,
+            "actions": {
+                "Optimizer": 1.0
+            },
+            "sharpe_ci95": [
+                -2.124967904803206,
+                0.686009121803673
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -0.741427946404369,
+                0.713229719808266
+            ],
+            "pre_registered": true
+        },
+        "PSO": {
+            "total_return": -0.16355732497937803,
+            "sharpe": -0.4688672557738986,
+            "max_drawdown": -0.30663622817679914,
+            "position_changes": 0,
+            "actions": {
+                "Optimizer": 1.0
+            },
+            "sharpe_ci95": [
+                -1.76897446666891,
+                0.9512240228343201
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -0.6358305647102385,
+                1.2781538479845458
+            ],
+            "pre_registered": true
+        }
+    }
+}

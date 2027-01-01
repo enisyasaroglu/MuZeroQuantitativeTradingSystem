@@ -1,0 +1,20 @@
+{
+  "strategies": [
+    {"strategy": "momentum", "params": {"k": 3, "window": 126}, "label": "D: sector momentum"},
+    {"strategy": "equal_weight", "label": "Equal weight of the 9 sectors (context)"}
+  ],
+  "start": "2012-01-03",
+  "end": "2026-12-08",
+  "tickers": ["XLB", "XLE", "XLF", "XLI", "XLK", "XLP", "XLU", "XLV", "XLY"],
+  "initial_cash": 100000,
+  "fee_rate": 0.001,
+  "slippage": 0.0002,
+  "execution": "next_close",
+  "risk": {"max_weight": 1.0, "max_drawdown": 1.0, "max_daily_loss": 1.0, "rebalance_frequency": "monthly"},
+  "window_months": 12,
+  "train_months": 24,
+  "cost_multipliers": [0, 1, 2, 4],
+  "sensitivity": true,
+  "bootstrap_samples": 2000,
+  "seed": 0
+}

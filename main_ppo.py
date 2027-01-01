@@ -1,36 +1,26 @@
 import argparse
-import hashlib
-import json
 import os
-import random
 from dataclasses import asdict, is_dataclass
 
-import numpy as np
 import pandas as pd
 import torch
 
 from configs.base_config import config
 from configs.ppo_config import ppo_config
-from src.env.trading_env import StockTradingEnv
+from src.env.factory import make_env
+from src.pipeline.datasets import split_path
 from src.agents.ppo.ppo_agent import PPOAgent
-from utils.dashboard_logger import QuantRLLogger
+from src.utils.dashboard_logger import QuantRLLogger
 from src.utils.schedules import entropy_coef_schedule
+from src.utils.run_utils import file_sha256, load_normalisation_stats, set_seed, write_json
 
 EPISODE_LENGTH = 252        # same as MuZero's episode_length
 EPISODES_PER_UPDATE = 8     # about 2,000 steps per PPO update
 
 
-def set_seed(seed: int) -> None:
-    random.seed(seed)
-    np.random.seed(seed)
-    torch.manual_seed(seed)
-    if torch.cuda.is_available():
-        torch.cuda.manual_seed_all(seed)
-
-
 def new_memory():
     return {'states': [], 'actions': [], 'log_probs': [],
-            'values': [], 'rewards': [], 'dones': []}
+            'values': [], 'rewards': [], 'dones': [], 'bootstrap_values': []}
 
 
 def _settings(obj) -> dict:
@@ -43,53 +33,48 @@ def _settings(obj) -> dict:
     }
 
 
-def _file_sha256(path: str) -> str:
-    digest = hashlib.sha256()
-    with open(path, 'rb') as f:
-        for chunk in iter(lambda: f.read(1 << 20), b''):
-            digest.update(chunk)
-    return digest.hexdigest()
-
-
-def write_run_config(run_dir, num_episodes, data_path, env) -> None:
+def write_run_config(run_dir, num_episodes, data_path, env, seed, dataset="base") -> None:
     """Record exactly what this run used, so results can be traced later."""
-    os.makedirs(run_dir, exist_ok=True)
     record = {
         'agent': 'ppo',
+        'dataset': dataset,
         'num_episodes': num_episodes,
         'episode_length': EPISODE_LENGTH,
         'episodes_per_update': EPISODES_PER_UPDATE,
-        'seed': config.SEED,
+        'seed': seed,
         'reward': 'raw_net_return',
+        'window_end': 'truncated, bootstrapped from critic value',
         'data_path': data_path,
-        'data_sha256': _file_sha256(data_path),
+        'data_sha256': file_sha256(data_path),
+        'normalisation_stats': load_normalisation_stats(data_path),
         'feature_cols': list(env.feature_cols),
         'obs_shape': list(env.observation_space.shape),
         'ppo_config': _settings(ppo_config),
         'project_config': _settings(config),
     }
-    with open(os.path.join(run_dir, 'run_config.json'), 'w', encoding='utf-8') as f:
-        json.dump(record, f, indent=4)
+    write_json(os.path.join(run_dir, 'run_config.json'), record)
 
 
-def run_ppo(num_episodes=500, checkpoint_every=5,
-            data_path=os.path.join('data', 'processed', 'train_data.csv'),
-            run_dir='checkpoints'):
+def run_ppo(num_episodes=500, checkpoint_every=5, data_path=None,
+            run_dir='checkpoints', seed=None, dataset='base'):
+    data_path = data_path or split_path(dataset, 'train')
     if not os.path.exists(data_path):
         raise FileNotFoundError(f"Data not found: {data_path}")
 
-    set_seed(config.SEED)
+    seed = config.SEED if seed is None else seed
+    set_seed(seed)
     df = pd.read_csv(data_path)
-    asset = str(df['tic'].iloc[0]) if 'tic' in df.columns else config.TICKER
+    asset = "ETF basket" if dataset == 'multi_asset' else config.TICKER
 
-    env = StockTradingEnv(df, use_dsr=False, window_size=EPISODE_LENGTH)
+    env = make_env(dataset, df, window_size=EPISODE_LENGTH)
     agent = PPOAgent(obs_shape=env.observation_space.shape,
                      action_dim=env.action_space.n, cfg=ppo_config)
 
-    write_run_config(run_dir, num_episodes, data_path, env)
+    write_run_config(run_dir, num_episodes, data_path, env, seed, dataset)
 
     logger = QuantRLLogger(agent_name="PPO", asset_symbol=asset,
-                           total_episodes=num_episodes)
+                           total_episodes=num_episodes,
+                           log_path=os.path.join(run_dir, 'training_history.csv'))
     logger.start_dashboard()
 
     memory = new_memory()
@@ -97,7 +82,7 @@ def run_ppo(num_episodes=500, checkpoint_every=5,
 
     try:
         for episode in range(1, num_episodes + 1):
-            state, _ = env.reset(seed=config.SEED if episode == 1 else None)
+            state, _ = env.reset(seed=seed if episode == 1 else None)
             agent.entropy_coef = entropy_coef_schedule(episode, num_episodes)
 
             portfolio_history = [env.portfolio_value]
@@ -115,6 +100,11 @@ def run_ppo(num_episodes=500, checkpoint_every=5,
                 memory['values'].append(value)
                 memory['rewards'].append(reward)
                 memory['dones'].append(done)
+                # A window that ends on its time limit is bootstrapped from
+                # the critic's value of the observation it ends on.
+                memory['bootstrap_values'].append(
+                    agent.estimate_value(next_state) if truncated and not terminated else 0.0
+                )
 
                 portfolio_history.append(env.portfolio_value)
                 daily_returns.append(info.get('net_return', reward))
@@ -141,21 +131,25 @@ def run_ppo(num_episodes=500, checkpoint_every=5,
                            os.path.join(run_dir, f'ppo_checkpoint_{episode}.pth'))
 
         # Train on any episodes collected since the last update, so the
-        # final few episodes are not silently discarded.
+        # final few episodes are not silently discarded. The final model is
+        # saved whether or not such a partial batch existed.
         if memory['states']:
             agent.update(memory)
-            os.makedirs(run_dir, exist_ok=True)
-            torch.save(agent.policy.state_dict(),
-                       os.path.join(run_dir, 'ppo_final.pth'))
+        os.makedirs(run_dir, exist_ok=True)
+        torch.save(agent.policy.state_dict(),
+                   os.path.join(run_dir, 'ppo_final.pth'))
     finally:
         logger.stop_dashboard()
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("--data", default=os.path.join("data", "processed", "train_data.csv"))
+    parser.add_argument("--dataset", default="base", choices=["base", "extended", "multi_asset"])
+    parser.add_argument("--data", default=None, help="Explicit training CSV (overrides --dataset).")
     parser.add_argument("--episodes", type=int, default=500)
     parser.add_argument("--run-dir", "--ckpt-dir", dest="run_dir", default="checkpoints")
+    parser.add_argument("--seed", type=int, default=None,
+                        help="Random seed (default: ProjectConfig.SEED).")
     args = parser.parse_args()
     run_ppo(num_episodes=args.episodes, data_path=args.data,
-            run_dir=args.run_dir)
+            run_dir=args.run_dir, seed=args.seed, dataset=args.dataset)

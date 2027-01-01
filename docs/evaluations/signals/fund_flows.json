@@ -1,0 +1,69 @@
+{
+  "card": {
+    "name": "fund_flows",
+    "idea": "Heavy inflows push a fund's holdings above what they are worth, and the prices then slip back. Full card: docs/evaluations/signal_card_2.md",
+    "formula": "sum of the last 63 daily log changes in shares outstanding, each limited to between -0.20 and 0.20, to the next-to-last session of the month",
+    "direction": -1,
+    "source": "iShares and State Street daily shares outstanding, public one session later. Not in Git: iShares allows personal use only",
+    "data": "data/raw/signals/fund_flows.csv"
+  },
+  "test": 2,
+  "result": {
+    "months": 311,
+    "from": "2001-01-02",
+    "to": "2026-11-02",
+    "score": 0.005737676876556939,
+    "t": 0.4521007167666109,
+    "halves": [
+      -0.019208130224212534,
+      0.030523574957449683
+    ],
+    "good_years": 0.6538461538461539,
+    "gain_before_costs": -0.002947621917106496,
+    "extra_traded_a_year": 7.949437793839387,
+    "gain_double_costs": -0.022026272622321024,
+    "t_new": 0.2291565703105477,
+    "marks": {
+      "real": false,
+      "steady": false,
+      "worth trading": false,
+      "new": false
+    },
+    "passes": false,
+    "by_year": {
+      "2001": -0.077,
+      "2002": 0.073,
+      "2003": -0.088,
+      "2004": 0.047,
+      "2005": -0.042,
+      "2006": -0.099,
+      "2007": 0.063,
+      "2008": 0.018,
+      "2009": 0.016,
+      "2010": 0.077,
+      "2011": -0.038,
+      "2012": -0.072,
+      "2013": -0.169,
+      "2014": 0.071,
+      "2015": 0.031,
+      "2016": 0.055,
+      "2017": 0.012,
+      "2018": 0.02,
+      "2019": 0.034,
+      "2020": 0.063,
+      "2021": -0.064,
+      "2022": 0.013,
+      "2023": 0.118,
+      "2024": 0.102,
+      "2025": 0.002,
+      "2026": -0.019
+    },
+    "score_in_month": {
+      "1": 0.005737676876556939,
+      "2": 0.009086615776824028,
+      "3": 0.03230160716572249,
+      "6": 0.007487807264969375
+    },
+    "break_even_cost": -0.00037079627434670015
+  }
+}

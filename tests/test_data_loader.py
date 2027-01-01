@@ -1,9 +1,6 @@
-import sys
-import os
 import numpy as np
 import pandas as pd
 
-sys.path.append(os.path.join(os.path.dirname(__file__), '../'))
 from src.pipeline.processor import DataProcessor
 from configs.base_config import config
 

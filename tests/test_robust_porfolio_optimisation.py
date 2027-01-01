@@ -1,5 +1,3 @@
-import sys, os
-sys.path.append(os.path.join(os.path.dirname(__file__), '../'))
 import numpy as np
 from scipy.stats import norm
 from src.portfolio.methods.robust_portfolio_optimisation import BoxUncertaintyEstimator, RobustPortfolioOptimizer
@@ -108,4 +106,3 @@ def test_handles_degenerate_zero_variance_data_without_crashing():
     result = opt.optimize(OptimizationInputs(returns_sample=returns), PortfolioConstraints())
     assert np.all(np.isfinite(result.weights))
     assert abs(result.weights.sum() - 1.0) < 1e-6
-    

@@ -61,9 +61,8 @@ class DifferentialSharpeRatio:
     def step(self, return_t: float) -> float:
         """
         Consume one realised per-step return and produce the DSR reward.
-        This mutates internal EMA state -- call exactly once per environment
-        step. Calling it twice in one step (as the pre-fix version of this
-        project's code did) silently corrupts A/B by double-advancing them.
+        This updates the running moment estimates, so call it exactly once
+        per environment step.
         """
         self._steps_seen += 1
 

@@ -1,0 +1,6423 @@
+{
+ "spec": {
+  "strategies": [
+   {
+    "strategy": "stock_ranker",
+    "params": {
+     "k": 3,
+     "momentum_weight": 1.0,
+     "lowvol_weight": 0.0,
+     "trend": 1,
+     "window": 252,
+     "vol_days": 63,
+     "trend_days": 200
+    },
+    "label": "Sector Ranker"
+   },
+   {
+    "strategy": "equal_weight",
+    "params": {},
+    "label": "Equal weight of the 9 sectors"
+   }
+  ],
+  "start": "2000-02-01",
+  "end": "2011-12-30",
+  "tickers": [
+   "XLB",
+   "XLE",
+   "XLF",
+   "XLI",
+   "XLK",
+   "XLP",
+   "XLU",
+   "XLV",
+   "XLY"
+  ],
+  "initial_cash": 100000,
+  "fee_rate": 0.001,
+  "slippage": 0.0002,
+  "execution": "next_close",
+  "risk": {
+   "max_weight": 1.0,
+   "max_gross_exposure": 1.0,
+   "max_drawdown": 1.0,
+   "max_daily_loss": 0.04,
+   "min_trade_value": 25.0,
+   "class_limits": {},
+   "target_volatility": null,
+   "stop_loss": null,
+   "stop_cooldown_days": 10,
+   "rebalance_band": 0.0,
+   "rebalance_frequency": "monthly"
+  },
+  "window_months": 12,
+  "train_months": 24,
+  "cost_multipliers": [
+   0.0,
+   1.0,
+   2.0
+  ],
+  "sensitivity": false,
+  "bootstrap_samples": 2000,
+  "bootstrap_block": 20,
+  "monte_carlo_paths": 2000,
+  "seed": 0
+ },
+ "provenance": {
+  "created_at": "2026-12-19T18:28:47+00:00",
+  "code_version": "1810fda2bbcd41c3bd79a722a555b87a82237211+local-changes",
+  "data_sha256": "73d1b7d5e0ce9dca82bff7615d80c2f28505914fc451ecf02ac252e5851a8cfd",
+  "snapshot": "98451d3d51d8b8a0085a91fb34755241d8a30b542f18d0b1a1bf47dd72092e15",
+  "risk_free": "FRED DTB3 (3-month T-bill)",
+  "risk_free_average": 0.02239819939979993,
+  "first_day": "2000-02-01",
+  "last_day": "2011-12-30",
+  "trading_days": 2999,
+  "benchmark": "SPY",
+  "reference": "Sector Ranker",
+  "runs": 6,
+  "trials": 153
+ },
+ "warnings": [
+  "Past results only. Settings chosen after looking at this period are in-sample: compare the walk-forward section, where settings are chosen on earlier data only."
+ ],
+ "summary": [
+  {
+   "label": "Sector Ranker",
+   "strategy": "stock_ranker",
+   "params": {
+    "k": 3,
+    "momentum_weight": 1.0,
+    "lowvol_weight": 0.0,
+    "trend": 1,
+    "window": 252,
+    "vol_days": 63,
+    "trend_days": 200
+   },
+   "total_return": 0.6151108427956005,
+   "cagr": 0.041105707990778395,
+   "volatility": 0.16003616828184072,
+   "sharpe": 0.19192492860578608,
+   "sortino": 0.26340599657996405,
+   "max_drawdown": -0.32244747469695756,
+   "calmar": 0.1274803222739156,
+   "win_rate": 0.5602671118530885,
+   "final_equity": 161511.08427956005,
+   "var_95": 0.01764683357284603,
+   "cvar_95": 0.024138364560089436,
+   "worst_day": -0.06600721335655602,
+   "best_day": 0.05498014495577008,
+   "costs_paid": 10540.181012645273,
+   "cost_drag_per_year": 0.007797157150225081,
+   "turnover_per_year": 6.505856060787743,
+   "orders": 471,
+   "average_exposure": 0.8491986737680044,
+   "risk_events": 7,
+   "kill_switch_on": null,
+   "beta": 0.4737327250394532,
+   "correlation": 0.6525127796333702,
+   "alpha": 0.02589698926154939,
+   "tracking_error": 0.16782202723111184,
+   "information_ratio": 0.12239153043394801,
+   "deflated_sharpe": {
+    "trials": 153,
+    "expected_max_sharpe": 0.7759295551506568,
+    "probability": 0.022209186423070737
+   },
+   "sharpe_ci": [
+    -0.2924638263726681,
+    0.7310589420956952
+   ],
+   "sharpe_vs_benchmark_ci": [
+    -0.2697490190569927,
+    0.5659936696934026
+   ]
+  },
+  {
+   "label": "Equal weight of the 9 sectors",
+   "strategy": "equal_weight",
+   "params": {},
+   "total_return": 0.5897979928912456,
+   "cagr": 0.03972470349619117,
+   "volatility": 0.20600249483076163,
+   "sharpe": 0.18345609751489442,
+   "sortino": 0.25652186103137664,
+   "max_drawdown": -0.532706862544931,
+   "calmar": 0.07457141307775174,
+   "win_rate": 0.5466977985323549,
+   "final_equity": 158979.79928912455,
+   "var_95": 0.020104721580776586,
+   "cvar_95": 0.03122016185906471,
+   "worst_day": -0.09567017269149736,
+   "best_day": 0.10935511380199747,
+   "costs_paid": 675.4455052093361,
+   "cost_drag_per_year": 0.0004730575823837842,
+   "turnover_per_year": 0.3945618798932398,
+   "orders": 1208,
+   "average_exposure": 0.9977419534196689,
+   "risk_events": 28,
+   "kill_switch_on": null,
+   "beta": 0.9007538373681568,
+   "correlation": 0.9638454931317871,
+   "alpha": 0.02862602337566493,
+   "tracking_error": 0.05909069883748542,
+   "information_ratio": 0.467345531785701,
+   "deflated_sharpe": {
+    "trials": 153,
+    "expected_max_sharpe": 0.7759295551506568,
+    "probability": 0.020543219315083516
+   },
+   "sharpe_ci": [
+    -0.30641251501204336,
+    0.6890564775649418
+   ],
+   "sharpe_vs_benchmark_ci": [
+    0.03538709764265835,
+    0.25599390494776864
+   ],
+   "sharpe_vs_reference_ci": [
+    -0.422997526754793,
+    0.415863970806341
+   ]
+  },
+  {
+   "label": "SPY buy and hold",
+   "strategy": "benchmark",
+   "params": {},
+   "total_return": 0.10406314410616524,
+   "cagr": 0.008353227900724569,
+   "volatility": 0.2204315629636119,
+   "sharpe": 0.04617425068149309,
+   "sortino": 0.0651034149937452,
+   "max_drawdown": -0.5518946103464352,
+   "calmar": 0.015135548969179248,
+   "win_rate": 0.5378179384203481,
+   "final_equity": 110406.31441061653,
+   "sharpe_ci": [
+    -0.4168151891290352,
+    0.5284632711965506
+   ]
+  }
+ ],
+ "curves": [
+  {
+   "date": "2000-02-01",
+   "Sector Ranker": 1.0,
+   "Equal weight of the 9 sectors": 1.0,
+   "SPY": 1.0
+  },
+  {
+   "date": "2000-02-07",
+   "Sector Ranker": 1.015989392985549,
+   "Equal weight of the 9 sectors": 0.9876945709848755,
+   "SPY": 1.0101994358235862
+  },
+  {
+   "date": "2000-02-11",
+   "Sector Ranker": 1.0087361359437104,
+   "Equal weight of the 9 sectors": 0.9564179603953573,
+   "SPY": 0.9840355070037221
+  },
+  {
+   "date": "2000-02-17",
+   "Sector Ranker": 0.9981957054923167,
+   "Equal weight of the 9 sectors": 0.9564379311584369,
+   "SPY": 0.9811530218610106
+  },
+  {
+   "date": "2000-02-24",
+   "Sector Ranker": 0.9919707469437538,
+   "Equal weight of the 9 sectors": 0.9156035737029817,
+   "SPY": 0.9494455115166467
+  },
+  {
+   "date": "2000-03-01",
+   "Sector Ranker": 0.9979964008480822,
+   "Equal weight of the 9 sectors": 0.9341088839611243,
+   "SPY": 0.9822617902982718
+  },
+  {
+   "date": "2000-03-07",
+   "Sector Ranker": 0.9996325695455283,
+   "Equal weight of the 9 sectors": 0.9166975640536771,
+   "SPY": 0.9723943507288015
+  },
+  {
+   "date": "2000-03-13",
+   "Sector Ranker": 1.0120062738963809,
+   "Equal weight of the 9 sectors": 0.927442536984063,
+   "SPY": 0.9833704718482639
+  },
+  {
+   "date": "2000-03-17",
+   "Sector Ranker": 1.0184960930443059,
+   "Equal weight of the 9 sectors": 0.997449848794572,
+   "SPY": 1.0452215216984444
+  },
+  {
+   "date": "2000-03-23",
+   "Sector Ranker": 1.0400761825636384,
+   "Equal weight of the 9 sectors": 1.0235257495721692,
+   "SPY": 1.08590109830721
+  },
+  {
+   "date": "2000-03-29",
+   "Sector Ranker": 1.0268831847872761,
+   "Equal weight of the 9 sectors": 1.0255557284617496,
+   "SPY": 1.0756762045138628
+  },
+  {
+   "date": "2000-04-04",
+   "Sector Ranker": 1.0051595420172426,
+   "Equal weight of the 9 sectors": 1.0402873674121456,
+   "SPY": 1.0678957971411653
+  },
+  {
+   "date": "2000-04-10",
+   "Sector Ranker": 1.0064880750049392,
+   "Equal weight of the 9 sectors": 1.045635846947743,
+   "SPY": 1.073008591586914
+  },
+  {
+   "date": "2000-04-14",
+   "Sector Ranker": 0.9325215650939195,
+   "Equal weight of the 9 sectors": 0.9807102435919649,
+   "SPY": 0.9674194463786514
+  },
+  {
+   "date": "2000-04-20",
+   "Sector Ranker": 0.9661993827297284,
+   "Equal weight of the 9 sectors": 1.0144796074186675,
+   "SPY": 1.0229922828465587
+  },
+  {
+   "date": "2000-04-27",
+   "Sector Ranker": 1.0031739122100314,
+   "Equal weight of the 9 sectors": 1.034279702893342,
+   "SPY": 1.0385531844792226
+  },
+  {
+   "date": "2000-05-03",
+   "Sector Ranker": 0.9717173630069057,
+   "Equal weight of the 9 sectors": 1.0063637607480322,
+   "SPY": 1.0012079936982399
+  },
+  {
+   "date": "2000-05-09",
+   "Sector Ranker": 0.9746020312772767,
+   "Equal weight of the 9 sectors": 1.0185522212852007,
+   "SPY": 1.0052092393141256
+  },
+  {
+   "date": "2000-05-15",
+   "Sector Ranker": 1.0083038234311403,
+   "Equal weight of the 9 sectors": 1.0517673915121373,
+   "SPY": 1.0334403900334739
+  },
+  {
+   "date": "2000-05-19",
+   "Sector Ranker": 0.9795890816990266,
+   "Equal weight of the 9 sectors": 1.0280871179717657,
+   "SPY": 1.0038751721888446
+  },
+  {
+   "date": "2000-05-25",
+   "Sector Ranker": 0.9530633040107428,
+   "Equal weight of the 9 sectors": 1.0046914896779056,
+   "SPY": 0.98053481894344
+  },
+  {
+   "date": "2000-06-01",
+   "Sector Ranker": 1.0042678801581753,
+   "Equal weight of the 9 sectors": 1.036504795936587,
+   "SPY": 1.0336629083288913
+  },
+  {
+   "date": "2000-06-07",
+   "Sector Ranker": 1.015169095830703,
+   "Equal weight of the 9 sectors": 1.0352665344374905,
+   "SPY": 1.0491116384975239
+  },
+  {
+   "date": "2000-06-13",
+   "Sector Ranker": 1.0157171887685728,
+   "Equal weight of the 9 sectors": 1.0316201497474589,
+   "SPY": 1.0498901484260452
+  },
+  {
+   "date": "2000-06-19",
+   "Sector Ranker": 1.039486665344139,
+   "Equal weight of the 9 sectors": 1.0339750426233367,
+   "SPY": 1.0586003364622592
+  },
+  {
+   "date": "2000-06-23",
+   "Sector Ranker": 1.0148928320458486,
+   "Equal weight of the 9 sectors": 1.010683286964773,
+   "SPY": 1.0294120355897198
+  },
+  {
+   "date": "2000-06-29",
+   "Sector Ranker": 1.002947236749881,
+   "Equal weight of the 9 sectors": 1.0110995319516696,
+   "SPY": 1.0280753618463747
+  },
+  {
+   "date": "2000-07-06",
+   "Sector Ranker": 0.9954061108763483,
+   "Equal weight of the 9 sectors": 1.016369927547567,
+   "SPY": 1.039215526129347
+  },
+  {
+   "date": "2000-07-12",
+   "Sector Ranker": 1.0157441853339861,
+   "Equal weight of the 9 sectors": 1.044667471366481,
+   "SPY": 1.0632798240984613
+  },
+  {
+   "date": "2000-07-18",
+   "Sector Ranker": 1.0143220250909573,
+   "Equal weight of the 9 sectors": 1.0354681938551678,
+   "SPY": 1.0678475747069767
+  },
+  {
+   "date": "2000-07-24",
+   "Sector Ranker": 0.9800717251186833,
+   "Equal weight of the 9 sectors": 1.022891520089945,
+   "SPY": 1.0470142667157631
+  },
+  {
+   "date": "2000-07-28",
+   "Sector Ranker": 0.9638226654692486,
+   "Equal weight of the 9 sectors": 1.0027874564931043,
+   "SPY": 1.0131463913197527
+  },
+  {
+   "date": "2000-08-03",
+   "Sector Ranker": 0.9870508314175085,
+   "Equal weight of the 9 sectors": 1.0274713166366753,
+   "SPY": 1.0381018920050324
+  },
+  {
+   "date": "2000-08-09",
+   "Sector Ranker": 0.9926758364687633,
+   "Equal weight of the 9 sectors": 1.0446990559321234,
+   "SPY": 1.051247762001173
+  },
+  {
+   "date": "2000-08-15",
+   "Sector Ranker": 1.0082811282008046,
+   "Equal weight of the 9 sectors": 1.0534964336383414,
+   "SPY": 1.0635029506047609
+  },
+  {
+   "date": "2000-08-21",
+   "Sector Ranker": 1.019926856450986,
+   "Equal weight of the 9 sectors": 1.0541825415505814,
+   "SPY": 1.073083662187164
+  },
+  {
+   "date": "2000-08-25",
+   "Sector Ranker": 1.015240611517026,
+   "Equal weight of the 9 sectors": 1.055211422534967,
+   "SPY": 1.0784317473568452
+  },
+  {
+   "date": "2000-08-31",
+   "Sector Ranker": 1.0208707721047265,
+   "Equal weight of the 9 sectors": 1.0576291635966546,
+   "SPY": 1.086230140394186
+  },
+  {
+   "date": "2000-09-07",
+   "Sector Ranker": 1.0110577602483959,
+   "Equal weight of the 9 sectors": 1.056723720543636,
+   "SPY": 1.0755347520402427
+  },
+  {
+   "date": "2000-09-13",
+   "Sector Ranker": 1.0075129379559646,
+   "Equal weight of the 9 sectors": 1.060963677921874,
+   "SPY": 1.0616086343702047
+  },
+  {
+   "date": "2000-09-19",
+   "Sector Ranker": 0.989694139835775,
+   "Equal weight of the 9 sectors": 1.0312320961170476,
+   "SPY": 1.0433902856210426
+  },
+  {
+   "date": "2000-09-25",
+   "Sector Ranker": 0.9715023802531235,
+   "Equal weight of the 9 sectors": 1.0275031243365467,
+   "SPY": 1.0311045126988343
+  },
+  {
+   "date": "2000-09-29",
+   "Sector Ranker": 0.968944475408186,
+   "Equal weight of the 9 sectors": 1.0421081700574648,
+   "SPY": 1.0266371168857928
+  },
+  {
+   "date": "2000-10-05",
+   "Sector Ranker": 0.9595726506589127,
+   "Equal weight of the 9 sectors": 1.0503940667834466,
+   "SPY": 1.0306576514753538
+  },
+  {
+   "date": "2000-10-11",
+   "Sector Ranker": 0.9301837743452586,
+   "Equal weight of the 9 sectors": 1.0120662183703195,
+   "SPY": 0.9759305756820253
+  },
+  {
+   "date": "2000-10-17",
+   "Sector Ranker": 0.9093298208789868,
+   "Equal weight of the 9 sectors": 0.9883897629539444,
+   "SPY": 0.9631982890854119
+  },
+  {
+   "date": "2000-10-23",
+   "Sector Ranker": 0.9188906707111895,
+   "Equal weight of the 9 sectors": 1.0125765314718327,
+   "SPY": 1.0045226561160028
+  },
+  {
+   "date": "2000-10-27",
+   "Sector Ranker": 0.914687265578888,
+   "Equal weight of the 9 sectors": 1.0127930347613503,
+   "SPY": 0.9955878644899196
+  },
+  {
+   "date": "2000-11-02",
+   "Sector Ranker": 0.9489318534694235,
+   "Equal weight of the 9 sectors": 1.0598879966270327,
+   "SPY": 1.0200468913212295
+  },
+  {
+   "date": "2000-11-08",
+   "Sector Ranker": 0.9506014354810935,
+   "Equal weight of the 9 sectors": 1.0596801845270474,
+   "SPY": 1.0047460432841082
+  },
+  {
+   "date": "2000-11-14",
+   "Sector Ranker": 0.9356510461108185,
+   "Equal weight of the 9 sectors": 1.038563480729874,
+   "SPY": 0.9944709286493902
+  },
+  {
+   "date": "2000-11-20",
+   "Sector Ranker": 0.9203347819663789,
+   "Equal weight of the 9 sectors": 1.0177643151041498,
+   "SPY": 0.9627513409746622
+  },
+  {
+   "date": "2000-11-27",
+   "Sector Ranker": 0.9283968172455254,
+   "Equal weight of the 9 sectors": 1.0229421538314931,
+   "SPY": 0.9723561203305252
+  },
+  {
+   "date": "2000-12-01",
+   "Sector Ranker": 0.914323479705323,
+   "Equal weight of the 9 sectors": 1.0107717170447938,
+   "SPY": 0.9451045366797203
+  },
+  {
+   "date": "2000-12-07",
+   "Sector Ranker": 0.9366850419151475,
+   "Equal weight of the 9 sectors": 1.0335565426760587,
+   "SPY": 0.9553794775399008
+  },
+  {
+   "date": "2000-12-13",
+   "Sector Ranker": 0.9513905787671499,
+   "Equal weight of the 9 sectors": 1.0461249255659881,
+   "SPY": 0.9731381926370678
+  },
+  {
+   "date": "2000-12-19",
+   "Sector Ranker": 0.939614705279081,
+   "Equal weight of the 9 sectors": 1.020563087031755,
+   "SPY": 0.9322075118214466
+  },
+  {
+   "date": "2000-12-26",
+   "Sector Ranker": 0.9711280620040532,
+   "Equal weight of the 9 sectors": 1.0366796141461205,
+   "SPY": 0.948899685693993
+  },
+  {
+   "date": "2001-01-02",
+   "Sector Ranker": 0.9589266023746568,
+   "Equal weight of the 9 sectors": 1.023683427935345,
+   "SPY": 0.9235809093378261
+  },
+  {
+   "date": "2001-01-08",
+   "Sector Ranker": 0.9315742935193551,
+   "Equal weight of the 9 sectors": 1.0315853083628128,
+   "SPY": 0.9334396601804155
+  },
+  {
+   "date": "2001-01-12",
+   "Sector Ranker": 0.9169601192905241,
+   "Equal weight of the 9 sectors": 1.036252234116423,
+   "SPY": 0.9464347807651736
+  },
+  {
+   "date": "2001-01-19",
+   "Sector Ranker": 0.9171079746940769,
+   "Equal weight of the 9 sectors": 1.0380528716588926,
+   "SPY": 0.960887000847845
+  },
+  {
+   "date": "2001-01-25",
+   "Sector Ranker": 0.9412106015672516,
+   "Equal weight of the 9 sectors": 1.0607783626066976,
+   "SPY": 0.975339047155979
+  },
+  {
+   "date": "2001-01-31",
+   "Sector Ranker": 0.9391961645082544,
+   "Equal weight of the 9 sectors": 1.0696265199119135,
+   "SPY": 0.9824280925307696
+  },
+  {
+   "date": "2001-02-06",
+   "Sector Ranker": 0.9466121308720655,
+   "Equal weight of the 9 sectors": 1.065990976394905,
+   "SPY": 0.9707412335524561
+  },
+  {
+   "date": "2001-02-12",
+   "Sector Ranker": 0.9584080760004147,
+   "Equal weight of the 9 sectors": 1.058117611249765,
+   "SPY": 0.9561151520448995
+  },
+  {
+   "date": "2001-02-16",
+   "Sector Ranker": 0.9435889350658164,
+   "Equal weight of the 9 sectors": 1.0442652460721744,
+   "SPY": 0.9349633153262353
+  },
+  {
+   "date": "2001-02-23",
+   "Sector Ranker": 0.9191037101013232,
+   "Equal weight of the 9 sectors": 1.0119189983468775,
+   "SPY": 0.8959584908237477
+  },
+  {
+   "date": "2001-03-01",
+   "Sector Ranker": 0.920107789064279,
+   "Equal weight of the 9 sectors": 1.0143856769604227,
+   "SPY": 0.8933774176165318
+  },
+  {
+   "date": "2001-03-07",
+   "Sector Ranker": 0.9182204794910221,
+   "Equal weight of the 9 sectors": 1.043146788968744,
+   "SPY": 0.910441642774115
+  },
+  {
+   "date": "2001-03-13",
+   "Sector Ranker": 0.8950644469528404,
+   "Equal weight of the 9 sectors": 0.9950785835327678,
+   "SPY": 0.8605390694686296
+  },
+  {
+   "date": "2001-03-19",
+   "Sector Ranker": 0.8783659399149674,
+   "Equal weight of the 9 sectors": 0.9745581970280434,
+   "SPY": 0.843660348629952
+  },
+  {
+   "date": "2001-03-23",
+   "Sector Ranker": 0.8411808575975209,
+   "Equal weight of the 9 sectors": 0.9399900396644714,
+   "SPY": 0.8230274895678792
+  },
+  {
+   "date": "2001-03-29",
+   "Sector Ranker": 0.8833735439834393,
+   "Equal weight of the 9 sectors": 0.9575370222715744,
+   "SPY": 0.8302168028508746
+  },
+  {
+   "date": "2001-04-04",
+   "Sector Ranker": 0.8811509573083368,
+   "Equal weight of the 9 sectors": 0.9312656020513239,
+   "SPY": 0.7969302901704599
+  },
+  {
+   "date": "2001-04-10",
+   "Sector Ranker": 0.9165652523378252,
+   "Equal weight of the 9 sectors": 0.9838636562402437,
+   "SPY": 0.8386279249078511
+  },
+  {
+   "date": "2001-04-17",
+   "Sector Ranker": 0.915759281223343,
+   "Equal weight of the 9 sectors": 0.9975855331067011,
+   "SPY": 0.8573919257051285
+  },
+  {
+   "date": "2001-04-23",
+   "Sector Ranker": 0.9252067392447626,
+   "Equal weight of the 9 sectors": 1.0170971704549039,
+   "SPY": 0.8788159802369687
+  },
+  {
+   "date": "2001-04-27",
+   "Sector Ranker": 0.9554996567148587,
+   "Equal weight of the 9 sectors": 1.0432977807664774,
+   "SPY": 0.9042661301435736
+  },
+  {
+   "date": "2001-05-03",
+   "Sector Ranker": 0.9470889298014199,
+   "Equal weight of the 9 sectors": 1.0361766782297592,
+   "SPY": 0.9001680052229668
+  },
+  {
+   "date": "2001-05-09",
+   "Sector Ranker": 0.9569010261183535,
+   "Equal weight of the 9 sectors": 1.0428489392195128,
+   "SPY": 0.903331483793004
+  },
+  {
+   "date": "2001-05-15",
+   "Sector Ranker": 0.9633943643983608,
+   "Equal weight of the 9 sectors": 1.0475470457265768,
+   "SPY": 0.905704114442349
+  },
+  {
+   "date": "2001-05-21",
+   "Sector Ranker": 0.9905593320082603,
+   "Equal weight of the 9 sectors": 1.0981106696220653,
+   "SPY": 0.9464671028291705
+  },
+  {
+   "date": "2001-05-25",
+   "Sector Ranker": 0.9706605315444627,
+   "Equal weight of the 9 sectors": 1.0674083133157715,
+   "SPY": 0.9209450971512613
+  },
+  {
+   "date": "2001-06-01",
+   "Sector Ranker": 0.9712996177655705,
+   "Equal weight of the 9 sectors": 1.0592700069875236,
+   "SPY": 0.9110960776827786
+  },
+  {
+   "date": "2001-06-07",
+   "Sector Ranker": 0.966138118877466,
+   "Equal weight of the 9 sectors": 1.0648317812015686,
+   "SPY": 0.9215921466420761
+  },
+  {
+   "date": "2001-06-13",
+   "Sector Ranker": 0.9523442209578538,
+   "Equal weight of the 9 sectors": 1.04362754940539,
+   "SPY": 0.8972206152904559
+  },
+  {
+   "date": "2001-06-19",
+   "Sector Ranker": 0.9347098575786623,
+   "Equal weight of the 9 sectors": 1.019411331004122,
+   "SPY": 0.8780710956814765
+  },
+  {
+   "date": "2001-06-25",
+   "Sector Ranker": 0.9277399597420044,
+   "Equal weight of the 9 sectors": 1.0175546602105885,
+   "SPY": 0.8775668019733136
+  },
+  {
+   "date": "2001-06-29",
+   "Sector Ranker": 0.9420363361524352,
+   "Equal weight of the 9 sectors": 1.0235000820039573,
+   "SPY": 0.8839111365671497
+  },
+  {
+   "date": "2001-07-06",
+   "Sector Ranker": 0.9217705342470607,
+   "Equal weight of the 9 sectors": 1.0053737439243595,
+   "SPY": 0.8583163193579793
+  },
+  {
+   "date": "2001-07-12",
+   "Sector Ranker": 0.9444281668928429,
+   "Equal weight of the 9 sectors": 1.0165935796008125,
+   "SPY": 0.8737449785675172
+  },
+  {
+   "date": "2001-07-18",
+   "Sector Ranker": 0.9578822145910234,
+   "Equal weight of the 9 sectors": 1.01896892513375,
+   "SPY": 0.8724476647569421
+  },
+  {
+   "date": "2001-07-24",
+   "Sector Ranker": 0.9235708332220194,
+   "Equal weight of the 9 sectors": 0.9839324836002912,
+   "SPY": 0.8493043718371944
+  },
+  {
+   "date": "2001-07-30",
+   "Sector Ranker": 0.9402904365346959,
+   "Equal weight of the 9 sectors": 1.0168659556331225,
+   "SPY": 0.8712937149399007
+  },
+  {
+   "date": "2001-08-03",
+   "Sector Ranker": 0.9481711821464973,
+   "Equal weight of the 9 sectors": 1.0197283708489755,
+   "SPY": 0.8791523208545255
+  },
+  {
+   "date": "2001-08-09",
+   "Sector Ranker": 0.9274137126940745,
+   "Equal weight of the 9 sectors": 0.9968082425488201,
+   "SPY": 0.8570906875441708
+  },
+  {
+   "date": "2001-08-15",
+   "Sector Ranker": 0.9298041398382147,
+   "Equal weight of the 9 sectors": 0.9965110455923097,
+   "SPY": 0.8524765391341124
+  },
+  {
+   "date": "2001-08-21",
+   "Sector Ranker": 0.914254614020034,
+   "Equal weight of the 9 sectors": 0.9856866080946286,
+   "SPY": 0.8350289673465475
+  },
+  {
+   "date": "2001-08-27",
+   "Sector Ranker": 0.9246088513756511,
+   "Equal weight of the 9 sectors": 1.0016042136296348,
+   "SPY": 0.8529810935040814
+  },
+  {
+   "date": "2001-08-31",
+   "Sector Ranker": 0.9008549267941952,
+   "Equal weight of the 9 sectors": 0.9683444951850378,
+   "SPY": 0.8229887378459911
+  },
+  {
+   "date": "2001-09-07",
+   "Sector Ranker": 0.8861157441380808,
+   "Equal weight of the 9 sectors": 0.9299244335347162,
+   "SPY": 0.7838399411390883
+  },
+  {
+   "date": "2001-09-19",
+   "Sector Ranker": 0.8554242279191792,
+   "Equal weight of the 9 sectors": 0.8584216048559928,
+   "SPY": 0.7350306703370163
+  },
+  {
+   "date": "2001-09-25",
+   "Sector Ranker": 0.8549097280452811,
+   "Equal weight of the 9 sectors": 0.8509749771635151,
+   "SPY": 0.7363415385615253
+  },
+  {
+   "date": "2001-10-01",
+   "Sector Ranker": 0.8649923342237051,
+   "Equal weight of the 9 sectors": 0.8724418304810849,
+   "SPY": 0.7545780467498684
+  },
+  {
+   "date": "2001-10-05",
+   "Sector Ranker": 0.867697674643568,
+   "Equal weight of the 9 sectors": 0.9029934595069454,
+   "SPY": 0.7759986257909561
+  },
+  {
+   "date": "2001-10-11",
+   "Sector Ranker": 0.8673306189321192,
+   "Equal weight of the 9 sectors": 0.9315784043317143,
+   "SPY": 0.7960446482394985
+  },
+  {
+   "date": "2001-10-17",
+   "Sector Ranker": 0.864588946798754,
+   "Equal weight of the 9 sectors": 0.9104035887394512,
+   "SPY": 0.7790379424538665
+  },
+  {
+   "date": "2001-10-23",
+   "Sector Ranker": 0.8694322577321185,
+   "Equal weight of the 9 sectors": 0.9144389335859061,
+   "SPY": 0.7881565006534788
+  },
+  {
+   "date": "2001-10-29",
+   "Sector Ranker": 0.8689482023991387,
+   "Equal weight of the 9 sectors": 0.907652599057506,
+   "SPY": 0.7775904874427907
+  },
+  {
+   "date": "2001-11-02",
+   "Sector Ranker": 0.8689071067236579,
+   "Equal weight of the 9 sectors": 0.9142500566224537,
+   "SPY": 0.790616800557051
+  },
+  {
+   "date": "2001-11-08",
+   "Sector Ranker": 0.8678309352345388,
+   "Equal weight of the 9 sectors": 0.9409100371378498,
+   "SPY": 0.8148599994126412
+  },
+  {
+   "date": "2001-11-14",
+   "Sector Ranker": 0.8676563858169406,
+   "Equal weight of the 9 sectors": 0.9575536604061156,
+   "SPY": 0.8297678563329428
+  },
+  {
+   "date": "2001-11-20",
+   "Sector Ranker": 0.8726005206210637,
+   "Equal weight of the 9 sectors": 0.9653772055107417,
+   "SPY": 0.8307809618872459
+  },
+  {
+   "date": "2001-11-27",
+   "Sector Ranker": 0.8743676955192248,
+   "Equal weight of the 9 sectors": 0.9672200515618679,
+   "SPY": 0.8353399368816113
+  },
+  {
+   "date": "2001-12-03",
+   "Sector Ranker": 0.8760111712573884,
+   "Equal weight of the 9 sectors": 0.9527327115620149,
+   "SPY": 0.8204320799613097
+  },
+  {
+   "date": "2001-12-07",
+   "Sector Ranker": 0.8796741635622763,
+   "Equal weight of the 9 sectors": 0.9794680629722552,
+   "SPY": 0.8435175928472999
+  },
+  {
+   "date": "2001-12-13",
+   "Sector Ranker": 0.8481729709870828,
+   "Equal weight of the 9 sectors": 0.9465152310842946,
+   "SPY": 0.8109520707234554
+  },
+  {
+   "date": "2001-12-19",
+   "Sector Ranker": 0.8735538504632107,
+   "Equal weight of the 9 sectors": 0.9746348819544357,
+   "SPY": 0.8379455122986309
+  },
+  {
+   "date": "2001-12-26",
+   "Sector Ranker": 0.8785477223242815,
+   "Equal weight of the 9 sectors": 0.9780999388652465,
+   "SPY": 0.8377051821131076
+  },
+  {
+   "date": "2002-01-02",
+   "Sector Ranker": 0.8753163347636745,
+   "Equal weight of the 9 sectors": 0.9802879997609666,
+   "SPY": 0.8389395026537966
+  },
+  {
+   "date": "2002-01-08",
+   "Sector Ranker": 0.8880982643144135,
+   "Equal weight of the 9 sectors": 0.9861126777011807,
+   "SPY": 0.8461283815004479
+  },
+  {
+   "date": "2002-01-14",
+   "Sector Ranker": 0.8538032373509412,
+   "Equal weight of the 9 sectors": 0.9603105269898269,
+   "SPY": 0.8294268238028701
+  },
+  {
+   "date": "2002-01-18",
+   "Sector Ranker": 0.8427650341777972,
+   "Equal weight of the 9 sectors": 0.9490807011833486,
+   "SPY": 0.8216566691278919
+  },
+  {
+   "date": "2002-01-25",
+   "Sector Ranker": 0.8692225954825772,
+   "Equal weight of the 9 sectors": 0.9640730038538038,
+   "SPY": 0.824560962975074
+  },
+  {
+   "date": "2002-01-31",
+   "Sector Ranker": 0.8810469286296763,
+   "Equal weight of the 9 sectors": 0.9627523874816402,
+   "SPY": 0.8218746692853316
+  },
+  {
+   "date": "2002-02-06",
+   "Sector Ranker": 0.8587319603092457,
+   "Equal weight of the 9 sectors": 0.9274017230995442,
+   "SPY": 0.7893425118727093
+  },
+  {
+   "date": "2002-02-12",
+   "Sector Ranker": 0.876845723121946,
+   "Equal weight of the 9 sectors": 0.9492512971002975,
+   "SPY": 0.8066975487189934
+  },
+  {
+   "date": "2002-02-19",
+   "Sector Ranker": 0.8717235687436017,
+   "Equal weight of the 9 sectors": 0.9373828808930853,
+   "SPY": 0.7897784253003199
+  },
+  {
+   "date": "2002-02-25",
+   "Sector Ranker": 0.8987213653060636,
+   "Equal weight of the 9 sectors": 0.9671865651681001,
+   "SPY": 0.8093116390883561
+  },
+  {
+   "date": "2002-03-01",
+   "Sector Ranker": 0.9132151083888888,
+   "Equal weight of the 9 sectors": 0.9859054138148546,
+   "SPY": 0.8259409065782854
+  },
+  {
+   "date": "2002-03-07",
+   "Sector Ranker": 0.9153545677292262,
+   "Equal weight of the 9 sectors": 1.0104663267282759,
+   "SPY": 0.8459834535360754
+  },
+  {
+   "date": "2002-03-13",
+   "Sector Ranker": 0.9116530107155136,
+   "Equal weight of the 9 sectors": 1.0059965395026287,
+   "SPY": 0.842642985599476
+  },
+  {
+   "date": "2002-03-19",
+   "Sector Ranker": 0.9329526914869324,
+   "Equal weight of the 9 sectors": 1.0257088107316967,
+   "SPY": 0.8553248775801807
+  },
+  {
+   "date": "2002-03-25",
+   "Sector Ranker": 0.9016628067538716,
+   "Equal weight of the 9 sectors": 0.9915563392977149,
+   "SPY": 0.8273600363397297
+  },
+  {
+   "date": "2002-04-01",
+   "Sector Ranker": 0.9103384557319416,
+   "Equal weight of the 9 sectors": 1.005753101979971,
+   "SPY": 0.8343512466498424
+  },
+  {
+   "date": "2002-04-05",
+   "Sector Ranker": 0.8954836677117637,
+   "Equal weight of the 9 sectors": 0.9900598648082033,
+   "SPY": 0.8206602459291994
+  },
+  {
+   "date": "2002-04-11",
+   "Sector Ranker": 0.9065327415341159,
+   "Equal weight of the 9 sectors": 0.9819403226356136,
+   "SPY": 0.8053670439717335
+  },
+  {
+   "date": "2002-04-17",
+   "Sector Ranker": 0.9138982106658224,
+   "Equal weight of the 9 sectors": 0.9993049980233557,
+   "SPY": 0.8226265917095974
+  },
+  {
+   "date": "2002-04-23",
+   "Sector Ranker": 0.896119517330677,
+   "Equal weight of the 9 sectors": 0.9790734097078523,
+   "SPY": 0.8048577976892488
+  },
+  {
+   "date": "2002-04-29",
+   "Sector Ranker": 0.8774665452479263,
+   "Equal weight of the 9 sectors": 0.9486416209246108,
+   "SPY": 0.7782037377860377
+  },
+  {
+   "date": "2002-05-03",
+   "Sector Ranker": 0.8945079639429624,
+   "Equal weight of the 9 sectors": 0.9639165782073222,
+   "SPY": 0.7834469500222675
+  },
+  {
+   "date": "2002-05-09",
+   "Sector Ranker": 0.8933022257849176,
+   "Equal weight of the 9 sectors": 0.9609772449711154,
+   "SPY": 0.7846856149263971
+  },
+  {
+   "date": "2002-05-15",
+   "Sector Ranker": 0.9060363207429633,
+   "Equal weight of the 9 sectors": 0.9772261036451856,
+   "SPY": 0.7995414263726826
+  },
+  {
+   "date": "2002-05-21",
+   "Sector Ranker": 0.9003802371268075,
+   "Equal weight of the 9 sectors": 0.9684198481442791,
+   "SPY": 0.7916030579452918
+  },
+  {
+   "date": "2002-05-28",
+   "Sector Ranker": 0.8939979351650489,
+   "Equal weight of the 9 sectors": 0.9683662181174992,
+   "SPY": 0.7872339316332724
+  },
+  {
+   "date": "2002-06-03",
+   "Sector Ranker": 0.8746807858689207,
+   "Equal weight of the 9 sectors": 0.9360470904018818,
+   "SPY": 0.7600702778985013
+  },
+  {
+   "date": "2002-06-07",
+   "Sector Ranker": 0.8705552624193094,
+   "Equal weight of the 9 sectors": 0.9256745945454866,
+   "SPY": 0.7525695606440973
+  },
+  {
+   "date": "2002-06-13",
+   "Sector Ranker": 0.8514431882220962,
+   "Equal weight of the 9 sectors": 0.9086517893522765,
+   "SPY": 0.739533689930268
+  },
+  {
+   "date": "2002-06-19",
+   "Sector Ranker": 0.866373814091767,
+   "Equal weight of the 9 sectors": 0.9207210557599977,
+   "SPY": 0.7465978855461797
+  },
+  {
+   "date": "2002-06-25",
+   "Sector Ranker": 0.8390636969956125,
+   "Equal weight of the 9 sectors": 0.8862049401146165,
+   "SPY": 0.71296360657236
+  },
+  {
+   "date": "2002-07-01",
+   "Sector Ranker": 0.8280778174781536,
+   "Equal weight of the 9 sectors": 0.8793636307622471,
+   "SPY": 0.7090901286852568
+  },
+  {
+   "date": "2002-07-08",
+   "Sector Ranker": 0.8169325455936293,
+   "Equal weight of the 9 sectors": 0.8827212900537151,
+   "SPY": 0.7166905056369839
+  },
+  {
+   "date": "2002-07-12",
+   "Sector Ranker": 0.799615476970278,
+   "Equal weight of the 9 sectors": 0.8283336680240359,
+   "SPY": 0.6712351268545423
+  },
+  {
+   "date": "2002-07-18",
+   "Sector Ranker": 0.7874408948121817,
+   "Equal weight of the 9 sectors": 0.7910520519235125,
+   "SPY": 0.641637847607723
+  },
+  {
+   "date": "2002-07-24",
+   "Sector Ranker": 0.777658075263797,
+   "Equal weight of the 9 sectors": 0.7576651208106374,
+   "SPY": 0.6191292227429848
+  },
+  {
+   "date": "2002-07-30",
+   "Sector Ranker": 0.7878488454454501,
+   "Equal weight of the 9 sectors": 0.8088606859887656,
+   "SPY": 0.6645846884126952
+  },
+  {
+   "date": "2002-08-05",
+   "Sector Ranker": 0.7763626110321433,
+   "Equal weight of the 9 sectors": 0.7514327062581985,
+   "SPY": 0.6121871906270174
+  },
+  {
+   "date": "2002-08-09",
+   "Sector Ranker": 0.7765591849886679,
+   "Equal weight of the 9 sectors": 0.818406532055995,
+   "SPY": 0.6671430405991178
+  },
+  {
+   "date": "2002-08-15",
+   "Sector Ranker": 0.776757658021073,
+   "Equal weight of the 9 sectors": 0.8369464981130561,
+   "SPY": 0.6832934289070108
+  },
+  {
+   "date": "2002-08-21",
+   "Sector Ranker": 0.7809399363725534,
+   "Equal weight of the 9 sectors": 0.8483887534898846,
+   "SPY": 0.6997360190999058
+  },
+  {
+   "date": "2002-08-27",
+   "Sector Ranker": 0.7777028646955503,
+   "Equal weight of the 9 sectors": 0.8418283730946483,
+   "SPY": 0.6881164543112843
+  },
+  {
+   "date": "2002-09-03",
+   "Sector Ranker": 0.7651040227692703,
+   "Equal weight of the 9 sectors": 0.7944383699198633,
+   "SPY": 0.64514579075495
+  },
+  {
+   "date": "2002-09-09",
+   "Sector Ranker": 0.7724749109274454,
+   "Equal weight of the 9 sectors": 0.8125313013566783,
+   "SPY": 0.6625386235631656
+  },
+  {
+   "date": "2002-09-13",
+   "Sector Ranker": 0.7726781654501501,
+   "Equal weight of the 9 sectors": 0.8006438164835843,
+   "SPY": 0.6553038682385836
+  },
+  {
+   "date": "2002-09-19",
+   "Sector Ranker": 0.7728823934900578,
+   "Equal weight of the 9 sectors": 0.7608918322759247,
+   "SPY": 0.6189834259059246
+  },
+  {
+   "date": "2002-09-25",
+   "Sector Ranker": 0.7730811538421052,
+   "Equal weight of the 9 sectors": 0.7532729503649915,
+   "SPY": 0.6191889577402903
+  },
+  {
+   "date": "2002-10-01",
+   "Sector Ranker": 0.7732772037729821,
+   "Equal weight of the 9 sectors": 0.7656869583171495,
+   "SPY": 0.629245681224859
+  },
+  {
+   "date": "2002-10-07",
+   "Sector Ranker": 0.7734683928050635,
+   "Equal weight of the 9 sectors": 0.7118317665172817,
+   "SPY": 0.5808703688868496
+  },
+  {
+   "date": "2002-10-11",
+   "Sector Ranker": 0.7736608570628455,
+   "Equal weight of the 9 sectors": 0.7442220595925185,
+   "SPY": 0.6177941564141125
+  },
+  {
+   "date": "2002-10-17",
+   "Sector Ranker": 0.7738567469351645,
+   "Equal weight of the 9 sectors": 0.7785846735355096,
+   "SPY": 0.6479641530932811
+  },
+  {
+   "date": "2002-10-23",
+   "Sector Ranker": 0.7680667238718044,
+   "Equal weight of the 9 sectors": 0.7947529526961061,
+   "SPY": 0.6621317739269714
+  },
+  {
+   "date": "2002-10-29",
+   "Sector Ranker": 0.7643201010486614,
+   "Equal weight of the 9 sectors": 0.7816750609964215,
+   "SPY": 0.6501664412521277
+  },
+  {
+   "date": "2002-11-04",
+   "Sector Ranker": 0.766815623890746,
+   "Equal weight of the 9 sectors": 0.804436581999251,
+   "SPY": 0.6689587238554022
+  },
+  {
+   "date": "2002-11-08",
+   "Sector Ranker": 0.765019975995612,
+   "Equal weight of the 9 sectors": 0.7925745105051492,
+   "SPY": 0.6580946438690678
+  },
+  {
+   "date": "2002-11-14",
+   "Sector Ranker": 0.762843363868419,
+   "Equal weight of the 9 sectors": 0.7991989641769095,
+   "SPY": 0.6660228464860081
+  },
+  {
+   "date": "2002-11-20",
+   "Sector Ranker": 0.765942699114924,
+   "Equal weight of the 9 sectors": 0.8069661752710815,
+   "SPY": 0.6780617292338978
+  },
+  {
+   "date": "2002-11-26",
+   "Sector Ranker": 0.7608561951754754,
+   "Equal weight of the 9 sectors": 0.8094951555841416,
+   "SPY": 0.6731432581648387
+  },
+  {
+   "date": "2002-12-03",
+   "Sector Ranker": 0.7601810640150869,
+   "Equal weight of the 9 sectors": 0.8191355437993996,
+   "SPY": 0.6817316736938179
+  },
+  {
+   "date": "2002-12-09",
+   "Sector Ranker": 0.7422229804860803,
+   "Equal weight of the 9 sectors": 0.8000604261979967,
+   "SPY": 0.6569935215114617
+  },
+  {
+   "date": "2002-12-13",
+   "Sector Ranker": 0.7415807249614816,
+   "Equal weight of the 9 sectors": 0.801882536292436,
+   "SPY": 0.6558191097426159
+  },
+  {
+   "date": "2002-12-19",
+   "Sector Ranker": 0.7409386925473586,
+   "Equal weight of the 9 sectors": 0.7976853573389896,
+   "SPY": 0.6544978150458497
+  },
+  {
+   "date": "2002-12-26",
+   "Sector Ranker": 0.7426781757846767,
+   "Equal weight of the 9 sectors": 0.8049315841784114,
+   "SPY": 0.6594106384424364
+  },
+  {
+   "date": "2003-01-02",
+   "Sector Ranker": 0.7472145266130606,
+   "Equal weight of the 9 sectors": 0.8207740760171788,
+   "SPY": 0.6718038909161604
+  },
+  {
+   "date": "2003-01-08",
+   "Sector Ranker": 0.7421161146200798,
+   "Equal weight of the 9 sectors": 0.819886296343014,
+   "SPY": 0.6741642270169691
+  },
+  {
+   "date": "2003-01-14",
+   "Sector Ranker": 0.7446491467357123,
+   "Equal weight of the 9 sectors": 0.834166519609735,
+   "SPY": 0.6884750380696552
+  },
+  {
+   "date": "2003-01-21",
+   "Sector Ranker": 0.7392281786510192,
+   "Equal weight of the 9 sectors": 0.8005323477557231,
+   "SPY": 0.6583777660344791
+  },
+  {
+   "date": "2003-01-27",
+   "Sector Ranker": 0.7288354133314611,
+   "Equal weight of the 9 sectors": 0.7634485407809236,
+   "SPY": 0.6285018393165919
+  },
+  {
+   "date": "2003-01-31",
+   "Sector Ranker": 0.7354336013867736,
+   "Equal weight of the 9 sectors": 0.774035864428519,
+   "SPY": 0.6348460435795245
+  },
+  {
+   "date": "2003-02-06",
+   "Sector Ranker": 0.7314679006197748,
+   "Equal weight of the 9 sectors": 0.7598906828259546,
+   "SPY": 0.6229692924752307
+  },
+  {
+   "date": "2003-02-12",
+   "Sector Ranker": 0.7316017219830934,
+   "Equal weight of the 9 sectors": 0.7415779325847226,
+   "SPY": 0.6056338921516972
+  },
+  {
+   "date": "2003-02-19",
+   "Sector Ranker": 0.7317364389031548,
+   "Equal weight of the 9 sectors": 0.7634823660919119,
+   "SPY": 0.6283546088395959
+  },
+  {
+   "date": "2003-02-25",
+   "Sector Ranker": 0.7318726326893887,
+   "Equal weight of the 9 sectors": 0.759715125772132,
+   "SPY": 0.623116870501301
+  },
+  {
+   "date": "2003-03-03",
+   "Sector Ranker": 0.732010304156807,
+   "Equal weight of the 9 sectors": 0.7565620230164304,
+   "SPY": 0.6203138003222802
+  },
+  {
+   "date": "2003-03-07",
+   "Sector Ranker": 0.7321459678745981,
+   "Equal weight of the 9 sectors": 0.7496708949090765,
+   "SPY": 0.6146333279057733
+  },
+  {
+   "date": "2003-03-13",
+   "Sector Ranker": 0.7322714866802648,
+   "Equal weight of the 9 sectors": 0.7523207677740835,
+   "SPY": 0.6186171960678972
+  },
+  {
+   "date": "2003-03-19",
+   "Sector Ranker": 0.7316175603383014,
+   "Equal weight of the 9 sectors": 0.788513507736984,
+   "SPY": 0.6488619157982406
+  },
+  {
+   "date": "2003-03-25",
+   "Sector Ranker": 0.728355576711672,
+   "Equal weight of the 9 sectors": 0.7891335946416212,
+   "SPY": 0.6482192106708664
+  },
+  {
+   "date": "2003-03-31",
+   "Sector Ranker": 0.7155191882742528,
+   "Equal weight of the 9 sectors": 0.7699240237437752,
+   "SPY": 0.6276290132577784
+  },
+  {
+   "date": "2003-04-04",
+   "Sector Ranker": 0.7245212904432368,
+   "Equal weight of the 9 sectors": 0.7937808929464647,
+   "SPY": 0.6534038174442848
+  },
+  {
+   "date": "2003-04-10",
+   "Sector Ranker": 0.7175147527401381,
+   "Equal weight of the 9 sectors": 0.7881234940503917,
+   "SPY": 0.6481451392742071
+  },
+  {
+   "date": "2003-04-16",
+   "Sector Ranker": 0.7091501296727024,
+   "Equal weight of the 9 sectors": 0.7943791532229453,
+   "SPY": 0.653625944746993
+  },
+  {
+   "date": "2003-04-23",
+   "Sector Ranker": 0.7258926237979753,
+   "Equal weight of the 9 sectors": 0.8272588131224012,
+   "SPY": 0.6827335707904438
+  },
+  {
+   "date": "2003-04-29",
+   "Sector Ranker": 0.7215316607728489,
+   "Equal weight of the 9 sectors": 0.8275816132691283,
+   "SPY": 0.6822150275701964
+  },
+  {
+   "date": "2003-05-05",
+   "Sector Ranker": 0.732808289821614,
+   "Equal weight of the 9 sectors": 0.834493048325939,
+   "SPY": 0.689028944408306
+  },
+  {
+   "date": "2003-05-09",
+   "Sector Ranker": 0.7381403803565025,
+   "Equal weight of the 9 sectors": 0.8413276448987849,
+   "SPY": 0.6942135946253589
+  },
+  {
+   "date": "2003-05-15",
+   "Sector Ranker": 0.7499878228011517,
+   "Equal weight of the 9 sectors": 0.8544501453157658,
+   "SPY": 0.7044349260406846
+  },
+  {
+   "date": "2003-05-21",
+   "Sector Ranker": 0.7395777388713278,
+   "Equal weight of the 9 sectors": 0.8398056698146034,
+   "SPY": 0.6862151002079527
+  },
+  {
+   "date": "2003-05-28",
+   "Sector Ranker": 0.7542928374216631,
+   "Equal weight of the 9 sectors": 0.8681032871632947,
+   "SPY": 0.7085822725990711
+  },
+  {
+   "date": "2003-06-03",
+   "Sector Ranker": 0.76313858948739,
+   "Equal weight of the 9 sectors": 0.8832002410342722,
+   "SPY": 0.7239877763514716
+  },
+  {
+   "date": "2003-06-09",
+   "Sector Ranker": 0.7697290225189019,
+   "Equal weight of the 9 sectors": 0.8855787904052179,
+   "SPY": 0.7276911289662484
+  },
+  {
+   "date": "2003-06-13",
+   "Sector Ranker": 0.7826300468096523,
+   "Equal weight of the 9 sectors": 0.8959936731178861,
+   "SPY": 0.7373938302740581
+  },
+  {
+   "date": "2003-06-19",
+   "Sector Ranker": 0.78611896514142,
+   "Equal weight of the 9 sectors": 0.9025394176921343,
+   "SPY": 0.7408010276331021
+  },
+  {
+   "date": "2003-06-25",
+   "Sector Ranker": 0.7745328308575554,
+   "Equal weight of the 9 sectors": 0.8858435078220547,
+   "SPY": 0.7249681254054344
+  },
+  {
+   "date": "2003-07-01",
+   "Sector Ranker": 0.777349527854942,
+   "Equal weight of the 9 sectors": 0.889104309204539,
+   "SPY": 0.7324010271465335
+  },
+  {
+   "date": "2003-07-08",
+   "Sector Ranker": 0.7979554895559269,
+   "Equal weight of the 9 sectors": 0.9058937021930278,
+   "SPY": 0.751876721562619
+  },
+  {
+   "date": "2003-07-14",
+   "Sector Ranker": 0.7990363218332333,
+   "Equal weight of the 9 sectors": 0.8985941649790394,
+   "SPY": 0.7487541668961906
+  },
+  {
+   "date": "2003-07-18",
+   "Sector Ranker": 0.7852273646752433,
+   "Equal weight of the 9 sectors": 0.8918232628942131,
+   "SPY": 0.7396855688761428
+  },
+  {
+   "date": "2003-07-24",
+   "Sector Ranker": 0.775560005092296,
+   "Equal weight of the 9 sectors": 0.8872195676647093,
+   "SPY": 0.7321038726872096
+  },
+  {
+   "date": "2003-07-30",
+   "Sector Ranker": 0.7807524781422007,
+   "Equal weight of the 9 sectors": 0.8913091173091001,
+   "SPY": 0.7370838164989505
+  },
+  {
+   "date": "2003-08-05",
+   "Sector Ranker": 0.7579638199883704,
+   "Equal weight of the 9 sectors": 0.8732442638060139,
+   "SPY": 0.7167168324794307
+  },
+  {
+   "date": "2003-08-11",
+   "Sector Ranker": 0.7666101712068331,
+   "Equal weight of the 9 sectors": 0.8901230510860086,
+   "SPY": 0.7332930118481182
+  },
+  {
+   "date": "2003-08-15",
+   "Sector Ranker": 0.7728934893742471,
+   "Equal weight of the 9 sectors": 0.9014450028346082,
+   "SPY": 0.7405035256247027
+  },
+  {
+   "date": "2003-08-21",
+   "Sector Ranker": 0.7885021889847799,
+   "Equal weight of the 9 sectors": 0.9145786779501213,
+   "SPY": 0.749051321355514
+  },
+  {
+   "date": "2003-08-27",
+   "Sector Ranker": 0.7857246365381592,
+   "Equal weight of the 9 sectors": 0.9074972390113625,
+   "SPY": 0.7443687057776345
+  },
+  {
+   "date": "2003-09-03",
+   "Sector Ranker": 0.8080662172260301,
+   "Equal weight of the 9 sectors": 0.9316967824558936,
+   "SPY": 0.7683038023780308
+  },
+  {
+   "date": "2003-09-09",
+   "Sector Ranker": 0.8020693526723438,
+   "Equal weight of the 9 sectors": 0.9278958133502164,
+   "SPY": 0.765628022047814
+  },
+  {
+   "date": "2003-09-15",
+   "Sector Ranker": 0.7934553781428604,
+   "Equal weight of the 9 sectors": 0.9224912331842002,
+   "SPY": 0.7588638481710969
+  },
+  {
+   "date": "2003-09-19",
+   "Sector Ranker": 0.8084935821322795,
+   "Equal weight of the 9 sectors": 0.9366047222747511,
+   "SPY": 0.7735663035879358
+  },
+  {
+   "date": "2003-09-25",
+   "Sector Ranker": 0.7739742059548919,
+   "Equal weight of the 9 sectors": 0.910618005688586,
+   "SPY": 0.7482711605688849
+  },
+  {
+   "date": "2003-10-01",
+   "Sector Ranker": 0.782854525457436,
+   "Equal weight of the 9 sectors": 0.9229608796266523,
+   "SPY": 0.7617021945812537
+  },
+  {
+   "date": "2003-10-07",
+   "Sector Ranker": 0.8068507550934592,
+   "Equal weight of the 9 sectors": 0.9410944672027565,
+   "SPY": 0.7779689683857152
+  },
+  {
+   "date": "2003-10-13",
+   "Sector Ranker": 0.8178574448885122,
+   "Equal weight of the 9 sectors": 0.9473334142413191,
+   "SPY": 0.7827444664539503
+  },
+  {
+   "date": "2003-10-17",
+   "Sector Ranker": 0.8129294446300422,
+   "Equal weight of the 9 sectors": 0.9413726796639466,
+   "SPY": 0.777968968385715
+  },
+  {
+   "date": "2003-10-23",
+   "Sector Ranker": 0.8066717316200346,
+   "Equal weight of the 9 sectors": 0.9356364842193501,
+   "SPY": 0.7711787283283557
+  },
+  {
+   "date": "2003-10-29",
+   "Sector Ranker": 0.8269912273989449,
+   "Equal weight of the 9 sectors": 0.9483490778731708,
+   "SPY": 0.7848338446069808
+  },
+  {
+   "date": "2003-11-04",
+   "Sector Ranker": 0.8360261278759753,
+   "Equal weight of the 9 sectors": 0.9541511172112632,
+   "SPY": 0.789161873240854
+  },
+  {
+   "date": "2003-11-10",
+   "Sector Ranker": 0.8275313141333104,
+   "Equal weight of the 9 sectors": 0.9483692318140178,
+   "SPY": 0.7848338446069809
+  },
+  {
+   "date": "2003-11-14",
+   "Sector Ranker": 0.829192437060497,
+   "Equal weight of the 9 sectors": 0.9546326187970855,
+   "SPY": 0.7869227883236672
+  },
+  {
+   "date": "2003-11-20",
+   "Sector Ranker": 0.8117225644200265,
+   "Equal weight of the 9 sectors": 0.9404081844003181,
+   "SPY": 0.7743873013909042
+  },
+  {
+   "date": "2003-11-26",
+   "Sector Ranker": 0.8405204648998352,
+   "Equal weight of the 9 sectors": 0.96290933050136,
+   "SPY": 0.7937135497046395
+  },
+  {
+   "date": "2003-12-03",
+   "Sector Ranker": 0.8501736188792275,
+   "Equal weight of the 9 sectors": 0.9725001997813957,
+   "SPY": 0.7996082426823931
+  },
+  {
+   "date": "2003-12-09",
+   "Sector Ranker": 0.8455182404801211,
+   "Equal weight of the 9 sectors": 0.9743910545139552,
+   "SPY": 0.796474132009213
+  },
+  {
+   "date": "2003-12-15",
+   "Sector Ranker": 0.8527184133349599,
+   "Equal weight of the 9 sectors": 0.9821278387658194,
+   "SPY": 0.8028913650215791
+  },
+  {
+   "date": "2003-12-19",
+   "Sector Ranker": 0.8714596139669237,
+   "Equal weight of the 9 sectors": 1.0029263832002386,
+   "SPY": 0.8164311818944957
+  },
+  {
+   "date": "2003-12-26",
+   "Sector Ranker": 0.8805111381338849,
+   "Equal weight of the 9 sectors": 1.011658362417986,
+   "SPY": 0.8224290100603245
+  },
+  {
+   "date": "2004-01-02",
+   "Sector Ranker": 0.8869115114548678,
+   "Equal weight of the 9 sectors": 1.0203178019115673,
+   "SPY": 0.8338996066265745
+  },
+  {
+   "date": "2004-01-08",
+   "Sector Ranker": 0.9015469733747346,
+   "Equal weight of the 9 sectors": 1.0368320256795374,
+   "SPY": 0.8500181507504492
+  },
+  {
+   "date": "2004-01-14",
+   "Sector Ranker": 0.8930671326726877,
+   "Equal weight of the 9 sectors": 1.0345659239036682,
+   "SPY": 0.8509177815316892
+  },
+  {
+   "date": "2004-01-21",
+   "Sector Ranker": 0.8979295106398482,
+   "Equal weight of the 9 sectors": 1.0482730571040826,
+   "SPY": 0.8629133509760779
+  },
+  {
+   "date": "2004-01-27",
+   "Sector Ranker": 0.8880494263163373,
+   "Equal weight of the 9 sectors": 1.044800076415895,
+   "SPY": 0.8597642088053943
+  },
+  {
+   "date": "2004-02-02",
+   "Sector Ranker": 0.8731993688218043,
+   "Equal weight of the 9 sectors": 1.036521295914859,
+   "SPY": 0.8544414947182052
+  },
+  {
+   "date": "2004-02-06",
+   "Sector Ranker": 0.8822743862200558,
+   "Equal weight of the 9 sectors": 1.0440012184565781,
+   "SPY": 0.8580401916177024
+  },
+  {
+   "date": "2004-02-12",
+   "Sector Ranker": 0.8946215444370134,
+   "Equal weight of the 9 sectors": 1.0576332343228299,
+   "SPY": 0.8670364994301014
+  },
+  {
+   "date": "2004-02-19",
+   "Sector Ranker": 0.8921750033810227,
+   "Equal weight of the 9 sectors": 1.0552058806531013,
+   "SPY": 0.8638877916957616
+  },
+  {
+   "date": "2004-02-25",
+   "Sector Ranker": 0.886517170068634,
+   "Equal weight of the 9 sectors": 1.054352041679299,
+   "SPY": 0.8611888993520417
+  },
+  {
+   "date": "2004-03-02",
+   "Sector Ranker": 0.8933817501867917,
+   "Equal weight of the 9 sectors": 1.0622942723960416,
+   "SPY": 0.8657620369712228
+  },
+  {
+   "date": "2004-03-08",
+   "Sector Ranker": 0.8818696098754644,
+   "Equal weight of the 9 sectors": 1.0620298687279321,
+   "SPY": 0.8618634052197994
+  },
+  {
+   "date": "2004-03-12",
+   "Sector Ranker": 0.8658644304773727,
+   "Equal weight of the 9 sectors": 1.034632528216114,
+   "SPY": 0.8440202356973512
+  },
+  {
+   "date": "2004-03-18",
+   "Sector Ranker": 0.8675289401475522,
+   "Equal weight of the 9 sectors": 1.0407590103351336,
+   "SPY": 0.8476943507461738
+  },
+  {
+   "date": "2004-03-24",
+   "Sector Ranker": 0.8465510827539842,
+   "Equal weight of the 9 sectors": 1.0127537055252946,
+   "SPY": 0.8241833509048303
+  },
+  {
+   "date": "2004-03-30",
+   "Sector Ranker": 0.8788718838881918,
+   "Equal weight of the 9 sectors": 1.04502199665445,
+   "SPY": 0.8499139729151481
+  },
+  {
+   "date": "2004-04-05",
+   "Sector Ranker": 0.8962554966224183,
+   "Equal weight of the 9 sectors": 1.0631701259110846,
+   "SPY": 0.8672172249492223
+  },
+  {
+   "date": "2004-04-12",
+   "Sector Ranker": 0.8924692646320076,
+   "Equal weight of the 9 sectors": 1.0605355469431608,
+   "SPY": 0.8638317494073804
+  },
+  {
+   "date": "2004-04-16",
+   "Sector Ranker": 0.8727037370787472,
+   "Equal weight of the 9 sectors": 1.0556690514657243,
+   "SPY": 0.856383772725143
+  },
+  {
+   "date": "2004-04-22",
+   "Sector Ranker": 0.8777052562074177,
+   "Equal weight of the 9 sectors": 1.0610185893971933,
+   "SPY": 0.8595433413680835
+  },
+  {
+   "date": "2004-04-28",
+   "Sector Ranker": 0.8535925726693054,
+   "Equal weight of the 9 sectors": 1.0451302167802607,
+   "SPY": 0.8487849597442544
+  },
+  {
+   "date": "2004-05-04",
+   "Sector Ranker": 0.8472201906272273,
+   "Equal weight of the 9 sectors": 1.0428727138960912,
+   "SPY": 0.8430672561330631
+  },
+  {
+   "date": "2004-05-10",
+   "Sector Ranker": 0.8062637069176115,
+   "Equal weight of the 9 sectors": 1.0057669222888013,
+   "SPY": 0.818766537905522
+  },
+  {
+   "date": "2004-05-14",
+   "Sector Ranker": 0.8241643961438715,
+   "Equal weight of the 9 sectors": 1.0160456805128342,
+   "SPY": 0.8278704121567055
+  },
+  {
+   "date": "2004-05-20",
+   "Sector Ranker": 0.8181240703314573,
+   "Equal weight of the 9 sectors": 1.0106791000139617,
+   "SPY": 0.8247102353028829
+  },
+  {
+   "date": "2004-05-26",
+   "Sector Ranker": 0.844791539223938,
+   "Equal weight of the 9 sectors": 1.0375792411653513,
+   "SPY": 0.8444213942174386
+  },
+  {
+   "date": "2004-06-02",
+   "Sector Ranker": 0.8488233275471732,
+   "Equal weight of the 9 sectors": 1.048439847486652,
+   "SPY": 0.8511171009263347
+  },
+  {
+   "date": "2004-06-08",
+   "Sector Ranker": 0.8570221552163367,
+   "Equal weight of the 9 sectors": 1.0598278948824813,
+   "SPY": 0.8641326400192628
+  },
+  {
+   "date": "2004-06-15",
+   "Sector Ranker": 0.8576324477553784,
+   "Equal weight of the 9 sectors": 1.0536834092148637,
+   "SPY": 0.8578129814097684
+  },
+  {
+   "date": "2004-06-21",
+   "Sector Ranker": 0.8708538699419345,
+   "Equal weight of the 9 sectors": 1.0584535614002648,
+   "SPY": 0.8547523773660001
+  },
+  {
+   "date": "2004-06-25",
+   "Sector Ranker": 0.8852279271954538,
+   "Equal weight of the 9 sectors": 1.066110243946316,
+   "SPY": 0.8595851341443801
+  },
+  {
+   "date": "2004-07-01",
+   "Sector Ranker": 0.8825100695571804,
+   "Equal weight of the 9 sectors": 1.0586713296656856,
+   "SPY": 0.8527894201890855
+  },
+  {
+   "date": "2004-07-08",
+   "Sector Ranker": 0.8772789667958467,
+   "Equal weight of the 9 sectors": 1.0460002076850226,
+   "SPY": 0.841463317150864
+  },
+  {
+   "date": "2004-07-14",
+   "Sector Ranker": 0.8853355560294142,
+   "Equal weight of the 9 sectors": 1.050629879904354,
+   "SPY": 0.8420672705563496
+  },
+  {
+   "date": "2004-07-20",
+   "Sector Ranker": 0.8892451524983529,
+   "Equal weight of the 9 sectors": 1.050403645621482,
+   "SPY": 0.8429732441082125
+  },
+  {
+   "date": "2004-07-26",
+   "Sector Ranker": 0.8624085474045454,
+   "Equal weight of the 9 sectors": 1.023500144389919,
+   "SPY": 0.8211513327724997
+  },
+  {
+   "date": "2004-07-30",
+   "Sector Ranker": 0.8858970824131196,
+   "Equal weight of the 9 sectors": 1.0431928249471032,
+   "SPY": 0.836932580518861
+  },
+  {
+   "date": "2004-08-05",
+   "Sector Ranker": 0.8646314082374469,
+   "Equal weight of the 9 sectors": 1.024210741479433,
+   "SPY": 0.8185088302662364
+  },
+  {
+   "date": "2004-08-11",
+   "Sector Ranker": 0.8602679601235995,
+   "Equal weight of the 9 sectors": 1.0229021533925877,
+   "SPY": 0.8166964487261668
+  },
+  {
+   "date": "2004-08-17",
+   "Sector Ranker": 0.8600591961915361,
+   "Equal weight of the 9 sectors": 1.0283384177250585,
+   "SPY": 0.8223594133580088
+  },
+  {
+   "date": "2004-08-23",
+   "Sector Ranker": 0.8707118147851309,
+   "Equal weight of the 9 sectors": 1.0402023923718466,
+   "SPY": 0.8320999975150187
+  },
+  {
+   "date": "2004-08-27",
+   "Sector Ranker": 0.8849797329651127,
+   "Equal weight of the 9 sectors": 1.0524417844077776,
+   "SPY": 0.8415383877511141
+  },
+  {
+   "date": "2004-09-02",
+   "Sector Ranker": 0.9028248438692082,
+   "Equal weight of the 9 sectors": 1.0662159619665632,
+   "SPY": 0.8500710650971529
+  },
+  {
+   "date": "2004-09-09",
+   "Sector Ranker": 0.9073035222842037,
+   "Equal weight of the 9 sectors": 1.0660945443154122,
+   "SPY": 0.8493161016184786
+  },
+  {
+   "date": "2004-09-15",
+   "Sector Ranker": 0.9056106246673281,
+   "Equal weight of the 9 sectors": 1.0656152281055076,
+   "SPY": 0.8517322627894967
+  },
+  {
+   "date": "2004-09-21",
+   "Sector Ranker": 0.9283819937606003,
+   "Equal weight of the 9 sectors": 1.075920863784328,
+   "SPY": 0.8564911653893894
+  },
+  {
+   "date": "2004-09-27",
+   "Sector Ranker": 0.9146049826308541,
+   "Equal weight of the 9 sectors": 1.0567650770731973,
+   "SPY": 0.8397340867270432
+  },
+  {
+   "date": "2004-10-01",
+   "Sector Ranker": 0.9373485076665952,
+   "Equal weight of the 9 sectors": 1.0838981050110164,
+   "SPY": 0.8617226478443297
+  },
+  {
+   "date": "2004-10-07",
+   "Sector Ranker": 0.9427254065038696,
+   "Equal weight of the 9 sectors": 1.0856465205981902,
+   "SPY": 0.8602060305672828
+  },
+  {
+   "date": "2004-10-13",
+   "Sector Ranker": 0.9121949745682789,
+   "Equal weight of the 9 sectors": 1.065246165637715,
+   "SPY": 0.8457237474896038
+  },
+  {
+   "date": "2004-10-19",
+   "Sector Ranker": 0.904240378822708,
+   "Equal weight of the 9 sectors": 1.0576605046599323,
+   "SPY": 0.8396584948031799
+  },
+  {
+   "date": "2004-10-25",
+   "Sector Ranker": 0.9154663926601426,
+   "Equal weight of the 9 sectors": 1.057959768430397,
+   "SPY": 0.8329863345441307
+  },
+  {
+   "date": "2004-10-29",
+   "Sector Ranker": 0.9287307002784005,
+   "Equal weight of the 9 sectors": 1.0854435421662105,
+   "SPY": 0.8583100634746197
+  },
+  {
+   "date": "2004-11-04",
+   "Sector Ranker": 0.95276013991483,
+   "Equal weight of the 9 sectors": 1.1156449002403086,
+   "SPY": 0.8837112089616165
+  },
+  {
+   "date": "2004-11-10",
+   "Sector Ranker": 0.9575432803871224,
+   "Equal weight of the 9 sectors": 1.1206930039139478,
+   "SPY": 0.8868959749125117
+  },
+  {
+   "date": "2004-11-16",
+   "Sector Ranker": 0.9641687064435108,
+   "Equal weight of the 9 sectors": 1.1309937798515484,
+   "SPY": 0.8964442775436492
+  },
+  {
+   "date": "2004-11-22",
+   "Sector Ranker": 0.982583002473508,
+   "Equal weight of the 9 sectors": 1.1371074701539363,
+   "SPY": 0.8972048886947961
+  },
+  {
+   "date": "2004-11-29",
+   "Sector Ranker": 0.9868025799984499,
+   "Equal weight of the 9 sectors": 1.1408013686393703,
+   "SPY": 0.8959119192476614
+  },
+  {
+   "date": "2004-12-03",
+   "Sector Ranker": 0.9711885183789306,
+   "Equal weight of the 9 sectors": 1.1436487647611242,
+   "SPY": 0.9068627561719006
+  },
+  {
+   "date": "2004-12-09",
+   "Sector Ranker": 0.9668397780441191,
+   "Equal weight of the 9 sectors": 1.1408112593595008,
+   "SPY": 0.9065584769565342
+  },
+  {
+   "date": "2004-12-15",
+   "Sector Ranker": 0.9881455403215377,
+   "Equal weight of the 9 sectors": 1.1604981038184619,
+   "SPY": 0.9192588759254953
+  },
+  {
+   "date": "2004-12-21",
+   "Sector Ranker": 0.9974547455604487,
+   "Equal weight of the 9 sectors": 1.1629912783237408,
+   "SPY": 0.9198567472221643
+  },
+  {
+   "date": "2004-12-28",
+   "Sector Ranker": 0.9920507175657161,
+   "Equal weight of the 9 sectors": 1.1687740942402338,
+   "SPY": 0.9258931533353439
+  },
+  {
+   "date": "2005-01-03",
+   "Sector Ranker": 0.972836526840297,
+   "Equal weight of the 9 sectors": 1.1543424828291386,
+   "SPY": 0.9191692951513539
+  },
+  {
+   "date": "2005-01-07",
+   "Sector Ranker": 0.9604677467421745,
+   "Equal weight of the 9 sectors": 1.1391850361611326,
+   "SPY": 0.9049579265778188
+  },
+  {
+   "date": "2005-01-13",
+   "Sector Ranker": 0.9715314415859766,
+   "Equal weight of the 9 sectors": 1.137992401133298,
+   "SPY": 0.898692398736792
+  },
+  {
+   "date": "2005-01-20",
+   "Sector Ranker": 0.9742579394193772,
+   "Equal weight of the 9 sectors": 1.1380855274713058,
+   "SPY": 0.8977757380508656
+  },
+  {
+   "date": "2005-01-26",
+   "Sector Ranker": 0.9876686771808156,
+   "Equal weight of the 9 sectors": 1.1394735230295028,
+   "SPY": 0.8957122523039402
+  },
+  {
+   "date": "2005-02-01",
+   "Sector Ranker": 1.010135477472898,
+   "Equal weight of the 9 sectors": 1.1568185518787808,
+   "SPY": 0.9085491511721988
+  },
+  {
+   "date": "2005-02-07",
+   "Sector Ranker": 1.0213905769513325,
+   "Equal weight of the 9 sectors": 1.169734662946657,
+   "SPY": 0.9174121739142461
+  },
+  {
+   "date": "2005-02-11",
+   "Sector Ranker": 1.0394306353889695,
+   "Equal weight of the 9 sectors": 1.1774521109863978,
+   "SPY": 0.922759998422121
+  },
+  {
+   "date": "2005-02-17",
+   "Sector Ranker": 1.0537520611278395,
+   "Equal weight of the 9 sectors": 1.1782441408257383,
+   "SPY": 0.9186349384481836
+  },
+  {
+   "date": "2005-02-24",
+   "Sector Ranker": 1.0713891669487057,
+   "Equal weight of the 9 sectors": 1.1816946568539257,
+   "SPY": 0.9187109648083909
+  },
+  {
+   "date": "2005-03-02",
+   "Sector Ranker": 1.0813745815715317,
+   "Equal weight of the 9 sectors": 1.1922091984899064,
+   "SPY": 0.9258170400878681
+  },
+  {
+   "date": "2005-03-08",
+   "Sector Ranker": 1.104125647026896,
+   "Equal weight of the 9 sectors": 1.2052114358458956,
+   "SPY": 0.9346799759426468
+  },
+  {
+   "date": "2005-03-14",
+   "Sector Ranker": 1.0896684095106546,
+   "Equal weight of the 9 sectors": 1.1934029954458103,
+   "SPY": 0.9255875708109458
+  },
+  {
+   "date": "2005-03-18",
+   "Sector Ranker": 1.0866693740975635,
+   "Equal weight of the 9 sectors": 1.1789030252208084,
+   "SPY": 0.909279264891994
+  },
+  {
+   "date": "2005-03-24",
+   "Sector Ranker": 1.0653747411851517,
+   "Equal weight of the 9 sectors": 1.1625664085641505,
+   "SPY": 0.8985401722418405
+  },
+  {
+   "date": "2005-03-31",
+   "Sector Ranker": 1.0771984010304723,
+   "Equal weight of the 9 sectors": 1.1708843296050486,
+   "SPY": 0.9048302891799399
+  },
+  {
+   "date": "2005-04-06",
+   "Sector Ranker": 1.0850504015582838,
+   "Equal weight of the 9 sectors": 1.1753174267102167,
+   "SPY": 0.9097397674166774
+  },
+  {
+   "date": "2005-04-12",
+   "Sector Ranker": 1.0788537889275727,
+   "Equal weight of the 9 sectors": 1.1787325513215523,
+   "SPY": 0.9105064606766406
+  },
+  {
+   "date": "2005-04-18",
+   "Sector Ranker": 1.029260607903128,
+   "Equal weight of the 9 sectors": 1.134218498643106,
+   "SPY": 0.8782900515988676
+  },
+  {
+   "date": "2005-04-22",
+   "Sector Ranker": 1.0511648268743548,
+   "Equal weight of the 9 sectors": 1.1426423934924967,
+   "SPY": 0.886497683672295
+  },
+  {
+   "date": "2005-04-28",
+   "Sector Ranker": 1.0245440109974142,
+   "Equal weight of the 9 sectors": 1.1311820867637914,
+   "SPY": 0.8759885816226767
+  },
+  {
+   "date": "2005-05-04",
+   "Sector Ranker": 1.0539839474196262,
+   "Equal weight of the 9 sectors": 1.162716113813302,
+   "SPY": 0.9013019709681772
+  },
+  {
+   "date": "2005-05-10",
+   "Sector Ranker": 1.046498305301157,
+   "Equal weight of the 9 sectors": 1.153622259079561,
+   "SPY": 0.8943980823632167
+  },
+  {
+   "date": "2005-05-16",
+   "Sector Ranker": 1.0067353519677558,
+   "Equal weight of the 9 sectors": 1.1456445315050985,
+   "SPY": 0.8959322508685625
+  },
+  {
+   "date": "2005-05-20",
+   "Sector Ranker": 1.0307423966195997,
+   "Equal weight of the 9 sectors": 1.169968456352181,
+   "SPY": 0.9137282406040482
+  },
+  {
+   "date": "2005-05-26",
+   "Sector Ranker": 1.0460274107844232,
+   "Equal weight of the 9 sectors": 1.1788193377141925,
+   "SPY": 0.9208621198095439
+  },
+  {
+   "date": "2005-06-02",
+   "Sector Ranker": 1.0624135977696214,
+   "Equal weight of the 9 sectors": 1.1873526807597214,
+   "SPY": 0.9263083007057099
+  },
+  {
+   "date": "2005-06-08",
+   "Sector Ranker": 1.063306341328145,
+   "Equal weight of the 9 sectors": 1.1814525691236775,
+   "SPY": 0.9197881931670749
+  },
+  {
+   "date": "2005-06-14",
+   "Sector Ranker": 1.080327379512064,
+   "Equal weight of the 9 sectors": 1.1936975457689694,
+   "SPY": 0.9270753415147484
+  },
+  {
+   "date": "2005-06-20",
+   "Sector Ranker": 1.1017175550953024,
+   "Equal weight of the 9 sectors": 1.206907805950467,
+   "SPY": 0.9349760877547452
+  },
+  {
+   "date": "2005-06-24",
+   "Sector Ranker": 1.0847786217794366,
+   "Equal weight of the 9 sectors": 1.1835607921756124,
+   "SPY": 0.9163383341590459
+  },
+  {
+   "date": "2005-06-30",
+   "Sector Ranker": 1.0868607387543385,
+   "Equal weight of the 9 sectors": 1.1831919884936912,
+   "SPY": 0.9178782372241333
+  },
+  {
+   "date": "2005-07-07",
+   "Sector Ranker": 1.1040786745818627,
+   "Equal weight of the 9 sectors": 1.1911868108767019,
+   "SPY": 0.9238085539820982
+  },
+  {
+   "date": "2005-07-13",
+   "Sector Ranker": 1.1172285994093736,
+   "Equal weight of the 9 sectors": 1.215774005269289,
+   "SPY": 0.9429082871860507
+  },
+  {
+   "date": "2005-07-19",
+   "Sector Ranker": 1.1107675854044143,
+   "Equal weight of the 9 sectors": 1.2211812466992877,
+   "SPY": 0.9474526651192562
+  },
+  {
+   "date": "2005-07-25",
+   "Sector Ranker": 1.1203573562682174,
+   "Equal weight of the 9 sectors": 1.2233262554122166,
+   "SPY": 0.948761795598389
+  },
+  {
+   "date": "2005-07-29",
+   "Sector Ranker": 1.129935573862864,
+   "Equal weight of the 9 sectors": 1.2321561975015416,
+   "SPY": 0.9529974630655191
+  },
+  {
+   "date": "2005-08-04",
+   "Sector Ranker": 1.142020397075092,
+   "Equal weight of the 9 sectors": 1.2346642452155285,
+   "SPY": 0.9528436725997288
+  },
+  {
+   "date": "2005-08-10",
+   "Sector Ranker": 1.139129431959904,
+   "Equal weight of the 9 sectors": 1.229708668500386,
+   "SPY": 0.9498398059424922
+  },
+  {
+   "date": "2005-08-16",
+   "Sector Ranker": 1.1249682872923001,
+   "Equal weight of the 9 sectors": 1.217238634853515,
+   "SPY": 0.941213985444291
+  },
+  {
+   "date": "2005-08-22",
+   "Sector Ranker": 1.126719636355046,
+   "Equal weight of the 9 sectors": 1.2201522561968983,
+   "SPY": 0.9432165632157822
+  },
+  {
+   "date": "2005-08-26",
+   "Sector Ranker": 1.1234690363202304,
+   "Equal weight of the 9 sectors": 1.2049745109009722,
+   "SPY": 0.9300468861079884
+  },
+  {
+   "date": "2005-09-01",
+   "Sector Ranker": 1.1715688060916873,
+   "Equal weight of the 9 sectors": 1.2262135905376685,
+   "SPY": 0.9433705274561102
+  },
+  {
+   "date": "2005-09-08",
+   "Sector Ranker": 1.1723495763871827,
+   "Equal weight of the 9 sectors": 1.2353019224710577,
+   "SPY": 0.9511492839707003
+  },
+  {
+   "date": "2005-09-14",
+   "Sector Ranker": 1.175611735940144,
+   "Equal weight of the 9 sectors": 1.232641015290242,
+   "SPY": 0.9489156729514483
+  },
+  {
+   "date": "2005-09-20",
+   "Sector Ranker": 1.187274408730764,
+   "Equal weight of the 9 sectors": 1.2268702209814322,
+   "SPY": 0.9439835171375517
+  },
+  {
+   "date": "2005-09-26",
+   "Sector Ranker": 1.1816443906426912,
+   "Equal weight of the 9 sectors": 1.2224819302633092,
+   "SPY": 0.9403478931488108
+  },
+  {
+   "date": "2005-09-30",
+   "Sector Ranker": 1.1972089110365085,
+   "Equal weight of the 9 sectors": 1.2381306232216525,
+   "SPY": 0.9516401970394662
+  },
+  {
+   "date": "2005-10-06",
+   "Sector Ranker": 1.124886025289603,
+   "Equal weight of the 9 sectors": 1.193891358149795,
+   "SPY": 0.9219398694918406
+  },
+  {
+   "date": "2005-10-12",
+   "Sector Ranker": 1.1160788894095168,
+   "Equal weight of the 9 sectors": 1.1815735981909194,
+   "SPY": 0.9087919142012488
+  },
+  {
+   "date": "2005-10-18",
+   "Sector Ranker": 1.0960196394848696,
+   "Equal weight of the 9 sectors": 1.1785662774306378,
+   "SPY": 0.9112666373914435
+  },
+  {
+   "date": "2005-10-24",
+   "Sector Ranker": 1.1051782021887422,
+   "Equal weight of the 9 sectors": 1.1998792451573823,
+   "SPY": 0.9278183145503273
+  },
+  {
+   "date": "2005-10-28",
+   "Sector Ranker": 1.1058974595042252,
+   "Equal weight of the 9 sectors": 1.1996329034938162,
+   "SPY": 0.926580866067961
+  },
+  {
+   "date": "2005-11-03",
+   "Sector Ranker": 1.126300556543817,
+   "Equal weight of the 9 sectors": 1.2218451004129454,
+   "SPY": 0.9456850305226224
+  },
+  {
+   "date": "2005-11-09",
+   "Sector Ranker": 1.109849865423467,
+   "Equal weight of the 9 sectors": 1.2185556785792548,
+   "SPY": 0.9466129865534939
+  },
+  {
+   "date": "2005-11-15",
+   "Sector Ranker": 1.098450793872501,
+   "Equal weight of the 9 sectors": 1.2267282676626559,
+   "SPY": 0.9531868773115211
+  },
+  {
+   "date": "2005-11-21",
+   "Sector Ranker": 1.1280670372154582,
+   "Equal weight of the 9 sectors": 1.2543671563510863,
+   "SPY": 0.9726776901123788
+  },
+  {
+   "date": "2005-11-28",
+   "Sector Ranker": 1.1279272366881876,
+   "Equal weight of the 9 sectors": 1.2569437034946433,
+   "SPY": 0.9763127058902379
+  },
+  {
+   "date": "2005-12-02",
+   "Sector Ranker": 1.139551964616345,
+   "Equal weight of the 9 sectors": 1.2677610399938846,
+   "SPY": 0.9811083618048366
+  },
+  {
+   "date": "2005-12-08",
+   "Sector Ranker": 1.1498000743089392,
+   "Equal weight of the 9 sectors": 1.2644310103937146,
+   "SPY": 0.974533862835928
+  },
+  {
+   "date": "2005-12-14",
+   "Sector Ranker": 1.169550843459318,
+   "Equal weight of the 9 sectors": 1.2825238210386825,
+   "SPY": 0.988533226473571
+  },
+  {
+   "date": "2005-12-20",
+   "Sector Ranker": 1.1601549380214857,
+   "Equal weight of the 9 sectors": 1.2683724821613762,
+   "SPY": 0.9783781900443457
+  },
+  {
+   "date": "2005-12-27",
+   "Sector Ranker": 1.147573158866176,
+   "Equal weight of the 9 sectors": 1.2670346041194245,
+   "SPY": 0.9755792904542278
+  },
+  {
+   "date": "2006-01-03",
+   "Sector Ranker": 1.173169396297543,
+   "Equal weight of the 9 sectors": 1.2817837796684604,
+   "SPY": 0.9851425376956002
+  },
+  {
+   "date": "2006-01-09",
+   "Sector Ranker": 1.1857882304003697,
+   "Equal weight of the 9 sectors": 1.3007200176850617,
+   "SPY": 1.0012380566932406
+  },
+  {
+   "date": "2006-01-13",
+   "Sector Ranker": 1.1958476657096189,
+   "Equal weight of the 9 sectors": 1.2968440356006499,
+   "SPY": 1.000538092855722
+  },
+  {
+   "date": "2006-01-20",
+   "Sector Ranker": 1.2019722418537477,
+   "Equal weight of the 9 sectors": 1.2815217334773519,
+   "SPY": 0.9794669744097807
+  },
+  {
+   "date": "2006-01-26",
+   "Sector Ranker": 1.2004087434704127,
+   "Equal weight of the 9 sectors": 1.2930159704523734,
+   "SPY": 0.9902741866786801
+  },
+  {
+   "date": "2006-02-01",
+   "Sector Ranker": 1.2027519695130764,
+   "Equal weight of the 9 sectors": 1.3010878045895289,
+   "SPY": 0.9982834551174182
+  },
+  {
+   "date": "2006-02-07",
+   "Sector Ranker": 1.1702371676104109,
+   "Equal weight of the 9 sectors": 1.2730819561771072,
+   "SPY": 0.9756567938980041
+  },
+  {
+   "date": "2006-02-13",
+   "Sector Ranker": 1.1637944579776687,
+   "Equal weight of the 9 sectors": 1.277599995304818,
+   "SPY": 0.9828882475063714
+  },
+  {
+   "date": "2006-02-17",
+   "Sector Ranker": 1.1841342113584816,
+   "Equal weight of the 9 sectors": 1.3033965215943903,
+   "SPY": 1.001548765566498
+  },
+  {
+   "date": "2006-02-24",
+   "Sector Ranker": 1.1912783331327066,
+   "Equal weight of the 9 sectors": 1.3069604630515332,
+   "SPY": 1.0062137430288094
+  },
+  {
+   "date": "2006-03-02",
+   "Sector Ranker": 1.1903107636549848,
+   "Equal weight of the 9 sectors": 1.3075764040611921,
+   "SPY": 1.0058254438245056
+  },
+  {
+   "date": "2006-03-08",
+   "Sector Ranker": 1.159672884756666,
+   "Equal weight of the 9 sectors": 1.290002572526908,
+   "SPY": 0.9971169066463992
+  },
+  {
+   "date": "2006-03-14",
+   "Sector Ranker": 1.185428515375986,
+   "Equal weight of the 9 sectors": 1.31391396716583,
+   "SPY": 1.0122014053841875
+  },
+  {
+   "date": "2006-03-20",
+   "Sector Ranker": 1.181046925401583,
+   "Equal weight of the 9 sectors": 1.3204329037304698,
+   "SPY": 1.0180217228598414
+  },
+  {
+   "date": "2006-03-24",
+   "Sector Ranker": 1.1862387244970571,
+   "Equal weight of the 9 sectors": 1.3195759331247585,
+   "SPY": 1.016460445526627
+  },
+  {
+   "date": "2006-03-30",
+   "Sector Ranker": 1.1866415157325723,
+   "Equal weight of the 9 sectors": 1.3200584903700918,
+   "SPY": 1.0132598660928087
+  },
+  {
+   "date": "2006-04-05",
+   "Sector Ranker": 1.2048179834674335,
+   "Equal weight of the 9 sectors": 1.3330727198030938,
+   "SPY": 1.0227052073104088
+  },
+  {
+   "date": "2006-04-11",
+   "Sector Ranker": 1.1855946942013253,
+   "Equal weight of the 9 sectors": 1.3060533190824528,
+   "SPY": 1.0042047355994261
+  },
+  {
+   "date": "2006-04-18",
+   "Sector Ranker": 1.2147300368861433,
+   "Equal weight of the 9 sectors": 1.332956547025031,
+   "SPY": 1.020285657535907
+  },
+  {
+   "date": "2006-04-24",
+   "Sector Ranker": 1.215243433351694,
+   "Equal weight of the 9 sectors": 1.338979470575837,
+   "SPY": 1.0219249596365108
+  },
+  {
+   "date": "2006-04-28",
+   "Sector Ranker": 1.209927905831829,
+   "Equal weight of the 9 sectors": 1.3339700883931842,
+   "SPY": 1.0262968663411323
+  },
+  {
+   "date": "2006-05-04",
+   "Sector Ranker": 1.2161688478294752,
+   "Equal weight of the 9 sectors": 1.3416097294998777,
+   "SPY": 1.0254378988016943
+  },
+  {
+   "date": "2006-05-10",
+   "Sector Ranker": 1.2294255482726175,
+   "Equal weight of the 9 sectors": 1.3565413830191098,
+   "SPY": 1.0347275380335899
+  },
+  {
+   "date": "2006-05-16",
+   "Sector Ranker": 1.1684455949975427,
+   "Equal weight of the 9 sectors": 1.322319676081504,
+   "SPY": 1.009435088519872
+  },
+  {
+   "date": "2006-05-22",
+   "Sector Ranker": 1.1257222224806254,
+   "Equal weight of the 9 sectors": 1.2908939587858366,
+   "SPY": 0.9846107876104926
+  },
+  {
+   "date": "2006-05-26",
+   "Sector Ranker": 1.1536726345605814,
+   "Equal weight of the 9 sectors": 1.3105847529311867,
+   "SPY": 1.0021748752255293
+  },
+  {
+   "date": "2006-06-02",
+   "Sector Ranker": 1.164697617239108,
+   "Equal weight of the 9 sectors": 1.3236346828211474,
+   "SPY": 1.007015017421758
+  },
+  {
+   "date": "2006-06-08",
+   "Sector Ranker": 1.1044194933566804,
+   "Equal weight of the 9 sectors": 1.286768972190993,
+   "SPY": 0.9816446300279195
+  },
+  {
+   "date": "2006-06-14",
+   "Sector Ranker": 1.076827210166638,
+   "Equal weight of the 9 sectors": 1.2611840248662727,
+   "SPY": 0.964080107976539
+  },
+  {
+   "date": "2006-06-20",
+   "Sector Ranker": 1.0827685421737616,
+   "Equal weight of the 9 sectors": 1.2712177046286353,
+   "SPY": 0.9729672853793151
+  },
+  {
+   "date": "2006-06-26",
+   "Sector Ranker": 1.119343603269804,
+   "Equal weight of the 9 sectors": 1.287210001316575,
+   "SPY": 0.9800242693519156
+  },
+  {
+   "date": "2006-06-30",
+   "Sector Ranker": 1.15664544495931,
+   "Equal weight of the 9 sectors": 1.312228521580248,
+   "SPY": 0.9979798710002016
+  },
+  {
+   "date": "2006-07-07",
+   "Sector Ranker": 1.1467291622624955,
+   "Equal weight of the 9 sectors": 1.3067437350968514,
+   "SPY": 0.9927262322917147
+  },
+  {
+   "date": "2006-07-13",
+   "Sector Ranker": 1.1276563001642392,
+   "Equal weight of the 9 sectors": 1.2848221175429253,
+   "SPY": 0.9722616738693236
+  },
+  {
+   "date": "2006-07-19",
+   "Sector Ranker": 1.1336219991038632,
+   "Equal weight of the 9 sectors": 1.3016623347523677,
+   "SPY": 0.9855128512352594
+  },
+  {
+   "date": "2006-07-25",
+   "Sector Ranker": 1.126412414960456,
+   "Equal weight of the 9 sectors": 1.3104794619661593,
+   "SPY": 0.9931184414231148
+  },
+  {
+   "date": "2006-07-31",
+   "Sector Ranker": 1.1333254083626352,
+   "Equal weight of the 9 sectors": 1.3153556044952102,
+   "SPY": 1.0024487438968124
+  },
+  {
+   "date": "2006-08-04",
+   "Sector Ranker": 1.132735939235899,
+   "Equal weight of the 9 sectors": 1.3184246739319085,
+   "SPY": 1.0051933389439252
+  },
+  {
+   "date": "2006-08-10",
+   "Sector Ranker": 1.1306835499052268,
+   "Equal weight of the 9 sectors": 1.311884129732726,
+   "SPY": 0.9986853956229235
+  },
+  {
+   "date": "2006-08-16",
+   "Sector Ranker": 1.1340727150022323,
+   "Equal weight of the 9 sectors": 1.3347061526767414,
+   "SPY": 1.0169542258752629
+  },
+  {
+   "date": "2006-08-22",
+   "Sector Ranker": 1.1446066894145126,
+   "Equal weight of the 9 sectors": 1.3393932988570145,
+   "SPY": 1.0202475140248992
+  },
+  {
+   "date": "2006-08-28",
+   "Sector Ranker": 1.1415307062422548,
+   "Equal weight of the 9 sectors": 1.3390797662427738,
+   "SPY": 1.0226783591443458
+  },
+  {
+   "date": "2006-09-01",
+   "Sector Ranker": 1.1413899087199102,
+   "Equal weight of the 9 sectors": 1.351538919593362,
+   "SPY": 1.0304407808523999
+  },
+  {
+   "date": "2006-09-08",
+   "Sector Ranker": 1.113750958293374,
+   "Equal weight of the 9 sectors": 1.3363456756836367,
+   "SPY": 1.021502253073758
+  },
+  {
+   "date": "2006-09-14",
+   "Sector Ranker": 1.1042278042732694,
+   "Equal weight of the 9 sectors": 1.3454555402002928,
+   "SPY": 1.0367918057659335
+  },
+  {
+   "date": "2006-09-20",
+   "Sector Ranker": 1.1057241835101073,
+   "Equal weight of the 9 sectors": 1.3523000269846495,
+   "SPY": 1.0435565878535324
+  },
+  {
+   "date": "2006-09-26",
+   "Sector Ranker": 1.126341075322065,
+   "Equal weight of the 9 sectors": 1.3643521685086109,
+   "SPY": 1.0519832627316252
+  },
+  {
+   "date": "2006-10-02",
+   "Sector Ranker": 1.1235565383472046,
+   "Equal weight of the 9 sectors": 1.3616793005981251,
+   "SPY": 1.0480454448219694
+  },
+  {
+   "date": "2006-10-06",
+   "Sector Ranker": 1.120386092891201,
+   "Equal weight of the 9 sectors": 1.3777353884500272,
+   "SPY": 1.063244547867316
+  },
+  {
+   "date": "2006-10-12",
+   "Sector Ranker": 1.1290106484603297,
+   "Equal weight of the 9 sectors": 1.3922667156423032,
+   "SPY": 1.0732465758161696
+  },
+  {
+   "date": "2006-10-18",
+   "Sector Ranker": 1.1324960501119314,
+   "Equal weight of the 9 sectors": 1.3991214276501713,
+   "SPY": 1.0756881080696792
+  },
+  {
+   "date": "2006-10-24",
+   "Sector Ranker": 1.1439768197515219,
+   "Equal weight of the 9 sectors": 1.4145267850574983,
+   "SPY": 1.0858463593278502
+  },
+  {
+   "date": "2006-10-30",
+   "Sector Ranker": 1.1499780446847097,
+   "Equal weight of the 9 sectors": 1.414813177242666,
+   "SPY": 1.085295667818144
+  },
+  {
+   "date": "2006-11-03",
+   "Sector Ranker": 1.1381276163861564,
+   "Equal weight of the 9 sectors": 1.4051250557428017,
+   "SPY": 1.075294074305634
+  },
+  {
+   "date": "2006-11-09",
+   "Sector Ranker": 1.1569147639988335,
+   "Equal weight of the 9 sectors": 1.4198477766111992,
+   "SPY": 1.0882096061521636
+  },
+  {
+   "date": "2006-11-15",
+   "Sector Ranker": 1.171403963401558,
+   "Equal weight of the 9 sectors": 1.4371359804324413,
+   "SPY": 1.1027004041821857
+  },
+  {
+   "date": "2006-11-21",
+   "Sector Ranker": 1.1807903388796757,
+   "Equal weight of the 9 sectors": 1.4433655592389556,
+   "SPY": 1.1075825129292487
+  },
+  {
+   "date": "2006-11-28",
+   "Sector Ranker": 1.1686669572176456,
+   "Equal weight of the 9 sectors": 1.4316876910133653,
+   "SPY": 1.0948250290246808
+  },
+  {
+   "date": "2006-12-04",
+   "Sector Ranker": 1.1848754814962261,
+   "Equal weight of the 9 sectors": 1.4577825855802966,
+   "SPY": 1.112702171469233
+  },
+  {
+   "date": "2006-12-08",
+   "Sector Ranker": 1.1885559755659345,
+   "Equal weight of the 9 sectors": 1.459188667933516,
+   "SPY": 1.1137262248194058
+  },
+  {
+   "date": "2006-12-14",
+   "Sector Ranker": 1.1999787739880141,
+   "Equal weight of the 9 sectors": 1.47340184422931,
+   "SPY": 1.1271137283101016
+  },
+  {
+   "date": "2006-12-20",
+   "Sector Ranker": 1.2011891921464772,
+   "Equal weight of the 9 sectors": 1.4694721790123417,
+   "SPY": 1.1256325610387286
+  },
+  {
+   "date": "2006-12-27",
+   "Sector Ranker": 1.2067195896361036,
+   "Equal weight of the 9 sectors": 1.473473937674523,
+   "SPY": 1.128563007953822
+  },
+  {
+   "date": "2007-01-04",
+   "Sector Ranker": 1.1927048925834132,
+   "Equal weight of the 9 sectors": 1.4604715971333107,
+   "SPY": 1.121910136668448
+  },
+  {
+   "date": "2007-01-10",
+   "Sector Ranker": 1.177697861606975,
+   "Equal weight of the 9 sectors": 1.455152844769505,
+   "SPY": 1.1208815651802968
+  },
+  {
+   "date": "2007-01-17",
+   "Sector Ranker": 1.195937658297463,
+   "Equal weight of the 9 sectors": 1.4745320502505406,
+   "SPY": 1.1326015282080264
+  },
+  {
+   "date": "2007-01-23",
+   "Sector Ranker": 1.2180105631673426,
+   "Equal weight of the 9 sectors": 1.4784392057003506,
+   "SPY": 1.1308590909193472
+  },
+  {
+   "date": "2007-01-29",
+   "Sector Ranker": 1.212742430267288,
+   "Equal weight of the 9 sectors": 1.4718528413444294,
+   "SPY": 1.1249200854345016
+  },
+  {
+   "date": "2007-02-02",
+   "Sector Ranker": 1.2411023159550527,
+   "Equal weight of the 9 sectors": 1.5011260105045774,
+   "SPY": 1.1467768385650063
+  },
+  {
+   "date": "2007-02-08",
+   "Sector Ranker": 1.253397359077426,
+   "Equal weight of the 9 sectors": 1.5042233418580009,
+   "SPY": 1.1484400346645325
+  },
+  {
+   "date": "2007-02-14",
+   "Sector Ranker": 1.2614384380671293,
+   "Equal weight of the 9 sectors": 1.5162949696327772,
+   "SPY": 1.153112049995617
+  },
+  {
+   "date": "2007-02-21",
+   "Sector Ranker": 1.2610387150977924,
+   "Equal weight of the 9 sectors": 1.5183928226001318,
+   "SPY": 1.1560422362489038
+  },
+  {
+   "date": "2007-02-27",
+   "Sector Ranker": 1.2135165503546106,
+   "Equal weight of the 9 sectors": 1.467781740755827,
+   "SPY": 1.1047264415162539
+  },
+  {
+   "date": "2007-03-05",
+   "Sector Ranker": 1.1940632404785652,
+   "Equal weight of the 9 sectors": 1.441819849839267,
+   "SPY": 1.0876999254333337
+  },
+  {
+   "date": "2007-03-09",
+   "Sector Ranker": 1.225958933799482,
+   "Equal weight of the 9 sectors": 1.4752919561719777,
+   "SPY": 1.114862797182685
+  },
+  {
+   "date": "2007-03-15",
+   "Sector Ranker": 1.2252700657619104,
+   "Equal weight of the 9 sectors": 1.4683701491647674,
+   "SPY": 1.1044884572869882
+  },
+  {
+   "date": "2007-03-21",
+   "Sector Ranker": 1.2607277403572965,
+   "Equal weight of the 9 sectors": 1.510432741875517,
+   "SPY": 1.1392404106431215
+  },
+  {
+   "date": "2007-03-27",
+   "Sector Ranker": 1.2560330941681188,
+   "Equal weight of the 9 sectors": 1.5081317591236976,
+   "SPY": 1.1358217441645948
+  },
+  {
+   "date": "2007-04-02",
+   "Sector Ranker": 1.2622380371327386,
+   "Equal weight of the 9 sectors": 1.5081673270082152,
+   "SPY": 1.1302570490337747
+  },
+  {
+   "date": "2007-04-09",
+   "Sector Ranker": 1.2841053382713605,
+   "Equal weight of the 9 sectors": 1.5303880944754213,
+   "SPY": 1.148383731714344
+  },
+  {
+   "date": "2007-04-13",
+   "Sector Ranker": 1.2802147401957202,
+   "Equal weight of the 9 sectors": 1.5386890614051807,
+   "SPY": 1.1553805028096602
+  },
+  {
+   "date": "2007-04-19",
+   "Sector Ranker": 1.2857980810566865,
+   "Equal weight of the 9 sectors": 1.5521212997810097,
+   "SPY": 1.1705657038919977
+  },
+  {
+   "date": "2007-04-25",
+   "Sector Ranker": 1.3130923315036067,
+   "Equal weight of the 9 sectors": 1.580715622658962,
+   "SPY": 1.1884549236669142
+  },
+  {
+   "date": "2007-05-01",
+   "Sector Ranker": 1.290248990240096,
+   "Equal weight of the 9 sectors": 1.5669745049190287,
+   "SPY": 1.1820148393028516
+  },
+  {
+   "date": "2007-05-07",
+   "Sector Ranker": 1.3189342413800915,
+   "Equal weight of the 9 sectors": 1.5944856928407858,
+   "SPY": 1.200142043307034
+  },
+  {
+   "date": "2007-05-11",
+   "Sector Ranker": 1.309784657986478,
+   "Equal weight of the 9 sectors": 1.5903147828525985,
+   "SPY": 1.1994261790993235
+  },
+  {
+   "date": "2007-05-17",
+   "Sector Ranker": 1.322019610818525,
+   "Equal weight of the 9 sectors": 1.6013264716525502,
+   "SPY": 1.2029249556396913
+  },
+  {
+   "date": "2007-05-23",
+   "Sector Ranker": 1.3171358054089752,
+   "Equal weight of the 9 sectors": 1.6087436406357727,
+   "SPY": 1.2119886879726856
+  },
+  {
+   "date": "2007-05-30",
+   "Sector Ranker": 1.3232715163816882,
+   "Equal weight of the 9 sectors": 1.6172601832250257,
+   "SPY": 1.2202572280215478
+  },
+  {
+   "date": "2007-06-05",
+   "Sector Ranker": 1.3209105151641343,
+   "Equal weight of the 9 sectors": 1.620334322999219,
+   "SPY": 1.220336295436163
+  },
+  {
+   "date": "2007-06-11",
+   "Sector Ranker": 1.2890976405298369,
+   "Equal weight of the 9 sectors": 1.5929522480431864,
+   "SPY": 1.2029249556396908
+  },
+  {
+   "date": "2007-06-15",
+   "Sector Ranker": 1.31693548008652,
+   "Equal weight of the 9 sectors": 1.622403965167921,
+   "SPY": 1.2222422545647387
+  },
+  {
+   "date": "2007-06-21",
+   "Sector Ranker": 1.298763785785924,
+   "Equal weight of the 9 sectors": 1.6089079539203468,
+   "SPY": 1.2135390175100293
+  },
+  {
+   "date": "2007-06-27",
+   "Sector Ranker": 1.2855406249636845,
+   "Equal weight of the 9 sectors": 1.591447585693275,
+   "SPY": 1.2009237680645004
+  },
+  {
+   "date": "2007-07-03",
+   "Sector Ranker": 1.3074161385604894,
+   "Equal weight of the 9 sectors": 1.6151527898461624,
+   "SPY": 1.2164138565730855
+  },
+  {
+   "date": "2007-07-10",
+   "Sector Ranker": 1.3003021571516897,
+   "Equal weight of the 9 sectors": 1.6046601242443572,
+   "SPY": 1.205075328655424
+  },
+  {
+   "date": "2007-07-16",
+   "Sector Ranker": 1.3358081357774472,
+   "Equal weight of the 9 sectors": 1.6429523678925462,
+   "SPY": 1.2362960096326554
+  },
+  {
+   "date": "2007-07-20",
+   "Sector Ranker": 1.3441950421030964,
+   "Equal weight of the 9 sectors": 1.6363433347317888,
+   "SPY": 1.2256760394280373
+  },
+  {
+   "date": "2007-07-26",
+   "Sector Ranker": 1.2810593969677273,
+   "Equal weight of the 9 sectors": 1.5727890314274675,
+   "SPY": 1.1819196977435056
+  },
+  {
+   "date": "2007-08-01",
+   "Sector Ranker": 1.2741383165465414,
+   "Equal weight of the 9 sectors": 1.5557264625569271,
+   "SPY": 1.1692232955889101
+  },
+  {
+   "date": "2007-08-07",
+   "Sector Ranker": 1.2698368566521674,
+   "Equal weight of the 9 sectors": 1.5672097839302426,
+   "SPY": 1.1799229414190247
+  },
+  {
+   "date": "2007-08-13",
+   "Sector Ranker": 1.2558031870251163,
+   "Equal weight of the 9 sectors": 1.5464172858904535,
+   "SPY": 1.15964162824655
+  },
+  {
+   "date": "2007-08-17",
+   "Sector Ranker": 1.2112268364452743,
+   "Equal weight of the 9 sectors": 1.5239888417354854,
+   "SPY": 1.1554895463320136
+  },
+  {
+   "date": "2007-08-23",
+   "Sector Ranker": 1.2471208333240251,
+   "Equal weight of the 9 sectors": 1.5508910606890562,
+   "SPY": 1.1699419401892226
+  },
+  {
+   "date": "2007-08-29",
+   "Sector Ranker": 1.2593510536461305,
+   "Equal weight of the 9 sectors": 1.55276721215734,
+   "SPY": 1.1701010307784103
+  },
+  {
+   "date": "2007-09-05",
+   "Sector Ranker": 1.2721153334451467,
+   "Equal weight of the 9 sectors": 1.5667043598555104,
+   "SPY": 1.1800825533318255
+  },
+  {
+   "date": "2007-09-11",
+   "Sector Ranker": 1.2644082871373175,
+   "Equal weight of the 9 sectors": 1.5612763729677375,
+   "SPY": 1.177687505767128
+  },
+  {
+   "date": "2007-09-17",
+   "Sector Ranker": 1.2684491563360079,
+   "Equal weight of the 9 sectors": 1.573199884673937,
+   "SPY": 1.1825578847329017
+  },
+  {
+   "date": "2007-09-21",
+   "Sector Ranker": 1.3256506480619423,
+   "Equal weight of the 9 sectors": 1.6266038880382816,
+   "SPY": 1.2192160578794178
+  },
+  {
+   "date": "2007-09-27",
+   "Sector Ranker": 1.3437133808015638,
+   "Equal weight of the 9 sectors": 1.6334124205615286,
+   "SPY": 1.2282017654450221
+  },
+  {
+   "date": "2007-10-03",
+   "Sector Ranker": 1.3391960704894057,
+   "Equal weight of the 9 sectors": 1.6382438768918752,
+   "SPY": 1.2337369189044474
+  },
+  {
+   "date": "2007-10-09",
+   "Sector Ranker": 1.3728283483660226,
+   "Equal weight of the 9 sectors": 1.6677175373491206,
+   "SPY": 1.2553986101164776
+  },
+  {
+   "date": "2007-10-15",
+   "Sector Ranker": 1.3778833722163528,
+   "Equal weight of the 9 sectors": 1.6550203018391345,
+   "SPY": 1.243605314233874
+  },
+  {
+   "date": "2007-10-19",
+   "Sector Ranker": 1.3371319545538103,
+   "Equal weight of the 9 sectors": 1.6043051373684594,
+   "SPY": 1.2007635479408174
+  },
+  {
+   "date": "2007-10-25",
+   "Sector Ranker": 1.3604499491088662,
+   "Equal weight of the 9 sectors": 1.6278709837120675,
+   "SPY": 1.218172976217375
+  },
+  {
+   "date": "2007-10-31",
+   "Sector Ranker": 1.3941416275755036,
+   "Equal weight of the 9 sectors": 1.6602724878955422,
+   "SPY": 1.240716833869615
+  },
+  {
+   "date": "2007-11-06",
+   "Sector Ranker": 1.3937684015210774,
+   "Equal weight of the 9 sectors": 1.6405640038218499,
+   "SPY": 1.2200181142577853
+  },
+  {
+   "date": "2007-11-12",
+   "Sector Ranker": 1.2915066709429457,
+   "Equal weight of the 9 sectors": 1.5554235473944766,
+   "SPY": 1.152867722995726
+  },
+  {
+   "date": "2007-11-16",
+   "Sector Ranker": 1.3092171873089329,
+   "Equal weight of the 9 sectors": 1.5782356452605681,
+   "SPY": 1.1696353150175975
+  },
+  {
+   "date": "2007-11-23",
+   "Sector Ranker": 1.3034963355736728,
+   "Equal weight of the 9 sectors": 1.562234930923754,
+   "SPY": 1.1563176688910237
+  },
+  {
+   "date": "2007-11-29",
+   "Sector Ranker": 1.3294230339201878,
+   "Equal weight of the 9 sectors": 1.597554110566904,
+   "SPY": 1.1807866877582462
+  },
+  {
+   "date": "2007-12-05",
+   "Sector Ranker": 1.3502541580693015,
+   "Equal weight of the 9 sectors": 1.617610124915495,
+   "SPY": 1.193863916812028
+  },
+  {
+   "date": "2007-12-11",
+   "Sector Ranker": 1.3516787544675606,
+   "Equal weight of the 9 sectors": 1.6069497187270305,
+   "SPY": 1.1866434109995303
+  },
+  {
+   "date": "2007-12-17",
+   "Sector Ranker": 1.3313025949709716,
+   "Equal weight of the 9 sectors": 1.5762346580313538,
+   "SPY": 1.1638593969363051
+  },
+  {
+   "date": "2007-12-21",
+   "Sector Ranker": 1.394772746151419,
+   "Equal weight of the 9 sectors": 1.6200501811781005,
+   "SPY": 1.1947162809190366
+  },
+  {
+   "date": "2007-12-28",
+   "Sector Ranker": 1.396779620965905,
+   "Equal weight of the 9 sectors": 1.6129249944258164,
+   "SPY": 1.188022138180979
+  },
+  {
+   "date": "2008-01-04",
+   "Sector Ranker": 1.3577927250305128,
+   "Equal weight of the 9 sectors": 1.551687244707018,
+   "SPY": 1.1397103838801033
+  },
+  {
+   "date": "2008-01-10",
+   "Sector Ranker": 1.3597361750161934,
+   "Equal weight of the 9 sectors": 1.5583269134672524,
+   "SPY": 1.1395492079964638
+  },
+  {
+   "date": "2008-01-16",
+   "Sector Ranker": 1.3007088816623065,
+   "Equal weight of the 9 sectors": 1.50903047344118,
+   "SPY": 1.1047879577025679
+  },
+  {
+   "date": "2008-01-23",
+   "Sector Ranker": 1.2371432193255576,
+   "Equal weight of the 9 sectors": 1.474667139834602,
+   "SPY": 1.0796235800230738
+  },
+  {
+   "date": "2008-01-29",
+   "Sector Ranker": 1.2681384453898186,
+   "Equal weight of the 9 sectors": 1.4961385073082543,
+   "SPY": 1.0961574452918517
+  },
+  {
+   "date": "2008-02-04",
+   "Sector Ranker": 1.2995130246421205,
+   "Equal weight of the 9 sectors": 1.523189783984547,
+   "SPY": 1.1115628187133484
+  },
+  {
+   "date": "2008-02-08",
+   "Sector Ranker": 1.2774573322042677,
+   "Equal weight of the 9 sectors": 1.4764051409785783,
+   "SPY": 1.0732522234886384
+  },
+  {
+   "date": "2008-02-14",
+   "Sector Ranker": 1.303465422799986,
+   "Equal weight of the 9 sectors": 1.4946826906641264,
+   "SPY": 1.090189767008299
+  },
+  {
+   "date": "2008-02-21",
+   "Sector Ranker": 1.322552961570327,
+   "Equal weight of the 9 sectors": 1.4951976849648752,
+   "SPY": 1.0871243841647464
+  },
+  {
+   "date": "2008-02-27",
+   "Sector Ranker": 1.363336508830741,
+   "Equal weight of the 9 sectors": 1.53291201117046,
+   "SPY": 1.114788247906046
+  },
+  {
+   "date": "2008-03-04",
+   "Sector Ranker": 1.3279895232648773,
+   "Equal weight of the 9 sectors": 1.4820768158011917,
+   "SPY": 1.0726070855177376
+  },
+  {
+   "date": "2008-03-10",
+   "Sector Ranker": 1.2930850745956919,
+   "Equal weight of the 9 sectors": 1.4248461105738643,
+   "SPY": 1.0323610763803255
+  },
+  {
+   "date": "2008-03-14",
+   "Sector Ranker": 1.3262568153244985,
+   "Equal weight of the 9 sectors": 1.4462394625688764,
+   "SPY": 1.0453462049291706
+  },
+  {
+   "date": "2008-03-20",
+   "Sector Ranker": 1.2790822663587513,
+   "Equal weight of the 9 sectors": 1.465175986167182,
+   "SPY": 1.0705413407018236
+  },
+  {
+   "date": "2008-03-27",
+   "Sector Ranker": 1.3198500761477814,
+   "Equal weight of the 9 sectors": 1.4809629717425,
+   "SPY": 1.0762148186931915
+  },
+  {
+   "date": "2008-04-02",
+   "Sector Ranker": 1.3489525849500978,
+   "Equal weight of the 9 sectors": 1.5262902216176344,
+   "SPY": 1.107987928925505
+  },
+  {
+   "date": "2008-04-08",
+   "Sector Ranker": 1.3754319700633815,
+   "Equal weight of the 9 sectors": 1.5327220388083405,
+   "SPY": 1.1089601974634686
+  },
+  {
+   "date": "2008-04-14",
+   "Sector Ranker": 1.3611743389772595,
+   "Equal weight of the 9 sectors": 1.4944743924691484,
+   "SPY": 1.077430719132893
+  },
+  {
+   "date": "2008-04-18",
+   "Sector Ranker": 1.4139518822816797,
+   "Equal weight of the 9 sectors": 1.5594245883027125,
+   "SPY": 1.1224150385874907
+  },
+  {
+   "date": "2008-04-24",
+   "Sector Ranker": 1.3881548362401004,
+   "Equal weight of the 9 sectors": 1.547456901568595,
+   "SPY": 1.121118072325991
+  },
+  {
+   "date": "2008-04-30",
+   "Sector Ranker": 1.3773865387576008,
+   "Equal weight of the 9 sectors": 1.5396255345117724,
+   "SPY": 1.120631590507934
+  },
+  {
+   "date": "2008-05-06",
+   "Sector Ranker": 1.4191514793014892,
+   "Equal weight of the 9 sectors": 1.5843179169788932,
+   "SPY": 1.1513504975077975
+  },
+  {
+   "date": "2008-05-12",
+   "Sector Ranker": 1.4218322790807592,
+   "Equal weight of the 9 sectors": 1.5751144394600216,
+   "SPY": 1.1384638122345119
+  },
+  {
+   "date": "2008-05-16",
+   "Sector Ranker": 1.4709661993232757,
+   "Equal weight of the 9 sectors": 1.6040918051592492,
+   "SPY": 1.1562949913138645
+  },
+  {
+   "date": "2008-05-22",
+   "Sector Ranker": 1.4443539130063572,
+   "Equal weight of the 9 sectors": 1.572391845800918,
+   "SPY": 1.130762732938236
+  },
+  {
+   "date": "2008-05-29",
+   "Sector Ranker": 1.430416113438841,
+   "Equal weight of the 9 sectors": 1.5773662226670684,
+   "SPY": 1.1347351319808774
+  },
+  {
+   "date": "2008-06-04",
+   "Sector Ranker": 1.417029892938842,
+   "Equal weight of the 9 sectors": 1.55782834393085,
+   "SPY": 1.1186866189956621
+  },
+  {
+   "date": "2008-06-10",
+   "Sector Ranker": 1.4315062901517595,
+   "Equal weight of the 9 sectors": 1.5382380884724263,
+   "SPY": 1.1018274477924666
+  },
+  {
+   "date": "2008-06-16",
+   "Sector Ranker": 1.4322391547573063,
+   "Equal weight of the 9 sectors": 1.5426640071081799,
+   "SPY": 1.104178095962803
+  },
+  {
+   "date": "2008-06-20",
+   "Sector Ranker": 1.4071168626412613,
+   "Equal weight of the 9 sectors": 1.5023145543032819,
+   "SPY": 1.0718232754658186
+  },
+  {
+   "date": "2008-06-26",
+   "Sector Ranker": 1.3911473844201208,
+   "Equal weight of the 9 sectors": 1.4714662668970162,
+   "SPY": 1.0445347647257706
+  },
+  {
+   "date": "2008-07-02",
+   "Sector Ranker": 1.3557016138777838,
+   "Equal weight of the 9 sectors": 1.4371369301336074,
+   "SPY": 1.0278358136462573
+  },
+  {
+   "date": "2008-07-09",
+   "Sector Ranker": 1.3214029756406933,
+   "Equal weight of the 9 sectors": 1.4261574355308986,
+   "SPY": 1.016513099211519
+  },
+  {
+   "date": "2008-07-15",
+   "Sector Ranker": 1.307687787821103,
+   "Equal weight of the 9 sectors": 1.392497049368018,
+   "SPY": 0.9855589883749916
+  },
+  {
+   "date": "2008-07-21",
+   "Sector Ranker": 1.3016926847156334,
+   "Equal weight of the 9 sectors": 1.4415016308338147,
+   "SPY": 1.0267768316140233
+  },
+  {
+   "date": "2008-07-25",
+   "Sector Ranker": 1.2555765944153112,
+   "Equal weight of the 9 sectors": 1.428731157445824,
+   "SPY": 1.0221338366307202
+  },
+  {
+   "date": "2008-07-31",
+   "Sector Ranker": 1.2640952060478758,
+   "Equal weight of the 9 sectors": 1.4449122208056122,
+   "SPY": 1.0331304631456213
+  },
+  {
+   "date": "2008-08-06",
+   "Sector Ranker": 1.2272152732565451,
+   "Equal weight of the 9 sectors": 1.466393808059765,
+   "SPY": 1.0502364810795013
+  },
+  {
+   "date": "2008-08-12",
+   "Sector Ranker": 1.2359225532384661,
+   "Equal weight of the 9 sectors": 1.4681956952248598,
+   "SPY": 1.0536581886124365
+  },
+  {
+   "date": "2008-08-18",
+   "Sector Ranker": 1.2366588173332467,
+   "Equal weight of the 9 sectors": 1.458440018025185,
+   "SPY": 1.0458377262088183
+  },
+  {
+   "date": "2008-08-22",
+   "Sector Ranker": 1.2339011395539694,
+   "Equal weight of the 9 sectors": 1.4748026840925708,
+   "SPY": 1.0561015454985911
+  },
+  {
+   "date": "2008-08-28",
+   "Sector Ranker": 1.22601238930522,
+   "Equal weight of the 9 sectors": 1.4818910886719598,
+   "SPY": 1.0605006479183494
+  },
+  {
+   "date": "2008-09-04",
+   "Sector Ranker": 1.2176107793871518,
+   "Equal weight of the 9 sectors": 1.4136441556154196,
+   "SPY": 1.0103224681962053
+  },
+  {
+   "date": "2008-09-10",
+   "Sector Ranker": 1.2308315158448802,
+   "Equal weight of the 9 sectors": 1.4047686264457049,
+   "SPY": 1.0077970897282953
+  },
+  {
+   "date": "2008-09-16",
+   "Sector Ranker": 1.2285862854766951,
+   "Equal weight of the 9 sectors": 1.3919394333560549,
+   "SPY": 0.9946007382289777
+  },
+  {
+   "date": "2008-09-22",
+   "Sector Ranker": 1.2134894995941599,
+   "Equal weight of the 9 sectors": 1.3836715427033228,
+   "SPY": 0.9938853953448799
+  },
+  {
+   "date": "2008-09-26",
+   "Sector Ranker": 1.2157423265657534,
+   "Equal weight of the 9 sectors": 1.3787803520290316,
+   "SPY": 0.9901169207221315
+  },
+  {
+   "date": "2008-10-02",
+   "Sector Ranker": 1.212275695669402,
+   "Equal weight of the 9 sectors": 1.2717102507930962,
+   "SPY": 0.9163803875971431
+  },
+  {
+   "date": "2008-10-08",
+   "Sector Ranker": 1.1751815609092036,
+   "Equal weight of the 9 sectors": 1.1224454921761609,
+   "SPY": 0.7988936817837087
+  },
+  {
+   "date": "2008-10-14",
+   "Sector Ranker": 1.1730506359150714,
+   "Equal weight of the 9 sectors": 1.1387218370610386,
+   "SPY": 0.8180649232098899
+  },
+  {
+   "date": "2008-10-20",
+   "Sector Ranker": 1.1696102775245603,
+   "Equal weight of the 9 sectors": 1.1166253406474065,
+   "SPY": 0.8095445838560221
+  },
+  {
+   "date": "2008-10-24",
+   "Sector Ranker": 1.1448212644927869,
+   "Equal weight of the 9 sectors": 0.9917415064765513,
+   "SPY": 0.7131136174419496
+  },
+  {
+   "date": "2008-10-30",
+   "Sector Ranker": 1.1663498198442128,
+   "Equal weight of the 9 sectors": 1.0881731805633776,
+   "SPY": 0.7889800181872326
+  },
+  {
+   "date": "2008-11-05",
+   "Sector Ranker": 1.1744355588635658,
+   "Equal weight of the 9 sectors": 1.0869670101711069,
+   "SPY": 0.7880788234351542
+  },
+  {
+   "date": "2008-11-11",
+   "Sector Ranker": 1.174495679927374,
+   "Equal weight of the 9 sectors": 1.0233043236704735,
+   "SPY": 0.7354803119530894
+  },
+  {
+   "date": "2008-11-17",
+   "Sector Ranker": 1.1745338980991031,
+   "Equal weight of the 9 sectors": 0.9753110169215871,
+   "SPY": 0.7002507827239518
+  },
+  {
+   "date": "2008-11-21",
+   "Sector Ranker": 1.1745497450599367,
+   "Equal weight of the 9 sectors": 0.9177980942076979,
+   "SPY": 0.6515023764536806
+  },
+  {
+   "date": "2008-11-28",
+   "Sector Ranker": 1.1745637278506693,
+   "Equal weight of the 9 sectors": 1.0253319238646603,
+   "SPY": 0.7381020484021074
+  },
+  {
+   "date": "2008-12-04",
+   "Sector Ranker": 1.1745711854134988,
+   "Equal weight of the 9 sectors": 0.9685457147762923,
+   "SPY": 0.6988581101358599
+  },
+  {
+   "date": "2008-12-10",
+   "Sector Ranker": 1.1745758464171105,
+   "Equal weight of the 9 sectors": 1.0300859677879362,
+   "SPY": 0.7382659177910798
+  },
+  {
+   "date": "2008-12-16",
+   "Sector Ranker": 1.174579109130384,
+   "Equal weight of the 9 sectors": 1.0465085648970898,
+   "SPY": 0.7527671422933587
+  },
+  {
+   "date": "2008-12-22",
+   "Sector Ranker": 1.1745842362684444,
+   "Equal weight of the 9 sectors": 0.9961127755955297,
+   "SPY": 0.7190676109806645
+  },
+  {
+   "date": "2008-12-29",
+   "Sector Ranker": 1.174587032899613,
+   "Equal weight of the 9 sectors": 0.9941225281684016,
+   "SPY": 0.7178285550838255
+  },
+  {
+   "date": "2009-01-05",
+   "Sector Ranker": 1.174603346692007,
+   "Equal weight of the 9 sectors": 1.0690736027827792,
+   "SPY": 0.7668896251909029
+  },
+  {
+   "date": "2009-01-09",
+   "Sector Ranker": 1.1746257202472328,
+   "Equal weight of the 9 sectors": 1.0260957050873882,
+   "SPY": 0.7358342037989449
+  },
+  {
+   "date": "2009-01-15",
+   "Sector Ranker": 1.1746452974633552,
+   "Equal weight of the 9 sectors": 0.9761244254959343,
+   "SPY": 0.697097556851634
+  },
+  {
+   "date": "2009-01-22",
+   "Sector Ranker": 1.1746672056833833,
+   "Equal weight of the 9 sectors": 0.9561278309090098,
+   "SPY": 0.6834693321827051
+  },
+  {
+   "date": "2009-01-28",
+   "Sector Ranker": 1.1746900465997887,
+   "Equal weight of the 9 sectors": 1.0073009938069282,
+   "SPY": 0.7217930473850052
+  },
+  {
+   "date": "2009-02-03",
+   "Sector Ranker": 1.1747333988532012,
+   "Equal weight of the 9 sectors": 0.9645175866370688,
+   "SPY": 0.6916461192757056
+  },
+  {
+   "date": "2009-02-09",
+   "Sector Ranker": 1.1747888733563558,
+   "Equal weight of the 9 sectors": 1.002628385879554,
+   "SPY": 0.7193978694894042
+  },
+  {
+   "date": "2009-02-13",
+   "Sector Ranker": 1.1748457490878728,
+   "Equal weight of the 9 sectors": 0.9518391558649931,
+   "SPY": 0.683551788200804
+  },
+  {
+   "date": "2009-02-20",
+   "Sector Ranker": 1.174902627572947,
+   "Equal weight of the 9 sectors": 0.8861440596363948,
+   "SPY": 0.6394464203574699
+  },
+  {
+   "date": "2009-02-26",
+   "Sector Ranker": 1.174958110067229,
+   "Equal weight of the 9 sectors": 0.8665847304113551,
+   "SPY": 0.6245795307844114
+  },
+  {
+   "date": "2009-03-04",
+   "Sector Ranker": 1.1750084662239062,
+   "Equal weight of the 9 sectors": 0.8188734800898783,
+   "SPY": 0.5924501827499844
+  },
+  {
+   "date": "2009-03-10",
+   "Sector Ranker": 1.1750499650861037,
+   "Equal weight of the 9 sectors": 0.8225287959578178,
+   "SPY": 0.5960844599860584
+  },
+  {
+   "date": "2009-03-16",
+   "Sector Ranker": 1.175090532811118,
+   "Equal weight of the 9 sectors": 0.869680987147267,
+   "SPY": 0.6265619507095389
+  },
+  {
+   "date": "2009-03-20",
+   "Sector Ranker": 1.1751320345728475,
+   "Equal weight of the 9 sectors": 0.8903926309778722,
+   "SPY": 0.6381174361374143
+  },
+  {
+   "date": "2009-03-26",
+   "Sector Ranker": 1.1751707397960436,
+   "Equal weight of the 9 sectors": 0.9668745285826799,
+   "SPY": 0.6913557854669827
+  },
+  {
+   "date": "2009-04-01",
+   "Sector Ranker": 1.1752019847230366,
+   "Equal weight of the 9 sectors": 0.9401751820627229,
+   "SPY": 0.6743026818798074
+  },
+  {
+   "date": "2009-04-07",
+   "Sector Ranker": 1.1752416249736655,
+   "Equal weight of the 9 sectors": 0.9465744870332206,
+   "SPY": 0.6792109436947815
+  },
+  {
+   "date": "2009-04-14",
+   "Sector Ranker": 1.175276136417013,
+   "Equal weight of the 9 sectors": 0.9804919563399438,
+   "SPY": 0.7016712592380622
+  },
+  {
+   "date": "2009-04-20",
+   "Sector Ranker": 1.1753036530435255,
+   "Equal weight of the 9 sectors": 0.972103215134676,
+   "SPY": 0.694017967939631
+  },
+  {
+   "date": "2009-04-24",
+   "Sector Ranker": 1.1753283719250562,
+   "Equal weight of the 9 sectors": 1.0137057088378756,
+   "SPY": 0.7208872041640452
+  },
+  {
+   "date": "2009-04-30",
+   "Sector Ranker": 1.1886173088910623,
+   "Equal weight of the 9 sectors": 1.0235845654561897,
+   "SPY": 0.7272089480679907
+  },
+  {
+   "date": "2009-05-06",
+   "Sector Ranker": 1.2029994928042527,
+   "Equal weight of the 9 sectors": 1.08396819538346,
+   "SPY": 0.7664728269624296
+  },
+  {
+   "date": "2009-05-12",
+   "Sector Ranker": 1.167535048316026,
+   "Equal weight of the 9 sectors": 1.0735274517259457,
+   "SPY": 0.7567400626596124
+  },
+  {
+   "date": "2009-05-18",
+   "Sector Ranker": 1.1748491229722182,
+   "Equal weight of the 9 sectors": 1.0700202604722084,
+   "SPY": 0.7589026867802481
+  },
+  {
+   "date": "2009-05-22",
+   "Sector Ranker": 1.156718758974282,
+   "Equal weight of the 9 sectors": 1.0481233903984968,
+   "SPY": 0.7405187308967378
+  },
+  {
+   "date": "2009-05-29",
+   "Sector Ranker": 1.1819817790089735,
+   "Equal weight of the 9 sectors": 1.0846474351974853,
+   "SPY": 0.7697167631433829
+  },
+  {
+   "date": "2009-06-04",
+   "Sector Ranker": 1.2094631659405588,
+   "Equal weight of the 9 sectors": 1.1101590543009772,
+   "SPY": 0.7863540242620424
+  },
+  {
+   "date": "2009-06-10",
+   "Sector Ranker": 1.202919107821305,
+   "Equal weight of the 9 sectors": 1.1068539920419127,
+   "SPY": 0.7852726253144556
+  },
+  {
+   "date": "2009-06-16",
+   "Sector Ranker": 1.1636823799857163,
+   "Equal weight of the 9 sectors": 1.0727214136101977,
+   "SPY": 0.7623130989682375
+  },
+  {
+   "date": "2009-06-22",
+   "Sector Ranker": 1.160392016743483,
+   "Equal weight of the 9 sectors": 1.051147078117831,
+   "SPY": 0.746876619904507
+  },
+  {
+   "date": "2009-06-26",
+   "Sector Ranker": 1.1838558632865808,
+   "Equal weight of the 9 sectors": 1.0793955355228524,
+   "SPY": 0.7682922463712724
+  },
+  {
+   "date": "2009-07-02",
+   "Sector Ranker": 1.162022651166511,
+   "Equal weight of the 9 sectors": 1.0539688262608624,
+   "SPY": 0.7513107378935949
+  },
+  {
+   "date": "2009-07-09",
+   "Sector Ranker": 1.1614753045100634,
+   "Equal weight of the 9 sectors": 1.0374640078255954,
+   "SPY": 0.7375908037124389
+  },
+  {
+   "date": "2009-07-15",
+   "Sector Ranker": 1.2068413505273519,
+   "Equal weight of the 9 sectors": 1.0966580716061471,
+   "SPY": 0.7801719081990709
+  },
+  {
+   "date": "2009-07-21",
+   "Sector Ranker": 1.2329922199293148,
+   "Equal weight of the 9 sectors": 1.1242140956816002,
+   "SPY": 0.7994961581056236
+  },
+  {
+   "date": "2009-07-27",
+   "Sector Ranker": 1.268672924163477,
+   "Equal weight of the 9 sectors": 1.1606762399055142,
+   "SPY": 0.8227526651366278
+  },
+  {
+   "date": "2009-07-31",
+   "Sector Ranker": 1.2729741837444186,
+   "Equal weight of the 9 sectors": 1.1653671345785501,
+   "SPY": 0.8266006416103355
+  },
+  {
+   "date": "2009-08-06",
+   "Sector Ranker": 1.2643879245815324,
+   "Equal weight of the 9 sectors": 1.179903510754271,
+   "SPY": 0.8356354404828167
+  },
+  {
+   "date": "2009-08-12",
+   "Sector Ranker": 1.2778836105421285,
+   "Equal weight of the 9 sectors": 1.1918060908919048,
+   "SPY": 0.8432478947649079
+  },
+  {
+   "date": "2009-08-18",
+   "Sector Ranker": 1.267701611818268,
+   "Equal weight of the 9 sectors": 1.1702589457130188,
+   "SPY": 0.8289426879410601
+  },
+  {
+   "date": "2009-08-24",
+   "Sector Ranker": 1.3046494486770623,
+   "Equal weight of the 9 sectors": 1.2143841804354707,
+   "SPY": 0.8613174925098702
+  },
+  {
+   "date": "2009-08-28",
+   "Sector Ranker": 1.3071497538003158,
+   "Equal weight of the 9 sectors": 1.2176765727951322,
+   "SPY": 0.8648311267732043
+  },
+  {
+   "date": "2009-09-03",
+   "Sector Ranker": 1.284842300865921,
+   "Equal weight of the 9 sectors": 1.1866528046765146,
+   "SPY": 0.8419930688287803
+  },
+  {
+   "date": "2009-09-10",
+   "Sector Ranker": 1.3272291018123483,
+   "Equal weight of the 9 sectors": 1.2330610584332073,
+   "SPY": 0.8766263341757214
+  },
+  {
+   "date": "2009-09-16",
+   "Sector Ranker": 1.336571376908816,
+   "Equal weight of the 9 sectors": 1.2695729371914921,
+   "SPY": 0.8977912039847064
+  },
+  {
+   "date": "2009-09-22",
+   "Sector Ranker": 1.342369287938994,
+   "Equal weight of the 9 sectors": 1.27109303489259,
+   "SPY": 0.8999661660975127
+  },
+  {
+   "date": "2009-09-28",
+   "Sector Ranker": 1.3395314787215937,
+   "Equal weight of the 9 sectors": 1.25632060960535,
+   "SPY": 0.89366240785821
+  },
+  {
+   "date": "2009-10-02",
+   "Sector Ranker": 1.3137791674791655,
+   "Equal weight of the 9 sectors": 1.2119305790433106,
+   "SPY": 0.8614696321175529
+  },
+  {
+   "date": "2009-10-08",
+   "Sector Ranker": 1.3553857734808938,
+   "Equal weight of the 9 sectors": 1.2634446858727875,
+   "SPY": 0.8960997695228171
+  },
+  {
+   "date": "2009-10-14",
+   "Sector Ranker": 1.3832321396996374,
+   "Equal weight of the 9 sectors": 1.2933413633597852,
+   "SPY": 0.9187942896991703
+  },
+  {
+   "date": "2009-10-20",
+   "Sector Ranker": 1.3822931565010022,
+   "Equal weight of the 9 sectors": 1.2942233928513422,
+   "SPY": 0.91795374226072
+  },
+  {
+   "date": "2009-10-26",
+   "Sector Ranker": 1.363234897353206,
+   "Equal weight of the 9 sectors": 1.2615480460853719,
+   "SPY": 0.8986218462745124
+  },
+  {
+   "date": "2009-10-30",
+   "Sector Ranker": 1.3250496183810587,
+   "Equal weight of the 9 sectors": 1.2222605921368481,
+   "SPY": 0.8704634201991569
+  },
+  {
+   "date": "2009-11-05",
+   "Sector Ranker": 1.3637881664887703,
+   "Equal weight of the 9 sectors": 1.2605901981764653,
+   "SPY": 0.8981172919045436
+  },
+  {
+   "date": "2009-11-11",
+   "Sector Ranker": 1.417725378543567,
+   "Equal weight of the 9 sectors": 1.3004033389384866,
+   "SPY": 0.9258547491625235
+  },
+  {
+   "date": "2009-11-17",
+   "Sector Ranker": 1.4476622020845964,
+   "Equal weight of the 9 sectors": 1.3156259580737302,
+   "SPY": 0.9358573853222589
+  },
+  {
+   "date": "2009-11-23",
+   "Sector Ranker": 1.4347786825828373,
+   "Equal weight of the 9 sectors": 1.3103832391359354,
+   "SPY": 0.9314866950394011
+  },
+  {
+   "date": "2009-11-30",
+   "Sector Ranker": 1.4186687848340216,
+   "Equal weight of the 9 sectors": 1.2992555093877456,
+   "SPY": 0.9240897211839539
+  },
+  {
+   "date": "2009-12-04",
+   "Sector Ranker": 1.4385505755548689,
+   "Equal weight of the 9 sectors": 1.3133512685231297,
+   "SPY": 0.9330836830400954
+  },
+  {
+   "date": "2009-12-10",
+   "Sector Ranker": 1.4424603346947287,
+   "Equal weight of the 9 sectors": 1.3120821970147933,
+   "SPY": 0.9299739008021818
+  },
+  {
+   "date": "2009-12-16",
+   "Sector Ranker": 1.4604578650452509,
+   "Equal weight of the 9 sectors": 1.325663334051813,
+   "SPY": 0.937370353334016
+  },
+  {
+   "date": "2009-12-22",
+   "Sector Ranker": 1.471147518660256,
+   "Equal weight of the 9 sectors": 1.3330290397393822,
+   "SPY": 0.9441916121463398
+  },
+  {
+   "date": "2009-12-29",
+   "Sector Ranker": 1.495511162080262,
+   "Equal weight of the 9 sectors": 1.344887766485522,
+   "SPY": 0.9512055869208802
+  },
+  {
+   "date": "2010-01-05",
+   "Sector Ranker": 1.5064219185182874,
+   "Equal weight of the 9 sectors": 1.3532226277326562,
+   "SPY": 0.9602475105494037
+  },
+  {
+   "date": "2010-01-11",
+   "Sector Ranker": 1.5126835598977644,
+   "Equal weight of the 9 sectors": 1.370810794697568,
+   "SPY": 0.9695436663264599
+  },
+  {
+   "date": "2010-01-15",
+   "Sector Ranker": 1.4869183693219068,
+   "Equal weight of the 9 sectors": 1.356376030471612,
+   "SPY": 0.9603323125237606
+  },
+  {
+   "date": "2010-01-22",
+   "Sector Ranker": 1.4174516561537716,
+   "Equal weight of the 9 sectors": 1.3031432877814277,
+   "SPY": 0.9228956294487233
+  },
+  {
+   "date": "2010-01-28",
+   "Sector Ranker": 1.396804613865342,
+   "Equal weight of the 9 sectors": 1.293754070849069,
+   "SPY": 0.9174873314017579
+  },
+  {
+   "date": "2010-02-03",
+   "Sector Ranker": 1.4097934540241976,
+   "Equal weight of the 9 sectors": 1.3088779994063517,
+   "SPY": 0.9281351055323941
+  },
+  {
+   "date": "2010-02-09",
+   "Sector Ranker": 1.3782785643283026,
+   "Equal weight of the 9 sectors": 1.2781818282421038,
+   "SPY": 0.9060789461199747
+  },
+  {
+   "date": "2010-02-16",
+   "Sector Ranker": 1.4194758096090239,
+   "Equal weight of the 9 sectors": 1.3092121752795889,
+   "SPY": 0.9273748419303225
+  },
+  {
+   "date": "2010-02-22",
+   "Sector Ranker": 1.440992820725937,
+   "Equal weight of the 9 sectors": 1.32587548641137,
+   "SPY": 0.9393749295126893
+  },
+  {
+   "date": "2010-02-26",
+   "Sector Ranker": 1.4302584528406668,
+   "Equal weight of the 9 sectors": 1.3198733502414919,
+   "SPY": 0.9358254976946063
+  },
+  {
+   "date": "2010-03-04",
+   "Sector Ranker": 1.4615428088162281,
+   "Equal weight of the 9 sectors": 1.3448784846942068,
+   "SPY": 0.9518817436467456
+  },
+  {
+   "date": "2010-03-10",
+   "Sector Ranker": 1.4997857630315719,
+   "Equal weight of the 9 sectors": 1.3683464303643558,
+   "SPY": 0.9715716151804428
+  },
+  {
+   "date": "2010-03-16",
+   "Sector Ranker": 1.5282061030901888,
+   "Equal weight of the 9 sectors": 1.3874248452267712,
+   "SPY": 0.9837407853879102
+  },
+  {
+   "date": "2010-03-22",
+   "Sector Ranker": 1.5404939351782378,
+   "Equal weight of the 9 sectors": 1.3913647760701926,
+   "SPY": 0.9893190349326644
+  },
+  {
+   "date": "2010-03-26",
+   "Sector Ranker": 1.556104645404266,
+   "Equal weight of the 9 sectors": 1.389109629079138,
+   "SPY": 0.989234406732845
+  },
+  {
+   "date": "2010-04-01",
+   "Sector Ranker": 1.564636692773396,
+   "Equal weight of the 9 sectors": 1.4085249953256058,
+   "SPY": 0.9995863297131897
+  },
+  {
+   "date": "2010-04-08",
+   "Sector Ranker": 1.590393840170719,
+   "Equal weight of the 9 sectors": 1.4179503753234697,
+   "SPY": 1.0078171606873887
+  },
+  {
+   "date": "2010-04-14",
+   "Sector Ranker": 1.6357450216146132,
+   "Equal weight of the 9 sectors": 1.4410723576040043,
+   "SPY": 1.028352184684783
+  },
+  {
+   "date": "2010-04-20",
+   "Sector Ranker": 1.6298714456281846,
+   "Equal weight of the 9 sectors": 1.4381060994538926,
+   "SPY": 1.0257219332834215
+  },
+  {
+   "date": "2010-04-26",
+   "Sector Ranker": 1.6531610015623024,
+   "Equal weight of the 9 sectors": 1.4489188006125746,
+   "SPY": 1.0297097113726417
+  },
+  {
+   "date": "2010-04-30",
+   "Sector Ranker": 1.613426279883521,
+   "Equal weight of the 9 sectors": 1.41908172199431,
+   "SPY": 1.0081569767956968
+  },
+  {
+   "date": "2010-05-06",
+   "Sector Ranker": 1.521308098216418,
+   "Equal weight of the 9 sectors": 1.3485436297143367,
+   "SPY": 0.9583474597551058
+  },
+  {
+   "date": "2010-05-12",
+   "Sector Ranker": 1.5988461734929102,
+   "Equal weight of the 9 sectors": 1.4013905866921492,
+   "SPY": 0.9966164359780566
+  },
+  {
+   "date": "2010-05-18",
+   "Sector Ranker": 1.5080062584401615,
+   "Equal weight of the 9 sectors": 1.3429383564202444,
+   "SPY": 0.9537651120854312
+  },
+  {
+   "date": "2010-05-24",
+   "Sector Ranker": 1.4422671059184957,
+   "Equal weight of the 9 sectors": 1.286346413763652,
+   "SPY": 0.9139684839022948
+  },
+  {
+   "date": "2010-05-28",
+   "Sector Ranker": 1.47739303935574,
+   "Equal weight of the 9 sectors": 1.308114934671266,
+   "SPY": 0.9280543872596707
+  },
+  {
+   "date": "2010-06-04",
+   "Sector Ranker": 1.4491626610183335,
+   "Equal weight of the 9 sectors": 1.2732837295547181,
+   "SPY": 0.9064163293847562
+  },
+  {
+   "date": "2010-06-10",
+   "Sector Ranker": 1.4713358757047383,
+   "Equal weight of the 9 sectors": 1.3075633282696357,
+   "SPY": 0.9261873536275205
+  },
+  {
+   "date": "2010-06-16",
+   "Sector Ranker": 1.49491890164592,
+   "Equal weight of the 9 sectors": 1.340421047423676,
+   "SPY": 0.9500313923702057
+  },
+  {
+   "date": "2010-06-22",
+   "Sector Ranker": 1.4676040611899324,
+   "Equal weight of the 9 sectors": 1.3148213978584689,
+   "SPY": 0.9341744658127125
+  },
+  {
+   "date": "2010-06-28",
+   "Sector Ranker": 1.4438479961882675,
+   "Equal weight of the 9 sectors": 1.292336011946977,
+   "SPY": 0.9167818067790346
+  },
+  {
+   "date": "2010-07-02",
+   "Sector Ranker": 1.3909977390195443,
+   "Equal weight of the 9 sectors": 1.2316843734745986,
+   "SPY": 0.8713396783050869
+  },
+  {
+   "date": "2010-07-09",
+   "Sector Ranker": 1.393624393001744,
+   "Equal weight of the 9 sectors": 1.3025008760404735,
+   "SPY": 0.920448015086396
+  },
+  {
+   "date": "2010-07-15",
+   "Sector Ranker": 1.4001121313141134,
+   "Equal weight of the 9 sectors": 1.322245387773796,
+   "SPY": 0.935112413879497
+  },
+  {
+   "date": "2010-07-21",
+   "Sector Ranker": 1.396035486884779,
+   "Equal weight of the 9 sectors": 1.295268258992627,
+   "SPY": 0.9128604105631841
+  },
+  {
+   "date": "2010-07-27",
+   "Sector Ranker": 1.4149809217798395,
+   "Equal weight of the 9 sectors": 1.3484226055383908,
+   "SPY": 0.951055967043992
+  },
+  {
+   "date": "2010-08-02",
+   "Sector Ranker": 1.4126376741978586,
+   "Equal weight of the 9 sectors": 1.3654557946775858,
+   "SPY": 0.9613721793568563
+  },
+  {
+   "date": "2010-08-06",
+   "Sector Ranker": 1.416539790398537,
+   "Equal weight of the 9 sectors": 1.360969872365268,
+   "SPY": 0.9582176501755065
+  },
+  {
+   "date": "2010-08-12",
+   "Sector Ranker": 1.3766249930301755,
+   "Equal weight of the 9 sectors": 1.3198960345127042,
+   "SPY": 0.9261603316869215
+  },
+  {
+   "date": "2010-08-18",
+   "Sector Ranker": 1.3949768223704477,
+   "Equal weight of the 9 sectors": 1.3350185743862886,
+   "SPY": 0.9360505357208192
+  },
+  {
+   "date": "2010-08-24",
+   "Sector Ranker": 1.3414274492445601,
+   "Equal weight of the 9 sectors": 1.2841270354732504,
+   "SPY": 0.8997305278245048
+  },
+  {
+   "date": "2010-08-30",
+   "Sector Ranker": 1.339322259433632,
+   "Equal weight of the 9 sectors": 1.2840099677947587,
+   "SPY": 0.897854631690936
+  },
+  {
+   "date": "2010-09-03",
+   "Sector Ranker": 1.4128518314735032,
+   "Equal weight of the 9 sectors": 1.350971193342366,
+   "SPY": 0.9454287130796303
+  },
+  {
+   "date": "2010-09-10",
+   "Sector Ranker": 1.4211462320193782,
+   "Equal weight of the 9 sectors": 1.3573188570164796,
+   "SPY": 0.950459485943624
+  },
+  {
+   "date": "2010-09-16",
+   "Sector Ranker": 1.435976020276749,
+   "Equal weight of the 9 sectors": 1.3722025624492025,
+   "SPY": 0.9638447303653308
+  },
+  {
+   "date": "2010-09-22",
+   "Sector Ranker": 1.4551650711672643,
+   "Equal weight of the 9 sectors": 1.3843307478458746,
+   "SPY": 0.9721760030222721
+  },
+  {
+   "date": "2010-09-28",
+   "Sector Ranker": 1.474809523179755,
+   "Equal weight of the 9 sectors": 1.3999864600666296,
+   "SPY": 0.9828905065753529
+  },
+  {
+   "date": "2010-10-04",
+   "Sector Ranker": 1.4580439091511042,
+   "Equal weight of the 9 sectors": 1.3887274959031741,
+   "SPY": 0.97500479183286
+  },
+  {
+   "date": "2010-10-08",
+   "Sector Ranker": 1.4969511102852668,
+   "Equal weight of the 9 sectors": 1.4258107600610008,
+   "SPY": 0.9989190354887423
+  },
+  {
+   "date": "2010-10-14",
+   "Sector Ranker": 1.501224313957276,
+   "Equal weight of the 9 sectors": 1.4349383720014388,
+   "SPY": 1.0068050977803105
+  },
+  {
+   "date": "2010-10-20",
+   "Sector Ranker": 1.5062116908136558,
+   "Equal weight of the 9 sectors": 1.439838474536894,
+   "SPY": 1.0103191664799887
+  },
+  {
+   "date": "2010-10-26",
+   "Sector Ranker": 1.5128431449171011,
+   "Equal weight of the 9 sectors": 1.4474942416336078,
+   "SPY": 1.017604837744092
+  },
+  {
+   "date": "2010-11-01",
+   "Sector Ranker": 1.5019458972599335,
+   "Equal weight of the 9 sectors": 1.4427695902834492,
+   "SPY": 1.0159763965520892
+  },
+  {
+   "date": "2010-11-05",
+   "Sector Ranker": 1.5617773062321578,
+   "Equal weight of the 9 sectors": 1.4934703458345038,
+   "SPY": 1.0518907277903382
+  },
+  {
+   "date": "2010-11-11",
+   "Sector Ranker": 1.5501271485970018,
+   "Equal weight of the 9 sectors": 1.4825810815688367,
+   "SPY": 1.0426336712842457
+  },
+  {
+   "date": "2010-11-17",
+   "Sector Ranker": 1.5023122950701997,
+   "Equal weight of the 9 sectors": 1.4408050686178595,
+   "SPY": 1.0133190363228597
+  },
+  {
+   "date": "2010-11-23",
+   "Sector Ranker": 1.512337806744671,
+   "Equal weight of the 9 sectors": 1.4435929206426372,
+   "SPY": 1.0152904215648484
+  },
+  {
+   "date": "2010-11-30",
+   "Sector Ranker": 1.5276733057706529,
+   "Equal weight of the 9 sectors": 1.4467055214635531,
+   "SPY": 1.0156334525021031
+  },
+  {
+   "date": "2010-12-06",
+   "Sector Ranker": 1.5899115181010233,
+   "Equal weight of the 9 sectors": 1.4982016084885732,
+   "SPY": 1.0522335849530553
+  },
+  {
+   "date": "2010-12-10",
+   "Sector Ranker": 1.6053413571610446,
+   "Equal weight of the 9 sectors": 1.5142256828602916,
+   "SPY": 1.0669765298371583
+  },
+  {
+   "date": "2010-12-16",
+   "Sector Ranker": 1.609829307941349,
+   "Equal weight of the 9 sectors": 1.5211789979634949,
+   "SPY": 1.0698909026075223
+  },
+  {
+   "date": "2010-12-22",
+   "Sector Ranker": 1.6246438926562883,
+   "Equal weight of the 9 sectors": 1.54142437432822,
+   "SPY": 1.0837894770133476
+  },
+  {
+   "date": "2010-12-29",
+   "Sector Ranker": 1.6226757635225824,
+   "Equal weight of the 9 sectors": 1.5444354491599306,
+   "SPY": 1.0849953854171361
+  },
+  {
+   "date": "2011-01-04",
+   "Sector Ranker": 1.6314727012387822,
+   "Equal weight of the 9 sectors": 1.5535534190464846,
+   "SPY": 1.0941292357760581
+  },
+  {
+   "date": "2011-01-10",
+   "Sector Ranker": 1.6343565526352153,
+   "Equal weight of the 9 sectors": 1.552252318958309,
+   "SPY": 1.0941292357760581
+  },
+  {
+   "date": "2011-01-14",
+   "Sector Ranker": 1.6681393654801326,
+   "Equal weight of the 9 sectors": 1.577913657659401,
+   "SPY": 1.1141197372598317
+  },
+  {
+   "date": "2011-01-21",
+   "Sector Ranker": 1.662194454772776,
+   "Equal weight of the 9 sectors": 1.5664810950825103,
+   "SPY": 1.1061061244576529
+  },
+  {
+   "date": "2011-01-27",
+   "Sector Ranker": 1.6901763284042595,
+   "Equal weight of the 9 sectors": 1.5845987824837104,
+   "SPY": 1.1200652592898375
+  },
+  {
+   "date": "2011-02-02",
+   "Sector Ranker": 1.7007080446226308,
+   "Equal weight of the 9 sectors": 1.590711998760574,
+   "SPY": 1.1243731300773472
+  },
+  {
+   "date": "2011-02-08",
+   "Sector Ranker": 1.7403166941016222,
+   "Equal weight of the 9 sectors": 1.6149783711676275,
+   "SPY": 1.1422955407889488
+  },
+  {
+   "date": "2011-02-14",
+   "Sector Ranker": 1.760447400482857,
+   "Equal weight of the 9 sectors": 1.6252014813395457,
+   "SPY": 1.1497059821710607
+  },
+  {
+   "date": "2011-02-18",
+   "Sector Ranker": 1.772478546883384,
+   "Equal weight of the 9 sectors": 1.638015829896626,
+   "SPY": 1.1591842536635386
+  },
+  {
+   "date": "2011-02-25",
+   "Sector Ranker": 1.7227760115153496,
+   "Equal weight of the 9 sectors": 1.611595584357589,
+   "SPY": 1.1402277975658515
+  },
+  {
+   "date": "2011-03-03",
+   "Sector Ranker": 1.7379033628330454,
+   "Equal weight of the 9 sectors": 1.6283745502420444,
+   "SPY": 1.1500504901918853
+  },
+  {
+   "date": "2011-03-09",
+   "Sector Ranker": 1.7129934000283615,
+   "Equal weight of the 9 sectors": 1.616663442273771,
+   "SPY": 1.1407446030407224
+  },
+  {
+   "date": "2011-03-15",
+   "Sector Ranker": 1.6708325049653152,
+   "Equal weight of the 9 sectors": 1.5727671801696206,
+   "SPY": 1.1077434281510743
+  },
+  {
+   "date": "2011-03-21",
+   "Sector Ranker": 1.7078409915429862,
+   "Equal weight of the 9 sectors": 1.5939849877747387,
+   "SPY": 1.1227672795752348
+  },
+  {
+   "date": "2011-03-25",
+   "Sector Ranker": 1.7302110672886621,
+   "Equal weight of the 9 sectors": 1.6134803486567126,
+   "SPY": 1.1362672151917683
+  },
+  {
+   "date": "2011-03-31",
+   "Sector Ranker": 1.7502457446576265,
+   "Equal weight of the 9 sectors": 1.6316223824005445,
+   "SPY": 1.1474311865863935
+  },
+  {
+   "date": "2011-04-06",
+   "Sector Ranker": 1.7578963820099083,
+   "Equal weight of the 9 sectors": 1.645628606093933,
+   "SPY": 1.1566907628232814
+  },
+  {
+   "date": "2011-04-12",
+   "Sector Ranker": 1.711643441403703,
+   "Equal weight of the 9 sectors": 1.616757773452419,
+   "SPY": 1.1377387379763033
+  },
+  {
+   "date": "2011-04-18",
+   "Sector Ranker": 1.7042546420497402,
+   "Equal weight of the 9 sectors": 1.6094546049381817,
+   "SPY": 1.1298634497060671
+  },
+  {
+   "date": "2011-04-25",
+   "Sector Ranker": 1.7514580631533694,
+   "Equal weight of the 9 sectors": 1.6455309467037988,
+   "SPY": 1.1565179440456217
+  },
+  {
+   "date": "2011-04-29",
+   "Sector Ranker": 1.7938058111142339,
+   "Equal weight of the 9 sectors": 1.6822961056757801,
+   "SPY": 1.180662265189308
+  },
+  {
+   "date": "2011-05-05",
+   "Sector Ranker": 1.7143979072303115,
+   "Equal weight of the 9 sectors": 1.6466928789735409,
+   "SPY": 1.156258237999154
+  },
+  {
+   "date": "2011-05-11",
+   "Sector Ranker": 1.720097904342437,
+   "Equal weight of the 9 sectors": 1.658842115300839,
+   "SPY": 1.1634410347369886
+  },
+  {
+   "date": "2011-05-17",
+   "Sector Ranker": 1.6799517597849727,
+   "Equal weight of the 9 sectors": 1.646451630937463,
+   "SPY": 1.1524501427818288
+  },
+  {
+   "date": "2011-05-23",
+   "Sector Ranker": 1.6795574374080644,
+   "Equal weight of the 9 sectors": 1.6337273295862789,
+   "SPY": 1.1428445814405468
+  },
+  {
+   "date": "2011-05-27",
+   "Sector Ranker": 1.7261718948152447,
+   "Equal weight of the 9 sectors": 1.6528570021212807,
+   "SPY": 1.1553925801400182
+  },
+  {
+   "date": "2011-06-03",
+   "Sector Ranker": 1.6811064814934589,
+   "Equal weight of the 9 sectors": 1.6145000172834185,
+   "SPY": 1.1286521542916121
+  },
+  {
+   "date": "2011-06-09",
+   "Sector Ranker": 1.6724148489654806,
+   "Equal weight of the 9 sectors": 1.604878483655286,
+   "SPY": 1.1198251028788513
+  },
+  {
+   "date": "2011-06-15",
+   "Sector Ranker": 1.6325210474602974,
+   "Equal weight of the 9 sectors": 1.5758515018557848,
+   "SPY": 1.0992283020333344
+  },
+  {
+   "date": "2011-06-21",
+   "Sector Ranker": 1.6749741291285136,
+   "Equal weight of the 9 sectors": 1.6144296635190902,
+   "SPY": 1.1258114619251975
+  },
+  {
+   "date": "2011-06-27",
+   "Sector Ranker": 1.6485390557007071,
+   "Equal weight of the 9 sectors": 1.5960602727047093,
+   "SPY": 1.1126790594557228
+  },
+  {
+   "date": "2011-07-01",
+   "Sector Ranker": 1.7469368470491216,
+   "Equal weight of the 9 sectors": 1.6685726244394137,
+   "SPY": 1.164686563735354
+  },
+  {
+   "date": "2011-07-08",
+   "Sector Ranker": 1.7582549883155416,
+   "Equal weight of the 9 sectors": 1.6745100900174503,
+   "SPY": 1.168861062565243
+  },
+  {
+   "date": "2011-07-14",
+   "Sector Ranker": 1.712412060872961,
+   "Equal weight of the 9 sectors": 1.633388261013856,
+   "SPY": 1.138682594377366
+  },
+  {
+   "date": "2011-07-20",
+   "Sector Ranker": 1.7440812820017997,
+   "Equal weight of the 9 sectors": 1.6523592183805993,
+   "SPY": 1.1536411934626514
+  },
+  {
+   "date": "2011-07-26",
+   "Sector Ranker": 1.754048664106754,
+   "Equal weight of the 9 sectors": 1.6576483898755392,
+   "SPY": 1.1595556098504245
+  },
+  {
+   "date": "2011-08-01",
+   "Sector Ranker": 1.692525475290003,
+   "Equal weight of the 9 sectors": 1.603656861778405,
+   "SPY": 1.1199845410171143
+  },
+  {
+   "date": "2011-08-05",
+   "Sector Ranker": 1.5517355412035194,
+   "Equal weight of the 9 sectors": 1.4925722260032792,
+   "SPY": 1.04432163025538
+  },
+  {
+   "date": "2011-08-11",
+   "Sector Ranker": 1.5218019501713027,
+   "Equal weight of the 9 sectors": 1.4641120214198087,
+   "SPY": 1.0204052144177775
+  },
+  {
+   "date": "2011-08-17",
+   "Sector Ranker": 1.559918412337617,
+   "Equal weight of the 9 sectors": 1.4960051495157074,
+   "SPY": 1.0407559505180297
+  },
+  {
+   "date": "2011-08-23",
+   "Sector Ranker": 1.5244105638609495,
+   "Equal weight of the 9 sectors": 1.459216163858345,
+   "SPY": 1.0126649489632695
+  },
+  {
+   "date": "2011-08-29",
+   "Sector Ranker": 1.581985932489491,
+   "Equal weight of the 9 sectors": 1.5189046458076823,
+   "SPY": 1.055453366473278
+  },
+  {
+   "date": "2011-09-02",
+   "Sector Ranker": 1.5424002345050276,
+   "Equal weight of the 9 sectors": 1.4783192264500504,
+   "SPY": 1.0249277836465125
+  },
+  {
+   "date": "2011-09-09",
+   "Sector Ranker": 1.521488158861613,
+   "Equal weight of the 9 sectors": 1.4531056221554228,
+   "SPY": 1.0081424666218042
+  },
+  {
+   "date": "2011-09-15",
+   "Sector Ranker": 1.5702619661903827,
+   "Equal weight of the 9 sectors": 1.5189517213726846,
+   "SPY": 1.056062359340355
+  },
+  {
+   "date": "2011-09-21",
+   "Sector Ranker": 1.5487355419098965,
+   "Equal weight of the 9 sectors": 1.4626251621307784,
+   "SPY": 1.019565101415672
+  },
+  {
+   "date": "2011-09-27",
+   "Sector Ranker": 1.5610188402893517,
+   "Equal weight of the 9 sectors": 1.472777566135323,
+   "SPY": 1.0275202390859426
+  },
+  {
+   "date": "2011-10-03",
+   "Sector Ranker": 1.5004712274860244,
+   "Equal weight of the 9 sectors": 1.3760625791156516,
+   "SPY": 0.9609943935120768
+  },
+  {
+   "date": "2011-10-07",
+   "Sector Ranker": 1.518159588508299,
+   "Equal weight of the 9 sectors": 1.4508046241478525,
+   "SPY": 1.0115225551529803
+  },
+  {
+   "date": "2011-10-13",
+   "Sector Ranker": 1.522119456276508,
+   "Equal weight of the 9 sectors": 1.5060065203109174,
+   "SPY": 1.0534836320893972
+  },
+  {
+   "date": "2011-10-19",
+   "Sector Ranker": 1.5289737767057843,
+   "Equal weight of the 9 sectors": 1.5154207938920343,
+   "SPY": 1.0589032254813073
+  },
+  {
+   "date": "2011-10-25",
+   "Sector Ranker": 1.5324786325469688,
+   "Equal weight of the 9 sectors": 1.5438161691956727,
+   "SPY": 1.0756878474078657
+  },
+  {
+   "date": "2011-10-31",
+   "Sector Ranker": 1.54024377831251,
+   "Equal weight of the 9 sectors": 1.5750389631509636,
+   "SPY": 1.097105211620007
+  },
+  {
+   "date": "2011-11-04",
+   "Sector Ranker": 1.5448547720255006,
+   "Equal weight of the 9 sectors": 1.5780354619354324,
+   "SPY": 1.0969305682097026
+  },
+  {
+   "date": "2011-11-10",
+   "Sector Ranker": 1.5452350381277162,
+   "Equal weight of the 9 sectors": 1.5638354303874946,
+   "SPY": 1.0867899550670996
+  },
+  {
+   "date": "2011-11-16",
+   "Sector Ranker": 1.540390335436096,
+   "Equal weight of the 9 sectors": 1.5584691749432498,
+   "SPY": 1.0846922357362636
+  },
+  {
+   "date": "2011-11-22",
+   "Sector Ranker": 1.5204250887617856,
+   "Equal weight of the 9 sectors": 1.49897554948207,
+   "SPY": 1.041944655242595
+  },
+  {
+   "date": "2011-11-29",
+   "Sector Ranker": 1.536524094039897,
+   "Equal weight of the 9 sectors": 1.5120468729926526,
+   "SPY": 1.0494626630634916
+  },
+  {
+   "date": "2011-12-05",
+   "Sector Ranker": 1.5613289532931802,
+   "Equal weight of the 9 sectors": 1.5856417550806265,
+   "SPY": 1.103399846696084
+  },
+  {
+   "date": "2011-12-09",
+   "Sector Ranker": 1.5661680268084832,
+   "Equal weight of the 9 sectors": 1.5812474280089193,
+   "SPY": 1.1019138137376574
+  },
+  {
+   "date": "2011-12-15",
+   "Sector Ranker": 1.5616632945355438,
+   "Equal weight of the 9 sectors": 1.5347585846085605,
+   "SPY": 1.0680827785436222
+  },
+  {
+   "date": "2011-12-21",
+   "Sector Ranker": 1.6006497043495989,
+   "Equal weight of the 9 sectors": 1.572859264953043,
+   "SPY": 1.0923633389247993
+  },
+  {
+   "date": "2011-12-28",
+   "Sector Ranker": 1.611577833356155,
+   "Equal weight of the 9 sectors": 1.580553417800613,
+   "SPY": 1.098169233113831
+  },
+  {
+   "date": "2011-12-30",
+   "Sector Ranker": 1.615110842795594,
+   "Equal weight of the 9 sectors": 1.5897979928912451,
+   "SPY": 1.1040631441061652
+  }
+ ],
+ "rolling": {
+  "window_months": 12,
+  "windows": [
+   {
+    "start": "2000-02-01",
+    "end": "2001-01-31",
+    "SPY": {
+     "total_return": -0.01757190746923043,
+     "sharpe": -0.21656051857055386,
+     "max_drawdown": -0.17131922199271832,
+     "days": 253
+    },
+    "Sector Ranker": {
+     "total_return": -0.06080383549174562,
+     "sharpe": -0.5866205870805417,
+     "max_drawdown": -0.14362761490025489,
+     "days": 253
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": 0.06962651991191349,
+     "sharpe": 0.13871738622285548,
+     "max_drawdown": -0.09745795430601667,
+     "days": 253
+    }
+   },
+   {
+    "start": "2001-02-01",
+    "end": "2002-01-31",
+    "SPY": {
+     "total_return": -0.16342511423085093,
+     "sharpe": -0.8754951903535949,
+     "max_drawdown": -0.28814325472484226,
+     "days": 248
+    },
+    "Sector Ranker": {
+     "total_return": -0.06191383448528409,
+     "sharpe": -0.5572667184691292,
+     "max_drawdown": -0.1501093036552359,
+     "days": 248
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": -0.09991724255217016,
+     "sharpe": -0.6375782986308973,
+     "max_drawdown": -0.2522487033305463,
+     "days": 248
+    }
+   },
+   {
+    "start": "2002-02-01",
+    "end": "2003-01-31",
+    "SPY": {
+     "total_return": -0.22756343843573912,
+     "sharpe": -0.88806610125612,
+     "max_drawdown": -0.3297172329835726,
+     "days": 252
+    },
+    "Sector Ranker": {
+     "total_return": -0.16527306606627512,
+     "sharpe": -1.5533848715018932,
+     "max_drawdown": -0.2187863114796843,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": -0.19601771494616893,
+     "sharpe": -0.8082415098840251,
+     "max_drawdown": -0.32078125989749684,
+     "days": 252
+    }
+   },
+   {
+    "start": "2003-02-03",
+    "end": "2004-01-30",
+    "SPY": {
+     "total_return": 0.3401163353668266,
+     "sharpe": 1.9244034045131542,
+     "max_drawdown": -0.06621845256929748,
+     "days": 251
+    },
+    "Sector Ranker": {
+     "total_return": 0.19027625109809265,
+     "sharpe": 1.34225963292746,
+     "max_drawdown": -0.06443195823027958,
+     "days": 251
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": 0.33706522949831874,
+     "sharpe": 2.086956699509623,
+     "max_drawdown": -0.06337578348272466,
+     "days": 251
+    }
+   },
+   {
+    "start": "2004-02-02",
+    "end": "2005-01-31",
+    "SPY": {
+     "total_return": 0.0611811624730314,
+     "sharpe": 0.4561087994119644,
+     "max_drawdown": -0.07530514045667458,
+     "days": 252
+    },
+    "Sector Ranker": {
+     "total_return": 0.14354843242269077,
+     "sharpe": 0.9466074134622234,
+     "max_drawdown": -0.10409967761868544,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": 0.10994458059482937,
+     "sharpe": 0.8888844165660225,
+     "max_drawdown": -0.060157962351866434,
+     "days": 252
+    }
+   },
+   {
+    "start": "2005-02-01",
+    "end": "2006-01-31",
+    "SPY": {
+     "total_return": 0.09807598880844104,
+     "sharpe": 0.6339919661012617,
+     "max_drawdown": -0.0695743174441914,
+     "days": 252
+    },
+    "Sector Ranker": {
+     "total_return": 0.2108054759046003,
+     "sharpe": 1.154545940681807,
+     "max_drawdown": -0.1053166905154439,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": 0.13191290894061058,
+     "sharpe": 0.9078813821195222,
+     "max_drawdown": -0.06801312676756532,
+     "days": 252
+    }
+   },
+   {
+    "start": "2006-02-01",
+    "end": "2007-01-31",
+    "SPY": {
+     "total_return": 0.14830024982986245,
+     "sharpe": 0.9808861776695095,
+     "max_drawdown": -0.07593146836138398,
+     "days": 251
+    },
+    "Sector Ranker": {
+     "total_return": 0.0143206516548402,
+     "sharpe": -0.17618357400853865,
+     "max_drawdown": -0.13792723928933948,
+     "days": 251
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": 0.1451318988581538,
+     "sharpe": 0.9377530019319616,
+     "max_drawdown": -0.07545863379721485,
+     "days": 251
+    }
+   },
+   {
+    "start": "2007-02-01",
+    "end": "2008-01-31",
+    "SPY": {
+     "total_return": -0.026748159570916696,
+     "sharpe": -0.3201236346485843,
+     "max_drawdown": -0.16018835331417403,
+     "days": 252
+    },
+    "Sector Ranker": {
+     "total_return": 0.032412826099238456,
+     "sharpe": 0.04913078954648063,
+     "max_drawdown": -0.1409680909804596,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": 0.01462187595088138,
+     "sharpe": -0.08136048941147472,
+     "max_drawdown": -0.136738449248195,
+     "days": 252
+    }
+   },
+   {
+    "start": "2008-02-01",
+    "end": "2009-01-30",
+    "SPY": {
+     "total_return": -0.38251673190663316,
+     "sharpe": -0.9576288918241009,
+     "max_drawdown": -0.4668555328468512,
+     "days": 252
+    },
+    "Sector Ranker": {
+     "total_return": -0.07448877247219987,
+     "sharpe": -0.469986565948085,
+     "max_drawdown": -0.2301451262296874,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": -0.3685531489308165,
+     "sharpe": -1.0245913977667462,
+     "max_drawdown": -0.45768238736054956,
+     "days": 252
+    }
+   },
+   {
+    "start": "2009-02-02",
+    "end": "2010-01-29",
+    "SPY": {
+     "total_return": 0.32652481801119815,
+     "sharpe": 1.2621911218852058,
+     "max_drawdown": -0.21802536924934013,
+     "days": 251
+    },
+    "Sector Ranker": {
+     "total_return": 0.1735922244232062,
+     "sharpe": 1.2183129469762304,
+     "max_drawdown": -0.09206095081530163,
+     "days": 251
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": 0.3426146840836972,
+     "sharpe": 1.2884850858166697,
+     "max_drawdown": -0.22261446147903297,
+     "days": 251
+    }
+   },
+   {
+    "start": "2010-02-01",
+    "end": "2011-01-31",
+    "SPY": {
+     "total_return": 0.22177174595308458,
+     "sharpe": 1.2184069392118457,
+     "max_drawdown": -0.1569963784544518,
+     "days": 253
+    },
+    "Sector Ranker": {
+     "total_return": 0.22034086884745085,
+     "sharpe": 1.1638011322128559,
+     "max_drawdown": -0.19168642191109664,
+     "days": 253
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": 0.22639634296870392,
+     "sharpe": 1.2354164644649848,
+     "max_drawdown": -0.15194360925460682,
+     "days": 253
+    }
+   },
+   {
+    "start": "2011-02-01",
+    "end": "2011-12-30",
+    "SPY": {
+     "total_return": -0.004251358307884812,
+     "sharpe": 0.09775717856998024,
+     "max_drawdown": -0.18605479158090232,
+     "days": 232
+    },
+    "Sector Ranker": {
+     "total_return": -0.03999515193934566,
+     "sharpe": -0.10186663712389402,
+     "max_drawdown": -0.19204754869084784,
+     "days": 232
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": 0.012127399161287356,
+     "sharpe": 0.1719819989748561,
+     "max_drawdown": -0.1840625334737125,
+     "days": 232
+    }
+   }
+  ],
+  "consistency": {
+   "Sector Ranker": {
+    "windows": 12,
+    "positive": 0.5833333333333334,
+    "beat_benchmark": 0.5,
+    "beat_reference": null,
+    "worst": -0.16527306606627512,
+    "best": 0.22034086884745085,
+    "sharpe_spread": 0.8995371104087646
+   },
+   "Equal weight of the 9 sectors": {
+    "windows": 12,
+    "positive": 0.75,
+    "beat_benchmark": 0.8333333333333334,
+    "beat_reference": 0.5,
+    "worst": -0.3685531489308165,
+    "best": 0.3426146840836972,
+    "sharpe_spread": 0.9142122273743751
+   }
+  }
+ },
+ "walk_forward": [],
+ "regimes": {
+  "definitions": {
+   "trend": "uptrend: SPY closed above its 200-day average the day before",
+   "volatility": "calm: SPY's 20-day volatility the day before was at or below its one-year median"
+  },
+  "trend": {
+   "downtrend": {
+    "SPY": {
+     "annual_return": 0.045477785909993955,
+     "volatility": 0.30091691906108753,
+     "sharpe": 0.08562945403024073,
+     "days": 1216
+    },
+    "Sector Ranker": {
+     "annual_return": 0.04486479557034928,
+     "volatility": 0.1683848812862301,
+     "sharpe": 0.14940101368156886,
+     "days": 1216
+    },
+    "Equal weight of the 9 sectors": {
+     "annual_return": 0.06096550324400919,
+     "volatility": 0.2785044944631984,
+     "sharpe": 0.14812896580107487,
+     "days": 1216
+    }
+   },
+   "uptrend": {
+    "SPY": {
+     "annual_return": 0.023779426075141236,
+     "volatility": 0.141445629700839,
+     "sharpe": -0.003198603560390778,
+     "days": 1783
+    },
+    "Sector Ranker": {
+     "annual_return": 0.05874568547967573,
+     "volatility": 0.15413034996494798,
+     "sharpe": 0.22385746470370113,
+     "days": 1783
+    },
+    "Equal weight of the 9 sectors": {
+     "annual_return": 0.059666494029793876,
+     "volatility": 0.13605189251410676,
+     "sharpe": 0.2604080563850928,
+     "days": 1783
+    }
+   }
+  },
+  "volatility": {
+   "calm": {
+    "SPY": {
+     "annual_return": 0.017752456491405482,
+     "volatility": 0.15320277921117031,
+     "sharpe": -0.020383690279791623,
+     "days": 1556
+    },
+    "Sector Ranker": {
+     "annual_return": 0.07838507489270377,
+     "volatility": 0.14508229374403686,
+     "sharpe": 0.396179523783388,
+     "days": 1556
+    },
+    "Equal weight of the 9 sectors": {
+     "annual_return": 0.06940564644532304,
+     "volatility": 0.1443693227736909,
+     "sharpe": 0.33597576902914195,
+     "days": 1556
+    }
+   },
+   "volatile": {
+    "SPY": {
+     "annual_return": 0.048563327829454286,
+     "volatility": 0.2751530578422184,
+     "sharpe": 0.0891361687933561,
+     "days": 1443
+    },
+    "Sector Ranker": {
+     "annual_return": 0.025871082529978856,
+     "volatility": 0.17476815098645526,
+     "sharpe": 0.0104871756463429,
+     "days": 1443
+    },
+    "Equal weight of the 9 sectors": {
+     "annual_return": 0.050259338136462245,
+     "volatility": 0.2564224026570086,
+     "sharpe": 0.10226446098527633,
+     "days": 1443
+    }
+   }
+  }
+ },
+ "monte_carlo": {
+  "paths": 2000,
+  "block_days": 20,
+  "history_days": 2999,
+  "percentiles": [
+   5,
+   25,
+   50,
+   75,
+   95
+  ],
+  "horizons": {
+   "1 year": {
+    "Sector Ranker": {
+     "annual_return": {
+      "5": -0.1751868551142982,
+      "25": -0.05466742031481492,
+      "50": 0.04121196101918312,
+      "75": 0.14232768336701157,
+      "95": 0.307894013072102
+     },
+     "max_drawdown": {
+      "5": -0.2525697594556722,
+      "25": -0.1811260208823609,
+      "50": -0.13455971089619723,
+      "75": -0.10245655629142142,
+      "95": -0.06963840671821228
+     },
+     "p_loss": 0.3815,
+     "p_drawdown_20": 0.176,
+     "p_behind_benchmark": 0.4395
+    },
+    "Equal weight of the 9 sectors": {
+     "annual_return": {
+      "5": -0.24360662724105375,
+      "25": -0.06990006532862106,
+      "50": 0.052587039396642554,
+      "75": 0.17715442854430802,
+      "95": 0.38165561847159496
+     },
+     "max_drawdown": {
+      "5": -0.34159405708864227,
+      "25": -0.23135311659967842,
+      "50": -0.16804737775240902,
+      "75": -0.1193167330219832,
+      "95": -0.07616467050203234
+     },
+     "p_loss": 0.3935,
+     "p_drawdown_20": 0.3615,
+     "p_behind_benchmark": 0.2055
+    },
+    "SPY": {
+     "annual_return": {
+      "5": -0.27330020950052764,
+      "25": -0.09906683500610072,
+      "50": 0.013852530702627819,
+      "75": 0.13917644077044905,
+      "95": 0.35636725633233274
+     },
+     "max_drawdown": {
+      "5": -0.3587122388630393,
+      "25": -0.24858059473703664,
+      "50": -0.18239185793333007,
+      "75": -0.1335360851866902,
+      "95": -0.08647596707023641
+     },
+     "p_loss": 0.468,
+     "p_drawdown_20": 0.4195
+    }
+   },
+   "3 years": {
+    "Sector Ranker": {
+     "annual_return": {
+      "5": -0.09307138577344193,
+      "25": -0.017132528916504103,
+      "50": 0.03950895190006176,
+      "75": 0.10381432204232416,
+      "95": 0.1885455050325072
+     },
+     "max_drawdown": {
+      "5": -0.38372394392698167,
+      "25": -0.27359329705852276,
+      "50": -0.2114368643708016,
+      "75": -0.1669835811936363,
+      "95": -0.1201244869171523
+     },
+     "p_loss": 0.3185,
+     "p_drawdown_20": 0.5565,
+     "p_behind_benchmark": 0.3625
+    },
+    "Equal weight of the 9 sectors": {
+     "annual_return": {
+      "5": -0.13444658905645104,
+      "25": -0.028132155632121847,
+      "50": 0.04422086743375653,
+      "75": 0.12051366122901858,
+      "95": 0.2265674727763848
+     },
+     "max_drawdown": {
+      "5": -0.4820843052892958,
+      "25": -0.35280257525466474,
+      "50": -0.27231221866122657,
+      "75": -0.2083886081294282,
+      "95": -0.1435121989280393
+     },
+     "p_loss": 0.3465,
+     "p_drawdown_20": 0.789,
+     "p_behind_benchmark": 0.076
+    },
+    "SPY": {
+     "annual_return": {
+      "5": -0.163611293263214,
+      "25": -0.05913127385252004,
+      "50": 0.010370697961779918,
+      "75": 0.08900826396434708,
+      "95": 0.19908443918747804
+     },
+     "max_drawdown": {
+      "5": -0.5203843643447061,
+      "25": -0.3836676929928543,
+      "50": -0.29673183439532913,
+      "75": -0.23213464286078186,
+      "95": -0.156946535510104
+     },
+     "p_loss": 0.4605,
+     "p_drawdown_20": 0.8545
+    }
+   },
+   "5 years": {
+    "Sector Ranker": {
+     "annual_return": {
+      "5": -0.07002422395707494,
+      "25": -0.0054845449601158835,
+      "50": 0.03792796881411098,
+      "75": 0.08328963108351384,
+      "95": 0.15612227150571753
+     },
+     "max_drawdown": {
+      "5": -0.4660158815166277,
+      "25": -0.32523073781768974,
+      "50": -0.2611554952704644,
+      "75": -0.20787431348905408,
+      "95": -0.1531373311672037
+     },
+     "p_loss": 0.277,
+     "p_drawdown_20": 0.784,
+     "p_behind_benchmark": 0.3225
+    },
+    "Equal weight of the 9 sectors": {
+     "annual_return": {
+      "5": -0.10353709914760534,
+      "25": -0.019083266796075166,
+      "50": 0.041777481145425566,
+      "75": 0.10069494891275138,
+      "95": 0.18929535313774334
+     },
+     "max_drawdown": {
+      "5": -0.5712876085344902,
+      "25": -0.4214156807998386,
+      "50": -0.3289134494473782,
+      "75": -0.2611722987539711,
+      "95": -0.18880261406991355
+     },
+     "p_loss": 0.3175,
+     "p_drawdown_20": 0.9295,
+     "p_behind_benchmark": 0.029
+    },
+    "SPY": {
+     "annual_return": {
+      "5": -0.13388416131658465,
+      "25": -0.05014535700315512,
+      "50": 0.007896967386134768,
+      "75": 0.07112327520582312,
+      "95": 0.1521337402229612
+     },
+     "max_drawdown": {
+      "5": -0.6152148951631172,
+      "25": -0.4679125755410802,
+      "50": -0.3640914982366696,
+      "75": -0.29027555754853934,
+      "95": -0.21270244602855626
+     },
+     "p_loss": 0.4615,
+     "p_drawdown_20": 0.963
+    }
+   }
+  },
+  "fan": {
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60
+   ],
+   "series": {
+    "Sector Ranker": {
+     "5": [
+      0.9283490655795762,
+      0.9063028573743245,
+      0.8914456629257994,
+      0.8819541748718367,
+      0.872711840405574,
+      0.8604195369966787,
+      0.8458698472065115,
+      0.8398337066004133,
+      0.8420309385977002,
+      0.8351028779571189,
+      0.830163816497829,
+      0.8248131448857018,
+      0.8160899643376675,
+      0.8081077181054681,
+      0.8056333493002257,
+      0.7993136383115017,
+      0.796713165296861,
+      0.7875920929730096,
+      0.7903164726773533,
+      0.7873388902632406,
+      0.7793534128535333,
+      0.7786822481037196,
+      0.771442607976247,
+      0.7758856583841565,
+      0.7701939398189026,
+      0.7664948285141667,
+      0.7635289535389639,
+      0.7607135633200076,
+      0.7498233047070666,
+      0.7448722326872043,
+      0.7437253580467964,
+      0.7493531752720523,
+      0.752108938735385,
+      0.7459496023744887,
+      0.7469364017597181,
+      0.7459664857969523,
+      0.7452726411313654,
+      0.7459455626260217,
+      0.7423521966204509,
+      0.7398353059750178,
+      0.7292586549054791,
+      0.7301169031564365,
+      0.7307678054707558,
+      0.7340985016082281,
+      0.729007683388726,
+      0.7220275290195681,
+      0.7168697348662464,
+      0.7234874846164892,
+      0.714224998220633,
+      0.7109177031780496,
+      0.7004294828577141,
+      0.7102047383140855,
+      0.7078668508543072,
+      0.7035810454849705,
+      0.6912521890848986,
+      0.6834883309184313,
+      0.6892999242694806,
+      0.684827845192919,
+      0.6937964591958566,
+      0.6955978323885533
+     ],
+     "25": [
+      0.9792165677258022,
+      0.970180986688175,
+      0.9647350694945451,
+      0.9592987413487826,
+      0.958854037549169,
+      0.9555232789345015,
+      0.9498114521900136,
+      0.9475443437605865,
+      0.9508792829935758,
+      0.9444876371964552,
+      0.9442910043048457,
+      0.945332579685185,
+      0.9461550807158471,
+      0.9424244173120147,
+      0.9418251319388307,
+      0.9408041830421521,
+      0.9397609477911548,
+      0.9434461035322526,
+      0.9364137984737883,
+      0.9396650455990647,
+      0.940051848333297,
+      0.9401825287003613,
+      0.9426149415134135,
+      0.9422089927480564,
+      0.9424030166738528,
+      0.942408167476738,
+      0.9470646221371581,
+      0.9456156291130311,
+      0.9410830631095406,
+      0.9403714345539261,
+      0.9414496421708559,
+      0.9435525964458072,
+      0.9447277400861418,
+      0.9484995594400603,
+      0.9488039432060419,
+      0.9494779679165721,
+      0.9489645411070222,
+      0.953722521450261,
+      0.9490414256152258,
+      0.9515854230728448,
+      0.9486247235741156,
+      0.955617863109375,
+      0.9561088596002619,
+      0.9617611682493802,
+      0.9627183627142991,
+      0.9599939905155139,
+      0.9617161231765331,
+      0.9588939008106386,
+      0.9574914457236398,
+      0.9569426282460487,
+      0.9636507127520931,
+      0.9680441822416639,
+      0.9713367146229233,
+      0.9689414710176056,
+      0.9708608505377267,
+      0.9724623121346062,
+      0.9701253270245171,
+      0.9753043717790404,
+      0.9735260608781152,
+      0.9728765364403577
+     ],
+     "50": [
+      1.0048827742365019,
+      1.0086449442094958,
+      1.0115129472114797,
+      1.0144700476567405,
+      1.0165906894242691,
+      1.020685192892421,
+      1.0265497347358177,
+      1.0282337519631446,
+      1.0291041718343452,
+      1.0354402044097828,
+      1.0389945545432233,
+      1.041211961019183,
+      1.0415522903864174,
+      1.0477115410840798,
+      1.049471481168102,
+      1.0520787603315858,
+      1.0561157979807771,
+      1.060139555034385,
+      1.0594355933224928,
+      1.068117993928547,
+      1.0661953831289894,
+      1.0698840215196186,
+      1.0751636837296439,
+      1.0799002418373482,
+      1.0838308856951469,
+      1.0909683227892266,
+      1.092806760608796,
+      1.1030474304115825,
+      1.1025725673709288,
+      1.1048257279420022,
+      1.112535534131335,
+      1.1153813569516629,
+      1.1196230385750723,
+      1.1218063910412248,
+      1.121754770948038,
+      1.1232714024550687,
+      1.1323554609011697,
+      1.1374442756181578,
+      1.140328796354999,
+      1.1410183243604284,
+      1.1480326744864566,
+      1.1505165853944792,
+      1.1517391597790305,
+      1.152998900295719,
+      1.1611480417252584,
+      1.1658300599708622,
+      1.1676584165104285,
+      1.1636525542589902,
+      1.1734292490551241,
+      1.182075087462138,
+      1.1819061296368396,
+      1.1861304133124935,
+      1.1828076216907213,
+      1.1927569978272803,
+      1.1902525413664855,
+      1.1978113225291795,
+      1.2011039522986453,
+      1.202394221923492,
+      1.2016642778389341,
+      1.204581194472552
+     ],
+     "75": [
+      1.0295112799917359,
+      1.0475355438798728,
+      1.059301628614933,
+      1.0689338150262446,
+      1.078815201696695,
+      1.0890450868298953,
+      1.0989010850156915,
+      1.109220316611574,
+      1.1170140024368567,
+      1.126104084483156,
+      1.1326286532254404,
+      1.1423276833670115,
+      1.1491544327457883,
+      1.1526145112120276,
+      1.1651990249324469,
+      1.174016773745966,
+      1.1870604990551659,
+      1.1856968517056201,
+      1.2000976263474472,
+      1.2055007246370262,
+      1.2124641842842225,
+      1.2215787908940194,
+      1.2282616526390147,
+      1.2391929633306527,
+      1.2417649675858227,
+      1.2518550375201927,
+      1.258296636689317,
+      1.268639773832635,
+      1.2785334866092826,
+      1.2832006206130417,
+      1.295744682297582,
+      1.3029806186563957,
+      1.3156559023602628,
+      1.3243031626778075,
+      1.3360351007461275,
+      1.3448940587078515,
+      1.34317401412254,
+      1.350241539072119,
+      1.349512896895084,
+      1.358335515210598,
+      1.3727489869328913,
+      1.3856431783669017,
+      1.398732090786836,
+      1.405978983472721,
+      1.4153203663788676,
+      1.4186052357634438,
+      1.4228439953256764,
+      1.4267812993069484,
+      1.4383218786204734,
+      1.4348450607943746,
+      1.445535041420809,
+      1.4471670870769267,
+      1.4463049066141556,
+      1.4523037741385645,
+      1.4563322116216548,
+      1.4680839769130576,
+      1.4670257983678083,
+      1.4805101536836225,
+      1.492937696496898,
+      1.4918423484380645
+     ],
+     "95": [
+      1.0671292997769546,
+      1.1033671993081828,
+      1.1281798492676212,
+      1.1506114184826692,
+      1.1778707995736537,
+      1.194860947603247,
+      1.2157642427104194,
+      1.2366029959610476,
+      1.2430900457919518,
+      1.26802652779926,
+      1.2825062048889748,
+      1.307894013072102,
+      1.3296424158372484,
+      1.343757222790156,
+      1.3516319629189388,
+      1.3590797380758957,
+      1.381533611805425,
+      1.3923744386370307,
+      1.4007543282182706,
+      1.4311860377218562,
+      1.4450172697793446,
+      1.4550955996260513,
+      1.4759655855402967,
+      1.4865034610332124,
+      1.5296563017506764,
+      1.5310045417805593,
+      1.5657719741604745,
+      1.5894059672551575,
+      1.576007723386652,
+      1.6054551298279935,
+      1.5922116553993015,
+      1.631756780362984,
+      1.6536132924593703,
+      1.6622807872018464,
+      1.6736112317110934,
+      1.6789874221328418,
+      1.6933344495293263,
+      1.7215347388843303,
+      1.729650670822352,
+      1.7467352161004797,
+      1.7606977111288924,
+      1.7866216704868698,
+      1.791599021190289,
+      1.8103959858301086,
+      1.8259431325301536,
+      1.84243583216905,
+      1.851361762085511,
+      1.8579084756052051,
+      1.883477375176004,
+      1.909786678249508,
+      1.9282574505260157,
+      1.936239608688475,
+      1.9492688140723335,
+      1.962714231406885,
+      1.9658386441995237,
+      1.975954016375126,
+      2.0159766948986095,
+      2.0336080294501224,
+      2.05695181905322,
+      2.0654700251471922
+     ]
+    },
+    "Equal weight of the 9 sectors": {
+     "5": [
+      0.9105919991014882,
+      0.8803445122301639,
+      0.8557043310880676,
+      0.8388666138243325,
+      0.8292614935104162,
+      0.8114113518900918,
+      0.8022553689854172,
+      0.797223468388033,
+      0.7859256124421796,
+      0.7720674820732791,
+      0.7629737977426111,
+      0.7563933727589462,
+      0.750192180654515,
+      0.7511609389336907,
+      0.7439276510620909,
+      0.732452046046763,
+      0.7334951706365237,
+      0.7266840078533775,
+      0.7227473216093364,
+      0.7098638549066182,
+      0.7129746283813512,
+      0.6972204377425509,
+      0.7009852954767684,
+      0.693393018853411,
+      0.6763808134288851,
+      0.6802830281238966,
+      0.6835620611606266,
+      0.678193716612431,
+      0.6772130415534164,
+      0.6654048881516856,
+      0.6670588029902649,
+      0.6671431364144331,
+      0.660012891059856,
+      0.6619409270176817,
+      0.6531944357002081,
+      0.648457655475374,
+      0.6437528147784791,
+      0.6380725849327206,
+      0.6361353989366908,
+      0.6464680108711958,
+      0.6473098662335549,
+      0.640131379535043,
+      0.6290321568427235,
+      0.627561245692598,
+      0.623712560739437,
+      0.6238726082560825,
+      0.631471090035381,
+      0.6261963025236487,
+      0.6251844557086863,
+      0.6107758471153002,
+      0.610758606128594,
+      0.6035087936253023,
+      0.6030401941051823,
+      0.5956789460801505,
+      0.601041005690662,
+      0.6088441882425157,
+      0.5936873446035772,
+      0.5987185712370984,
+      0.5901033863540954,
+      0.5789774008991504
+     ],
+     "25": [
+      0.9756659021734767,
+      0.9660843792073708,
+      0.9590867037251046,
+      0.9515879848850034,
+      0.9485558490497779,
+      0.9459799297994944,
+      0.9359953668462786,
+      0.9342223596023402,
+      0.93543413654655,
+      0.9308930689423501,
+      0.925507375839475,
+      0.930099934671379,
+      0.9233414874772742,
+      0.9239941592100702,
+      0.92442683644858,
+      0.9227370172565987,
+      0.9214224452230532,
+      0.9211766871129379,
+      0.9155624166147869,
+      0.9151956276102001,
+      0.9159952131340798,
+      0.9179029425234893,
+      0.9147871941018662,
+      0.9180059591381804,
+      0.9146286442795072,
+      0.9124551333914265,
+      0.9135595745341093,
+      0.9149092045354327,
+      0.9159551738826147,
+      0.9162274521021258,
+      0.9158452993742119,
+      0.9183556200908175,
+      0.9146749511879892,
+      0.9138910816996728,
+      0.9130510917816508,
+      0.9179555331900747,
+      0.9180470689434878,
+      0.9133140384881436,
+      0.915665465285775,
+      0.9181821121370461,
+      0.9187635696081062,
+      0.9154483652627077,
+      0.9157222707322862,
+      0.9143198467140272,
+      0.9064137760967347,
+      0.911101608149586,
+      0.9060182735731801,
+      0.9009773058938233,
+      0.9044452134477308,
+      0.8998645319531713,
+      0.9078100880491652,
+      0.9124187577806344,
+      0.9107836545157881,
+      0.914698061228181,
+      0.9111317792992584,
+      0.915669210192814,
+      0.9070862791401555,
+      0.9144558307998012,
+      0.9148871372668911,
+      0.9081565909979041
+     ],
+     "50": [
+      1.009126213418555,
+      1.013916405249066,
+      1.0186903673320933,
+      1.0190449016375605,
+      1.021748656488604,
+      1.0270414913196988,
+      1.0350631118496967,
+      1.0343230512572865,
+      1.0380692554665867,
+      1.0416507321121613,
+      1.046756815328536,
+      1.0525870393966426,
+      1.0455865239318114,
+      1.047454594390806,
+      1.0567014503356322,
+      1.05887342615519,
+      1.068287968274888,
+      1.0685308501411757,
+      1.069479963944144,
+      1.0742515579458534,
+      1.0793472059887992,
+      1.0859156312209146,
+      1.08837735996957,
+      1.0891892694937075,
+      1.0958697894685563,
+      1.1078221997200024,
+      1.1103581233991255,
+      1.1159679455537646,
+      1.1151591566817305,
+      1.127787287178893,
+      1.133033617153817,
+      1.1345534797445826,
+      1.1406380462226136,
+      1.1392339611882867,
+      1.1467138354787676,
+      1.1386155315524742,
+      1.1478141478577566,
+      1.1565546015113557,
+      1.1495062064407338,
+      1.1608425905011965,
+      1.166897137004335,
+      1.166412552074875,
+      1.1715077317708145,
+      1.1775122939913394,
+      1.175365998651892,
+      1.1825668898939072,
+      1.1826208406809902,
+      1.190755114560765,
+      1.1945554046324003,
+      1.1976868355879549,
+      1.2058274141587753,
+      1.212570500155969,
+      1.212176174487817,
+      1.2168474414020536,
+      1.2163545234436817,
+      1.217317936650637,
+      1.2150064126770277,
+      1.2192277657883541,
+      1.2241862061261766,
+      1.2270855165098955
+     ],
+     "75": [
+      1.0339515796736851,
+      1.0544166513170832,
+      1.0701559359400974,
+      1.082985088213742,
+      1.0987219730818847,
+      1.1142156400427123,
+      1.1270811351351187,
+      1.1343710672229004,
+      1.1469612276958543,
+      1.1572846131015626,
+      1.166365864210557,
+      1.177154428544308,
+      1.1845922749426976,
+      1.1933162110422997,
+      1.2031798579645288,
+      1.219221225040915,
+      1.2292006481625117,
+      1.2357378183645071,
+      1.2465292953059968,
+      1.263774439866608,
+      1.264838320674638,
+      1.2638829798438234,
+      1.2719779778354514,
+      1.2812992808910364,
+      1.2949933877490905,
+      1.3058662571900381,
+      1.3222597440471247,
+      1.32970918588037,
+      1.3356501525968891,
+      1.3437994026827458,
+      1.3558765118148597,
+      1.3691562428900264,
+      1.3825651269580872,
+      1.394106283881495,
+      1.4076113618523185,
+      1.4068619671723337,
+      1.4155200308665656,
+      1.4256352781828172,
+      1.4331735794560592,
+      1.440301310945915,
+      1.4595818272257768,
+      1.4608603141686407,
+      1.4684500426262148,
+      1.4821823987314564,
+      1.4961240304796297,
+      1.4985163023843135,
+      1.5131469738630385,
+      1.5152249594381355,
+      1.5228359425408624,
+      1.5333243384218915,
+      1.5344016405407936,
+      1.5504664811202986,
+      1.5486193284594905,
+      1.564777159185664,
+      1.5722832338981847,
+      1.5804529494423512,
+      1.5904352336414094,
+      1.6030160831490177,
+      1.6164502511429946,
+      1.6156039132375544
+     ],
+     "95": [
+      1.0794597301034234,
+      1.1195157215359328,
+      1.1579001615844307,
+      1.1869837909073435,
+      1.2166523840778174,
+      1.2388335679995726,
+      1.2631247322000545,
+      1.287830105440691,
+      1.3101501893264678,
+      1.3301541034593007,
+      1.3527463664538633,
+      1.381655618471595,
+      1.41058137513746,
+      1.4434838015810132,
+      1.4544758706016332,
+      1.4745607786224852,
+      1.4984270301268137,
+      1.5364447193530344,
+      1.5459984335012058,
+      1.5750789403528824,
+      1.583557155724882,
+      1.6028154129091239,
+      1.632573059640508,
+      1.6535123604501138,
+      1.669823335848971,
+      1.6804782880537417,
+      1.6970488955662393,
+      1.7007540151952107,
+      1.7063194565696613,
+      1.7230634808542857,
+      1.7512443798772475,
+      1.7717978190227648,
+      1.7781146414982916,
+      1.796588722339093,
+      1.809945275307106,
+      1.8453312444856447,
+      1.867810192551178,
+      1.880823077066481,
+      1.9196330750140935,
+      1.933008823362088,
+      1.9426563945415445,
+      1.9525486936951482,
+      1.997314718739938,
+      2.0285733209004646,
+      2.030413687335777,
+      2.0511029378808088,
+      2.0624805127028574,
+      2.089455526038847,
+      2.0839361670453553,
+      2.1445108492946927,
+      2.1552588844499727,
+      2.207733743758016,
+      2.220732782424091,
+      2.2349742532264445,
+      2.2689429487459196,
+      2.2831597299646544,
+      2.290281653712069,
+      2.2727322206851217,
+      2.3481281049641405,
+      2.379298778824659
+     ]
+    },
+    "SPY": {
+     "5": [
+      0.9073780810943739,
+      0.8769827941884536,
+      0.8445008119146153,
+      0.8260726108083613,
+      0.814921371681496,
+      0.798886885610329,
+      0.7880636826569026,
+      0.7767598324229383,
+      0.7674332400034506,
+      0.7569228670455732,
+      0.7443238652058839,
+      0.7266997904994723,
+      0.718279138948155,
+      0.7220795489200368,
+      0.7128525661044555,
+      0.7054073209256401,
+      0.6939842566892185,
+      0.6903186580289645,
+      0.6838117054905006,
+      0.6776252870440155,
+      0.674287654173722,
+      0.6634383991181921,
+      0.652606841200845,
+      0.6452413018432783,
+      0.630151641678199,
+      0.6373812306915427,
+      0.638891660573169,
+      0.6275364887669278,
+      0.619649190753324,
+      0.6066692559826746,
+      0.6124717413558901,
+      0.6032449109788055,
+      0.5997924478132914,
+      0.599535606610104,
+      0.5922887272103757,
+      0.58509244463946,
+      0.5861697092165014,
+      0.579443003595036,
+      0.5701755423436407,
+      0.5718778269321407,
+      0.5646816884313521,
+      0.5630464009033818,
+      0.5635879436350162,
+      0.559499054897163,
+      0.5561055979766323,
+      0.5592832051022267,
+      0.5572196861584521,
+      0.5523866736677367,
+      0.5398533427760523,
+      0.5290232393082279,
+      0.5335212293401439,
+      0.5220913815893061,
+      0.5207348259791073,
+      0.5075204379830528,
+      0.5041147092795248,
+      0.5018748220938152,
+      0.5066518199029355,
+      0.5006149550965586,
+      0.4976732316487407,
+      0.4873937597994737
+     ],
+     "25": [
+      0.9723517632037136,
+      0.9591120679007924,
+      0.9493986413542641,
+      0.9403704623768717,
+      0.9362920346788259,
+      0.927015852340222,
+      0.9181907993294627,
+      0.9135632499542504,
+      0.9118505714604779,
+      0.9010004776751452,
+      0.895079647084807,
+      0.9009331649938993,
+      0.8906099440652832,
+      0.8870766448424264,
+      0.8859940709887764,
+      0.8844694426892521,
+      0.8786281979148289,
+      0.8767647416052314,
+      0.8706134861704495,
+      0.8661056294469236,
+      0.8650056790356663,
+      0.8603459600840265,
+      0.8611327850842776,
+      0.8586261004324949,
+      0.8598676105859131,
+      0.8506128326031559,
+      0.8481131797856476,
+      0.8452486753551502,
+      0.8433625602740751,
+      0.8418306394152255,
+      0.8396827926604737,
+      0.8380922846679664,
+      0.8328282463747245,
+      0.8315229766225236,
+      0.8299833769724441,
+      0.8328890611786128,
+      0.8342206429698737,
+      0.8247255162649407,
+      0.815037470310012,
+      0.8230550781500455,
+      0.8199699938341615,
+      0.8138068841375223,
+      0.8161767284501315,
+      0.8085235472020993,
+      0.8046126979336018,
+      0.805164602009504,
+      0.8028512221088235,
+      0.7963491601079588,
+      0.7955414025217914,
+      0.7932402105788463,
+      0.7854107290192806,
+      0.7934636880673078,
+      0.7862104206021853,
+      0.7855387245438279,
+      0.7844122969549765,
+      0.7820692890488481,
+      0.7867116643708632,
+      0.7897295855695039,
+      0.7855537497577468,
+      0.773190289142756
+     ],
+     "50": [
+      1.0072682528147654,
+      1.0074017548946963,
+      1.0104466880980476,
+      1.0069805456479808,
+      1.0063550360222493,
+      1.009742881376671,
+      1.013784815707169,
+      1.0111638261780826,
+      1.0081985293026703,
+      1.0130416432868439,
+      1.0114239652524906,
+      1.0138525307026278,
+      1.0099089541624995,
+      1.011491006331711,
+      1.0137616002859757,
+      1.011135399476332,
+      1.0170211372990634,
+      1.018852974656268,
+      1.0153651248966071,
+      1.0187335963473205,
+      1.0217310987912307,
+      1.020129902243117,
+      1.0244881027703643,
+      1.0250143329045047,
+      1.0266533041983819,
+      1.0261309134100998,
+      1.0301120889858448,
+      1.0387693479453108,
+      1.0374348458254068,
+      1.0401456985700879,
+      1.0396626722468723,
+      1.0385295023893022,
+      1.043346059920324,
+      1.0385995189576325,
+      1.0366263697262004,
+      1.031435864539202,
+      1.0346155911392965,
+      1.042067769376003,
+      1.0398671971896376,
+      1.0442666564661944,
+      1.0503100580648415,
+      1.0483625021227438,
+      1.0422179665693587,
+      1.0478158457984657,
+      1.039050941636555,
+      1.0420275403295436,
+      1.0413291202295283,
+      1.0430965328139572,
+      1.0434770720178812,
+      1.0410579250428664,
+      1.0457409095171477,
+      1.0482849010745299,
+      1.0432359597337615,
+      1.0471605969792606,
+      1.0473505337064823,
+      1.0507559683121426,
+      1.04743891988372,
+      1.046056841857155,
+      1.0448330254370508,
+      1.0401134042148534
+     ],
+     "75": [
+      1.0345469680850081,
+      1.0522812231654688,
+      1.0638455480830635,
+      1.0766488831558374,
+      1.0853436792622155,
+      1.0989634052427064,
+      1.1070405663312808,
+      1.1157389858173452,
+      1.1242817280073418,
+      1.12678958439409,
+      1.1369566532234678,
+      1.139176440770449,
+      1.1447232670407197,
+      1.155474783322081,
+      1.1591582116105696,
+      1.1716535538484312,
+      1.1818971686315114,
+      1.1802330982959606,
+      1.1879056176787772,
+      1.205801276060985,
+      1.2071776791610664,
+      1.2056577040026746,
+      1.2064614763016461,
+      1.2187542900810122,
+      1.2216221022313634,
+      1.2266364973479615,
+      1.2380491306017687,
+      1.2459603616683155,
+      1.2410122123093696,
+      1.241428104205228,
+      1.2546884549096975,
+      1.2594803154470537,
+      1.274098162666503,
+      1.278382306491888,
+      1.2797495068050093,
+      1.2914973780582693,
+      1.2955511322379842,
+      1.293891089448151,
+      1.297900129846112,
+      1.3047649139026878,
+      1.3114685067971523,
+      1.3123278946375394,
+      1.322257163455638,
+      1.3369040304024389,
+      1.3380469831422501,
+      1.3452977968497994,
+      1.3504780282239852,
+      1.3452762830110956,
+      1.3537236250020397,
+      1.3643441181921556,
+      1.3562821645382828,
+      1.3681284247932188,
+      1.3619236602906524,
+      1.3701221711793719,
+      1.369652777370237,
+      1.370516220711906,
+      1.3776182297005806,
+      1.3876513399266368,
+      1.3992476331489052,
+      1.4099291444702977
+     ],
+     "95": [
+      1.0805192015470007,
+      1.1199860393165055,
+      1.1561420656500194,
+      1.1795639119638848,
+      1.2097234003682231,
+      1.2315674035715014,
+      1.253621187996827,
+      1.2639856887046974,
+      1.288665380267464,
+      1.3168732567495065,
+      1.3304653959651978,
+      1.3563672563323328,
+      1.3873676412106117,
+      1.4015579452065197,
+      1.4088860236557752,
+      1.4192843495786718,
+      1.4457119745724278,
+      1.4597999177093504,
+      1.4956674399107281,
+      1.510696322895353,
+      1.521356237038327,
+      1.518405541547955,
+      1.5572278606341274,
+      1.5656400069762746,
+      1.5730325219802863,
+      1.5868626659784821,
+      1.606320035066793,
+      1.6091496867920172,
+      1.6156662750887267,
+      1.6370865635657708,
+      1.6466001802290082,
+      1.6436816669488659,
+      1.664334989201962,
+      1.6875110899223889,
+      1.6923042248791855,
+      1.7240478282419205,
+      1.7259245364448101,
+      1.734713571562384,
+      1.7673546422862874,
+      1.7681125070077996,
+      1.7769015605760357,
+      1.780387527407357,
+      1.8072196440742054,
+      1.8111526515723768,
+      1.8366026451593054,
+      1.8455981207506749,
+      1.8392331111026183,
+      1.8662576399435291,
+      1.882315226659832,
+      1.9032435840718411,
+      1.9527480639874035,
+      1.9565979170601149,
+      1.9712250421866626,
+      1.9709826914927033,
+      1.9759994109153463,
+      2.0039747658101814,
+      2.0082993692793236,
+      2.0036318373966813,
+      2.0440460968499408,
+      2.030086307729976
+     ]
+    }
+   }
+  }
+ },
+ "stress": {
+  "events": [
+   {
+    "name": "Global financial crisis",
+    "start": "2008-09-15",
+    "end": "2009-03-09",
+    "description": "Lehman's failure to the market bottom",
+    "days": 121,
+    "SPY": {
+     "total_return": -0.4522936065419977,
+     "sharpe": -1.8461910322989814,
+     "max_drawdown": -0.4522936065419977,
+     "days": 121
+    },
+    "Sector Ranker": {
+     "total_return": -0.04740026145681042,
+     "sharpe": -1.4316897611646837,
+     "max_drawdown": -0.07872997562414452,
+     "days": 121
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": -0.4576127895705967,
+     "sharpe": -2.111075901669438,
+     "max_drawdown": -0.4576127895705967,
+     "days": 121
+    }
+   },
+   {
+    "name": "US downgrade and euro crisis",
+    "start": "2011-07-22",
+    "end": "2011-10-03",
+    "description": "S&P cut the US rating; European debt fears",
+    "days": 51,
+    "SPY": {
+     "total_return": -0.17838715608256783,
+     "sharpe": -2.492695202320328,
+     "max_drawdown": -0.17893639718409582,
+     "days": 51
+    },
+    "Sector Ranker": {
+     "total_return": -0.15199463502805566,
+     "sharpe": -2.1432021138313524,
+     "max_drawdown": -0.1820765335049983,
+     "days": 51
+    },
+    "Equal weight of the 9 sectors": {
+     "total_return": -0.17858382395543804,
+     "sharpe": -2.52648479938487,
+     "max_drawdown": -0.17858382395543804,
+     "days": 51
+    }
+   }
+  ],
+  "worst_20_days": {
+   "Sector Ranker": {
+    "return": -0.17009803722304362,
+    "ending": "2011-08-19"
+   },
+   "Equal weight of the 9 sectors": {
+    "return": -0.2824221505334934,
+    "ending": "2008-10-10"
+   },
+   "SPY": {
+    "return": -0.29405793826783777,
+    "ending": "2008-10-10"
+   }
+  }
+ },
+ "costs": [
+  {
+   "label": "Sector Ranker",
+   "multiplier": 0.0,
+   "fee_rate": 0.0,
+   "slippage": 0.0,
+   "total_return": 0.7734852656368116,
+   "sharpe": 0.24102401078085595,
+   "max_drawdown": -0.3065153779499554,
+   "days": 2999,
+   "cagr": 0.04932129512309813,
+   "costs_paid": 0.0
+  },
+  {
+   "label": "Sector Ranker",
+   "multiplier": 1.0,
+   "fee_rate": 0.001,
+   "slippage": 0.0002,
+   "total_return": 0.615110842795594,
+   "sharpe": 0.19192492860578608,
+   "max_drawdown": -0.32244747469695934,
+   "days": 2999,
+   "cagr": 0.04110570799077795,
+   "costs_paid": 10540.181012645273
+  },
+  {
+   "label": "Sector Ranker",
+   "multiplier": 2.0,
+   "fee_rate": 0.002,
+   "slippage": 0.0004,
+   "total_return": 0.47086716873890677,
+   "sharpe": 0.14280792012330645,
+   "max_drawdown": -0.3385360760071998,
+   "days": 2999,
+   "cagr": 0.03295371941441316,
+   "costs_paid": 20012.973768060026
+  },
+  {
+   "label": "Equal weight of the 9 sectors",
+   "multiplier": 0.0,
+   "fee_rate": 0.0,
+   "slippage": 0.0,
+   "total_return": 0.5994462083636849,
+   "sharpe": 0.18594564605322897,
+   "max_drawdown": -0.5328063718087817,
+   "days": 2999,
+   "cagr": 0.0402534449762737,
+   "costs_paid": 0.0
+  },
+  {
+   "label": "Equal weight of the 9 sectors",
+   "multiplier": 1.0,
+   "fee_rate": 0.001,
+   "slippage": 0.0002,
+   "total_return": 0.5897979928912451,
+   "sharpe": 0.18345609751489442,
+   "max_drawdown": -0.5327068625449306,
+   "days": 2999,
+   "cagr": 0.03972470349619095,
+   "costs_paid": 675.4455052093361
+  },
+  {
+   "label": "Equal weight of the 9 sectors",
+   "multiplier": 2.0,
+   "fee_rate": 0.002,
+   "slippage": 0.0004,
+   "total_return": 0.5802543019311719,
+   "sharpe": 0.18096942159567322,
+   "max_drawdown": -0.5325847345729542,
+   "days": 2999,
+   "cagr": 0.03919879059306286,
+   "costs_paid": 1345.709411128516
+  }
+ ],
+ "sensitivity": []
+}

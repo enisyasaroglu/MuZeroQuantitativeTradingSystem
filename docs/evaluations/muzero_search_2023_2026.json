@@ -1,0 +1,24 @@
+{
+  "strategies": [
+    {"strategy": "equal_weight"},
+    {"strategy": "muzero", "params": {"seed": 1, "simulations": 150}, "label": "seed 1, search"},
+    {"strategy": "muzero", "params": {"seed": 1, "simulations": 0}, "label": "seed 1, no search"},
+    {"strategy": "muzero", "params": {"seed": 2, "simulations": 150}, "label": "seed 2, search"},
+    {"strategy": "muzero", "params": {"seed": 2, "simulations": 0}, "label": "seed 2, no search"},
+    {"strategy": "muzero", "params": {"seed": 3, "simulations": 150}, "label": "seed 3, search"},
+    {"strategy": "muzero", "params": {"seed": 3, "simulations": 0}, "label": "seed 3, no search"}
+  ],
+  "start": "2023-11-01",
+  "end": "2026-11-13",
+  "tickers": ["EEM", "EFA", "GLD", "IEF", "SPY", "TLT"],
+  "initial_cash": 100000,
+  "fee_rate": 0.001,
+  "slippage": 0.0002,
+  "execution": "next_close",
+  "window_months": 6,
+  "train_months": 12,
+  "cost_multipliers": [1],
+  "sensitivity": false,
+  "bootstrap_samples": 2000,
+  "seed": 0
+}

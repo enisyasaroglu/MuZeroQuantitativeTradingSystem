@@ -1,28 +1,22 @@
 """
-Regime detection: classifies each timestep into a market regime (e.g.
-bear / sideways / bull) using a Gaussian Hidden Markov Model fit on
-rolling return and volatility features.
+Market regime detection with a Gaussian hidden Markov model (HMM).
 
-This directly targets the "regime hysteresis" failure mode documented in
-the dissertation: MuZero correctly learned a defensive/short-biased
-policy during the 2022 bear market but had no mechanism to detect that
-the regime had shifted back to a bull market in 2023-2024, and so
-continued applying a policy that was no longer appropriate.
+Each day is described by two numbers: the rolling mean and the rolling
+volatility of daily log returns (20 days by default). A 3-state HMM fitted
+on the TRAINING split groups days into states, which are named by their
+mean return: "bear" (lowest), "sideways", "bull" (highest).
 
-Design notes / scope:
-  - This version detects regime from OBSERVABLE market features (rolling
-    return, rolling volatility), not from MuZero's internal latent state.
-    The dissertation's future-work section specifically proposed running
-    the HMM on latent states; that is a natural next step once a trained
-    MuZero checkpoint is available; this module is deliberately
-    independent of any one agent so it's usable as: (a) an additional
-    environment observation feature, (b) a diagnostic/evaluation tool
-    ("what regime was the agent actually operating in when it made this
-    decision"), and (c) an input to portfolio construction.
-  - Like every other statistic in this pipeline, the HMM is fit on the
-    TRAINING split only and then applied (via .predict(), not .fit()) to
-    validation/test -- fitting it on val/test would leak future regime
-    information into the features an agent sees.
+Two ways to label days, and why both exist:
+
+* predict() uses the Viterbi path over the whole series it is given, so a
+  label can depend on LATER days. Use it only to describe history after
+  the fact, never as an input to a trading decision.
+* filtered_probabilities() runs the forward algorithm, so the probability
+  for day t uses days up to and including t only. This is the version the
+  feature pipeline uses.
+
+The model's parameters (and the feature scaling) come from the training
+split only.
 """
 
 import numpy as np
@@ -144,18 +138,48 @@ class RegimeDetector:
         state_seq = self.model.predict(X)
         labels = [self._state_to_label[s] for s in state_seq]
 
-        # One-hot regime columns. Derived from the FULL fitted label set
-        # (self._state_to_label.values()), not from labels observed in
-        # THIS call's data -- using sorted(set(labels)) here previously
-        # meant a split that happened not to visit every regime would
-        # produce a different, narrower column set than a split that did,
-        # a real schema mismatch for n_states > 3 (dormant at the
-        # default n_states=3, which always uses the fixed _label_order).
+        # One-hot columns for every fitted label, even ones this data never
+        # visits, so every split has the same columns.
         result = pd.DataFrame({"regime": labels}, index=feats.index)
         all_labels = self._label_order or sorted(set(self._state_to_label.values()))
         for label in all_labels:
             result[f"regime_{label}"] = (result["regime"] == label).astype(float)
         return result
+
+    def filtered_probabilities(self, log_returns: pd.Series) -> pd.DataFrame:
+        """P(state | returns up to and including day t) for every day t.
+
+        Forward algorithm with the fitted HMM, normalised at every step.
+        Unlike predict(), appending later days never changes earlier rows.
+        Rows lost to the rolling-window warm-up are dropped.
+
+        Returns:
+            A DataFrame with one column per regime label, named
+            "p_<label>", aligned to the input's index.
+        """
+        if self.model is None:
+            raise RuntimeError("RegimeDetector.fit() must be called (on training data) first.")
+        feats = self._make_features(log_returns)
+        x = self._standardize(feats, fit=False)
+
+        means = self.model.means_
+        covars = np.array([np.diag(c) if np.ndim(c) == 2 else c for c in self.model.covars_])
+        log_emission = -0.5 * (
+            np.log(2 * np.pi * covars)[None, :, :] + (x[:, None, :] - means[None, :, :]) ** 2 / covars[None, :, :]
+        ).sum(axis=2)
+
+        probs = np.empty((len(x), self.n_states))
+        prior = self.model.startprob_
+        for t in range(len(x)):
+            if t > 0:
+                prior = probs[t - 1] @ self.model.transmat_
+            weights = prior * np.exp(log_emission[t] - log_emission[t].max())
+            probs[t] = weights / weights.sum()
+
+        columns = {state: f"p_{label}" for state, label in self._state_to_label.items()}
+        frame = pd.DataFrame(probs, index=feats.index).rename(columns=columns)
+        order = [f"p_{label}" for label in (self._label_order or sorted(self._state_to_label.values()))]
+        return frame[order]
 
     def fit_predict_pipeline(self, train_returns: pd.Series, *other_split_returns: pd.Series):
         """

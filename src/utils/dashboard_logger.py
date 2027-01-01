@@ -35,6 +35,7 @@ HISTORY_FIELDS = [
     "policy_loss",
     "value_loss",
     "policy_entropy",
+    "reward_loss",
 ]
 
 
@@ -49,7 +50,7 @@ class QuantRLLogger:
             asset_symbol: Asset or universe shown in the banner.
             total_episodes: Planned number of episodes (0 if unknown).
             log_path: Optional CSV file. If given, the full episode
-                history is saved there when the dashboard stops.
+                history is rewritten there after every episode.
         """
         self.agent_name = agent_name.upper()
         self.asset_symbol = asset_symbol.upper()
@@ -130,6 +131,7 @@ class QuantRLLogger:
         policy_loss=0.0,
         value_loss=0.0,
         policy_entropy=0.0,
+        reward_loss=0.0,
     ):
         """Record one finished training episode and refresh the table.
 
@@ -142,6 +144,7 @@ class QuantRLLogger:
             policy_loss: Mean policy loss of this episode's updates.
             value_loss: Mean value loss of this episode's updates.
             policy_entropy: Mean policy entropy of this episode's updates.
+            reward_loss: Mean reward-head loss (MuZero only, else 0).
         """
         values = [float(v) for v in portfolio_values]
 
@@ -164,8 +167,13 @@ class QuantRLLogger:
                 "policy_loss": policy_loss,
                 "value_loss": value_loss,
                 "policy_entropy": policy_entropy,
+                "reward_loss": reward_loss,
             }
         )
+
+        # Written every episode, so a run that dies still leaves its history.
+        if self.log_path:
+            self.save_history(self.log_path)
 
         if self.live:
             self.live.update(self.generate_table())

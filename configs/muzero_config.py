@@ -13,8 +13,7 @@ class MuZeroConfig:
     # Reproducibility
     seed: int = 42
 
-    # Network architecture
-    latent_state_dim: int = 64
+    # Network architecture (hidden_size is also the latent state size)
     hidden_size: int = 64
     action_space_dim: int = 3
 
@@ -49,7 +48,7 @@ class MuZeroConfig:
     # Training
     num_episodes: int = 500
     updates_per_episode: int = 10
-    
+
     # Rewards are multiplied by this factor for training only. Raw daily
     # returns are about 0.01, too small for the reward and value heads
     # to learn from, so they are scaled up. Evaluation uses true returns.

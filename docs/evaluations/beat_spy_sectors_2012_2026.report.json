@@ -1,0 +1,6182 @@
+{
+ "spec": {
+  "strategies": [
+   {
+    "strategy": "momentum",
+    "params": {
+     "k": 3,
+     "window": 126
+    },
+    "label": "D: sector momentum"
+   },
+   {
+    "strategy": "equal_weight",
+    "params": {},
+    "label": "Equal weight of the 9 sectors (context)"
+   }
+  ],
+  "start": "2012-01-03",
+  "end": "2026-12-08",
+  "tickers": [
+   "XLB",
+   "XLE",
+   "XLF",
+   "XLI",
+   "XLK",
+   "XLP",
+   "XLU",
+   "XLV",
+   "XLY"
+  ],
+  "initial_cash": 100000,
+  "fee_rate": 0.001,
+  "slippage": 0.0002,
+  "execution": "next_close",
+  "risk": {
+   "max_weight": 1.0,
+   "max_gross_exposure": 1.0,
+   "max_drawdown": 1.0,
+   "max_daily_loss": 1.0,
+   "min_trade_value": 25.0,
+   "class_limits": {},
+   "target_volatility": null,
+   "stop_loss": null,
+   "stop_cooldown_days": 10,
+   "rebalance_band": 0.0,
+   "rebalance_frequency": "monthly"
+  },
+  "window_months": 12,
+  "train_months": 24,
+  "cost_multipliers": [
+   0.0,
+   1.0,
+   2.0,
+   4.0
+  ],
+  "sensitivity": true,
+  "bootstrap_samples": 2000,
+  "bootstrap_block": 20,
+  "monte_carlo_paths": 2000,
+  "seed": 0
+ },
+ "provenance": {
+  "created_at": "2026-12-15T11:40:13+00:00",
+  "code_version": "1810fda2bbcd41c3bd79a722a555b87a82237211+local-changes",
+  "data_sha256": "230e0fadc79f3a850d00dcdc3118f0dd8ff0a6d5e2ef515a72ff79bbe58f5c04",
+  "snapshot": "4f4ff2fe654a780b4475b9f042925d8531cae7218ef7f0c7fb541b5b28cdf3a4",
+  "risk_free": "FRED DTB3 (3-month T-bill)",
+  "risk_free_average": 0.017056804260985357,
+  "first_day": "2012-01-03",
+  "last_day": "2026-12-08",
+  "trading_days": 3755,
+  "benchmark": "SPY",
+  "reference": "D: sector momentum",
+  "runs": 14,
+  "trials": 159
+ },
+ "warnings": [
+  "Past results only. Settings chosen after looking at this period are in-sample: compare the walk-forward section, where settings are chosen on earlier data only."
+ ],
+ "summary": [
+  {
+   "label": "D: sector momentum",
+   "strategy": "momentum",
+   "params": {
+    "k": 3,
+    "window": 126
+   },
+   "total_return": 2.597954289241143,
+   "cagr": 0.08972567360640471,
+   "volatility": 0.1600461569846488,
+   "sharpe": 0.510621851155776,
+   "sortino": 0.7083447210992064,
+   "max_drawdown": -0.3138465407469265,
+   "calmar": 0.28589027424952873,
+   "win_rate": 0.5394246137453383,
+   "final_equity": 359795.4289241143,
+   "var_95": 0.015196965583477074,
+   "cvar_95": 0.024074134537611036,
+   "worst_day": -0.11640944884948934,
+   "best_day": 0.09432797918234836,
+   "costs_paid": 28819.239544278113,
+   "cost_drag_per_year": 0.008731231404825289,
+   "turnover_per_year": 7.290154019060212,
+   "orders": 675,
+   "average_exposure": 0.9637226258377869,
+   "risk_events": 0,
+   "kill_switch_on": null,
+   "beta": 0.82036712946006,
+   "correlation": 0.850415427816644,
+   "alpha": -0.0252940662070281,
+   "tracking_error": 0.08932076551118318,
+   "information_ratio": -0.5455522089251222,
+   "deflated_sharpe": {
+    "trials": 159,
+    "expected_max_sharpe": 0.6967753088555261,
+    "probability": 0.23822638090127024
+   },
+   "sharpe_ci": [
+    0.07856550090530477,
+    0.9830851513227735
+   ],
+   "sharpe_vs_benchmark_ci": [
+    -0.5620575068934317,
+    -0.0023880164843323717
+   ]
+  },
+  {
+   "label": "Equal weight of the 9 sectors (context)",
+   "strategy": "equal_weight",
+   "params": {},
+   "total_return": 5.243612069412742,
+   "cagr": 0.13079041110261902,
+   "volatility": 0.1559680711936199,
+   "sharpe": 0.7571386519815613,
+   "sortino": 1.0628796450620341,
+   "max_drawdown": -0.3664906240735538,
+   "calmar": 0.3568724614258336,
+   "win_rate": 0.5506126798082046,
+   "final_equity": 624361.2069412742,
+   "var_95": 0.014168284382719665,
+   "cvar_95": 0.02313931786559229,
+   "worst_day": -0.11453618103099228,
+   "best_day": 0.102276262887526,
+   "costs_paid": 1775.07332632511,
+   "cost_drag_per_year": 0.0004154058484757772,
+   "turnover_per_year": 0.34624442518556675,
+   "orders": 1559,
+   "average_exposure": 0.9978197555980358,
+   "risk_events": 0,
+   "kill_switch_on": null,
+   "beta": 0.8987164598323333,
+   "correlation": 0.955993907149499,
+   "alpha": 0.0008493620138544374,
+   "tracking_error": 0.048746760604112045,
+   "information_ratio": -0.25364115641180873,
+   "deflated_sharpe": {
+    "trials": 159,
+    "expected_max_sharpe": 0.6967753088555261,
+    "probability": 0.5905303895189226
+   },
+   "sharpe_ci": [
+    0.24926735652655468,
+    1.30053426324129
+   ],
+   "sharpe_vs_benchmark_ci": [
+    -0.1808191774943164,
+    0.1265177279185226
+   ],
+   "sharpe_vs_reference_ci": [
+    -0.005566583907019714,
+    0.5237834054202842
+   ]
+  },
+  {
+   "label": "SPY buy and hold",
+   "strategy": "benchmark",
+   "params": {},
+   "total_return": 6.33071642938144,
+   "cagr": 0.1430373601654018,
+   "volatility": 0.1659083063848382,
+   "sharpe": 0.7863339464299919,
+   "sortino": 1.108191932951,
+   "max_drawdown": -0.3371727197642553,
+   "calmar": 0.4242257803816714,
+   "win_rate": 0.5516965001335827,
+   "final_equity": 733071.642938144,
+   "sharpe_ci": [
+    0.29555642238233704,
+    1.3107306955815183
+   ]
+  }
+ ],
+ "curves": [
+  {
+   "date": "2012-01-03",
+   "D: sector momentum": 1.0,
+   "Equal weight of the 9 sectors (context)": 1.0,
+   "SPY": 1.0
+  },
+  {
+   "date": "2012-01-11",
+   "D: sector momentum": 0.9953564144530572,
+   "Equal weight of the 9 sectors (context)": 1.0116773036676858,
+   "SPY": 1.0133336555626993
+  },
+  {
+   "date": "2012-01-20",
+   "D: sector momentum": 0.9943181517011733,
+   "Equal weight of the 9 sectors (context)": 1.0262183894551207,
+   "SPY": 1.0349024590862002
+  },
+  {
+   "date": "2012-01-30",
+   "D: sector momentum": 0.9893796202655963,
+   "Equal weight of the 9 sectors (context)": 1.0263794314104255,
+   "SPY": 1.0303528481048088
+  },
+  {
+   "date": "2012-02-07",
+   "D: sector momentum": 1.0068354359943692,
+   "Equal weight of the 9 sectors (context)": 1.0510412723669957,
+   "SPY": 1.0571763581137754
+  },
+  {
+   "date": "2012-02-15",
+   "D: sector momentum": 1.0042614857841385,
+   "Equal weight of the 9 sectors (context)": 1.0468628921508096,
+   "SPY": 1.0553729288881226
+  },
+  {
+   "date": "2012-02-24",
+   "D: sector momentum": 1.0142817479711512,
+   "Equal weight of the 9 sectors (context)": 1.0638572781411972,
+   "SPY": 1.0739609820902498
+  },
+  {
+   "date": "2012-03-05",
+   "D: sector momentum": 1.0111665544219222,
+   "Equal weight of the 9 sectors (context)": 1.0600707008654653,
+   "SPY": 1.0725497101209696
+  },
+  {
+   "date": "2012-03-13",
+   "D: sector momentum": 1.0389345698656625,
+   "Equal weight of the 9 sectors (context)": 1.0827467752917743,
+   "SPY": 1.0985097638200298
+  },
+  {
+   "date": "2012-03-21",
+   "D: sector momentum": 1.0447277165273492,
+   "Equal weight of the 9 sectors (context)": 1.0834793430536722,
+   "SPY": 1.104505700795981
+  },
+  {
+   "date": "2012-03-29",
+   "D: sector momentum": 1.0458933280639684,
+   "Equal weight of the 9 sectors (context)": 1.083419781334749,
+   "SPY": 1.1046635983327564
+  },
+  {
+   "date": "2012-04-09",
+   "D: sector momentum": 1.025310772051648,
+   "Equal weight of the 9 sectors (context)": 1.0679626339258665,
+   "SPY": 1.0888295252488198
+  },
+  {
+   "date": "2012-04-17",
+   "D: sector momentum": 1.0365731663360727,
+   "Equal weight of the 9 sectors (context)": 1.0758959362026712,
+   "SPY": 1.095604217508837
+  },
+  {
+   "date": "2012-04-25",
+   "D: sector momentum": 1.0332762187820768,
+   "Equal weight of the 9 sectors (context)": 1.0781647115106578,
+   "SPY": 1.0964708394906295
+  },
+  {
+   "date": "2012-05-03",
+   "D: sector momentum": 1.03884744974671,
+   "Equal weight of the 9 sectors (context)": 1.0797100953801269,
+   "SPY": 1.096943219505295
+  },
+  {
+   "date": "2012-05-11",
+   "D: sector momentum": 1.0034385961832746,
+   "Equal weight of the 9 sectors (context)": 1.0540254678519256,
+   "SPY": 1.068269335672945
+  },
+  {
+   "date": "2012-05-21",
+   "D: sector momentum": 0.965419223928148,
+   "Equal weight of the 9 sectors (context)": 1.025998390722796,
+   "SPY": 1.039594911360029
+  },
+  {
+   "date": "2012-05-30",
+   "D: sector momentum": 0.9674915896816231,
+   "Equal weight of the 9 sectors (context)": 1.026293353136437,
+   "SPY": 1.0379408864051147
+  },
+  {
+   "date": "2012-06-07",
+   "D: sector momentum": 0.9677481821027581,
+   "Equal weight of the 9 sectors (context)": 1.0311278071968766,
+   "SPY": 1.0402253433344886
+  },
+  {
+   "date": "2012-06-15",
+   "D: sector momentum": 0.9872018275024421,
+   "Equal weight of the 9 sectors (context)": 1.0507830796999469,
+   "SPY": 1.062164530468704
+  },
+  {
+   "date": "2012-06-25",
+   "D: sector momentum": 0.9690352901120071,
+   "Equal weight of the 9 sectors (context)": 1.0277948740521263,
+   "SPY": 1.0398347303083049
+  },
+  {
+   "date": "2012-07-03",
+   "D: sector momentum": 1.0100281688571904,
+   "Equal weight of the 9 sectors (context)": 1.0759218727019024,
+   "SPY": 1.0880574101545641
+  },
+  {
+   "date": "2012-07-12",
+   "D: sector momentum": 0.977273721289401,
+   "Equal weight of the 9 sectors (context)": 1.0476944554526486,
+   "SPY": 1.0571757404216995
+  },
+  {
+   "date": "2012-07-20",
+   "D: sector momentum": 0.9951641025287832,
+   "Equal weight of the 9 sectors (context)": 1.0713537093808423,
+   "SPY": 1.0806142978574498
+  },
+  {
+   "date": "2012-07-30",
+   "D: sector momentum": 1.010271695388658,
+   "Equal weight of the 9 sectors (context)": 1.0864896893341192,
+   "SPY": 1.0981135915651672
+  },
+  {
+   "date": "2012-08-07",
+   "D: sector momentum": 1.0105704744697117,
+   "Equal weight of the 9 sectors (context)": 1.0963463383405905,
+   "SPY": 1.1111000269699798
+  },
+  {
+   "date": "2012-08-15",
+   "D: sector momentum": 1.014457782677487,
+   "Equal weight of the 9 sectors (context)": 1.0996518235203274,
+   "SPY": 1.1160883537479271
+  },
+  {
+   "date": "2012-08-23",
+   "D: sector momentum": 1.0048948879746218,
+   "Equal weight of the 9 sectors (context)": 1.0954810556523364,
+   "SPY": 1.1137921606691203
+  },
+  {
+   "date": "2012-08-31",
+   "D: sector momentum": 1.0068658145815492,
+   "Equal weight of the 9 sectors (context)": 1.0983959839125215,
+   "SPY": 1.1177509491803879
+  },
+  {
+   "date": "2012-09-11",
+   "D: sector momentum": 1.0152771821021982,
+   "Equal weight of the 9 sectors (context)": 1.1206020666423635,
+   "SPY": 1.1395265251261304
+  },
+  {
+   "date": "2012-09-19",
+   "D: sector momentum": 1.0353792107070876,
+   "Equal weight of the 9 sectors (context)": 1.1396337975649866,
+   "SPY": 1.1616186682605176
+  },
+  {
+   "date": "2012-09-27",
+   "D: sector momentum": 1.033929311002773,
+   "Equal weight of the 9 sectors (context)": 1.1300436519228296,
+   "SPY": 1.1514206493070993
+  },
+  {
+   "date": "2012-10-05",
+   "D: sector momentum": 1.0463060484364965,
+   "Equal weight of the 9 sectors (context)": 1.1427914716144032,
+   "SPY": 1.1633614864512714
+  },
+  {
+   "date": "2012-10-15",
+   "D: sector momentum": 1.0390665402128405,
+   "Equal weight of the 9 sectors (context)": 1.1294061428190956,
+   "SPY": 1.1469629972334339
+  },
+  {
+   "date": "2012-10-23",
+   "D: sector momentum": 1.0244363219189632,
+   "Equal weight of the 9 sectors (context)": 1.1123369197585238,
+   "SPY": 1.125787740773475
+  },
+  {
+   "date": "2012-11-02",
+   "D: sector momentum": 1.0196785826223267,
+   "Equal weight of the 9 sectors (context)": 1.113001333677794,
+   "SPY": 1.1269023661235424
+  },
+  {
+   "date": "2012-11-12",
+   "D: sector momentum": 0.9973855127472637,
+   "Equal weight of the 9 sectors (context)": 1.0866195112421808,
+   "SPY": 1.1007117588573374
+  },
+  {
+   "date": "2012-11-20",
+   "D: sector momentum": 1.0063694811426345,
+   "Equal weight of the 9 sectors (context)": 1.0941250643513105,
+   "SPY": 1.1080355021608796
+  },
+  {
+   "date": "2012-11-29",
+   "D: sector momentum": 1.0222850958977467,
+   "Equal weight of the 9 sectors (context)": 1.1162059295366635,
+   "SPY": 1.131360018197208
+  },
+  {
+   "date": "2012-12-07",
+   "D: sector momentum": 1.0341207394529317,
+   "Equal weight of the 9 sectors (context)": 1.1195189841072073,
+   "SPY": 1.1336686423290323
+  },
+  {
+   "date": "2012-12-17",
+   "D: sector momentum": 1.045061458346827,
+   "Equal weight of the 9 sectors (context)": 1.1308036513990696,
+   "SPY": 1.144494776911627
+  },
+  {
+   "date": "2012-12-26",
+   "D: sector momentum": 1.0408096349045617,
+   "Equal weight of the 9 sectors (context)": 1.1248799524877686,
+   "SPY": 1.1364180669681667
+  },
+  {
+   "date": "2013-01-04",
+   "D: sector momentum": 1.0752138061632275,
+   "Equal weight of the 9 sectors (context)": 1.161766892817248,
+   "SPY": 1.1734562736165872
+  },
+  {
+   "date": "2013-01-14",
+   "D: sector momentum": 1.0765036934154364,
+   "Equal weight of the 9 sectors (context)": 1.1655475930653951,
+   "SPY": 1.1782667822883277
+  },
+  {
+   "date": "2013-01-23",
+   "D: sector momentum": 1.1002235818851354,
+   "Equal weight of the 9 sectors (context)": 1.1852246114458533,
+   "SPY": 1.1975082764947231
+  },
+  {
+   "date": "2013-01-31",
+   "D: sector momentum": 1.109745177468956,
+   "Equal weight of the 9 sectors (context)": 1.1913340360305522,
+   "SPY": 1.2001534655961332
+  },
+  {
+   "date": "2013-02-08",
+   "D: sector momentum": 1.120242754239336,
+   "Equal weight of the 9 sectors (context)": 1.2060556416916954,
+   "SPY": 1.2169894352263757
+  },
+  {
+   "date": "2013-02-19",
+   "D: sector momentum": 1.128376125124982,
+   "Equal weight of the 9 sectors (context)": 1.2169911102952435,
+   "SPY": 1.2286138596049212
+  },
+  {
+   "date": "2013-02-27",
+   "D: sector momentum": 1.1113061573077079,
+   "Equal weight of the 9 sectors (context)": 1.2066060603146906,
+   "SPY": 1.2178711906640154
+  },
+  {
+   "date": "2013-03-07",
+   "D: sector momentum": 1.1376875487019993,
+   "Equal weight of the 9 sectors (context)": 1.2294066160178974,
+   "SPY": 1.240880220472831
+  },
+  {
+   "date": "2013-03-15",
+   "D: sector momentum": 1.1533218485427754,
+   "Equal weight of the 9 sectors (context)": 1.2452720784153042,
+   "SPY": 1.2548543455062153
+  },
+  {
+   "date": "2013-03-25",
+   "D: sector momentum": 1.1467414782913916,
+   "Equal weight of the 9 sectors (context)": 1.2369257986372044,
+   "SPY": 1.2477677187481186
+  },
+  {
+   "date": "2013-04-03",
+   "D: sector momentum": 1.1569697783707822,
+   "Equal weight of the 9 sectors (context)": 1.2392444887105323,
+   "SPY": 1.2500227580924013
+  },
+  {
+   "date": "2013-04-11",
+   "D: sector momentum": 1.192264775945707,
+   "Equal weight of the 9 sectors (context)": 1.2731633013102215,
+   "SPY": 1.28191196081176
+  },
+  {
+   "date": "2013-04-19",
+   "D: sector momentum": 1.1651203086571056,
+   "Equal weight of the 9 sectors (context)": 1.2456545091619895,
+   "SPY": 1.2520360482006725
+  },
+  {
+   "date": "2013-04-29",
+   "D: sector momentum": 1.187904139675917,
+   "Equal weight of the 9 sectors (context)": 1.2764384783070344,
+   "SPY": 1.2827967274982672
+  },
+  {
+   "date": "2013-05-07",
+   "D: sector momentum": 1.2049825185130418,
+   "Equal weight of the 9 sectors (context)": 1.2992648798254665,
+   "SPY": 1.3093714620238643
+  },
+  {
+   "date": "2013-05-15",
+   "D: sector momentum": 1.2382538337370443,
+   "Equal weight of the 9 sectors (context)": 1.3236314245419945,
+   "SPY": 1.3377170425181368
+  },
+  {
+   "date": "2013-05-23",
+   "D: sector momentum": 1.2230766409595482,
+   "Equal weight of the 9 sectors (context)": 1.3158235642358065,
+   "SPY": 1.3323215022394785
+  },
+  {
+   "date": "2013-06-03",
+   "D: sector momentum": 1.2141063855767935,
+   "Equal weight of the 9 sectors (context)": 1.3023692091726577,
+   "SPY": 1.323463334609122
+  },
+  {
+   "date": "2013-06-11",
+   "D: sector momentum": 1.2094665315575683,
+   "Equal weight of the 9 sectors (context)": 1.2919896149583554,
+   "SPY": 1.313397424548331
+  },
+  {
+   "date": "2013-06-19",
+   "D: sector momentum": 1.2111387699645113,
+   "Equal weight of the 9 sectors (context)": 1.2954377381142066,
+   "SPY": 1.3162159534884015
+  },
+  {
+   "date": "2013-06-27",
+   "D: sector momentum": 1.2098255137865401,
+   "Equal weight of the 9 sectors (context)": 1.2833248027352806,
+   "SPY": 1.3039949157765245
+  },
+  {
+   "date": "2013-07-08",
+   "D: sector momentum": 1.237449801950566,
+   "Equal weight of the 9 sectors (context)": 1.3030143840447348,
+   "SPY": 1.327228322231731
+  },
+  {
+   "date": "2013-07-16",
+   "D: sector momentum": 1.2618915677800142,
+   "Equal weight of the 9 sectors (context)": 1.3331994279130772,
+   "SPY": 1.356128744632735
+  },
+  {
+   "date": "2013-07-24",
+   "D: sector momentum": 1.2754457410276119,
+   "Equal weight of the 9 sectors (context)": 1.3415671991541815,
+   "SPY": 1.3642243713960047
+  },
+  {
+   "date": "2013-08-01",
+   "D: sector momentum": 1.293133948199716,
+   "Equal weight of the 9 sectors (context)": 1.3608407623699446,
+   "SPY": 1.3815483177658165
+  },
+  {
+   "date": "2013-08-09",
+   "D: sector momentum": 1.2797330867455532,
+   "Equal weight of the 9 sectors (context)": 1.3520209018167697,
+   "SPY": 1.3706193374526667
+  },
+  {
+   "date": "2013-08-19",
+   "D: sector momentum": 1.2382655400887213,
+   "Equal weight of the 9 sectors (context)": 1.3129565992161876,
+   "SPY": 1.3338665045430833
+  },
+  {
+   "date": "2013-08-27",
+   "D: sector momentum": 1.2252966106102532,
+   "Equal weight of the 9 sectors (context)": 1.3052536456548771,
+   "SPY": 1.322208956426994
+  },
+  {
+   "date": "2013-09-05",
+   "D: sector momentum": 1.2510739249933576,
+   "Equal weight of the 9 sectors (context)": 1.3223333642890684,
+   "SPY": 1.343500030151091
+  },
+  {
+   "date": "2013-09-13",
+   "D: sector momentum": 1.278606767774064,
+   "Equal weight of the 9 sectors (context)": 1.3502048367418371,
+   "SPY": 1.3707808639303856
+  },
+  {
+   "date": "2013-09-23",
+   "D: sector momentum": 1.283830914894426,
+   "Equal weight of the 9 sectors (context)": 1.3637730917417914,
+   "SPY": 1.382343905158938
+  },
+  {
+   "date": "2013-10-01",
+   "D: sector momentum": 1.2868221752259759,
+   "Equal weight of the 9 sectors (context)": 1.3580871444151614,
+   "SPY": 1.37754382004097
+  },
+  {
+   "date": "2013-10-09",
+   "D: sector momentum": 1.2506521943084536,
+   "Equal weight of the 9 sectors (context)": 1.330852869750113,
+   "SPY": 1.3471200145589992
+  },
+  {
+   "date": "2013-10-17",
+   "D: sector momentum": 1.3125191293408116,
+   "Equal weight of the 9 sectors (context)": 1.3909848386458596,
+   "SPY": 1.409106804133005
+  },
+  {
+   "date": "2013-10-25",
+   "D: sector momentum": 1.3383662560641825,
+   "Equal weight of the 9 sectors (context)": 1.4135437106761792,
+   "SPY": 1.4313149961660587
+  },
+  {
+   "date": "2013-11-04",
+   "D: sector momentum": 1.3392550178703704,
+   "Equal weight of the 9 sectors (context)": 1.4181617077044013,
+   "SPY": 1.438473120781883
+  },
+  {
+   "date": "2013-11-12",
+   "D: sector momentum": 1.3385002333753955,
+   "Equal weight of the 9 sectors (context)": 1.4157972841332418,
+   "SPY": 1.439530918461013
+  },
+  {
+   "date": "2013-11-20",
+   "D: sector momentum": 1.3524296319424085,
+   "Equal weight of the 9 sectors (context)": 1.4266507784831088,
+   "SPY": 1.4518148063415626
+  },
+  {
+   "date": "2013-11-29",
+   "D: sector momentum": 1.3809583166792894,
+   "Equal weight of the 9 sectors (context)": 1.441214824359317,
+   "SPY": 1.4723963062940388
+  },
+  {
+   "date": "2013-12-09",
+   "D: sector momentum": 1.3785243760833301,
+   "Equal weight of the 9 sectors (context)": 1.4436593906185868,
+   "SPY": 1.4756498448782127
+  },
+  {
+   "date": "2013-12-17",
+   "D: sector momentum": 1.3598499981748409,
+   "Equal weight of the 9 sectors (context)": 1.4236120385866382,
+   "SPY": 1.4532787365602708
+  },
+  {
+   "date": "2013-12-26",
+   "D: sector momentum": 1.4104824117058639,
+   "Equal weight of the 9 sectors (context)": 1.469806097132003,
+   "SPY": 1.50378108622232
+  },
+  {
+   "date": "2014-01-06",
+   "D: sector momentum": 1.3945670076458432,
+   "Equal weight of the 9 sectors (context)": 1.457296115525777,
+   "SPY": 1.4915127950666747
+  },
+  {
+   "date": "2014-01-14",
+   "D: sector momentum": 1.3979284568790733,
+   "Equal weight of the 9 sectors (context)": 1.4673104899974438,
+   "SPY": 1.5022272818066402
+  },
+  {
+   "date": "2014-01-23",
+   "D: sector momentum": 1.3823972739957702,
+   "Equal weight of the 9 sectors (context)": 1.4612170931345798,
+   "SPY": 1.4950294704749711
+  },
+  {
+   "date": "2014-01-31",
+   "D: sector momentum": 1.345815002689565,
+   "Equal weight of the 9 sectors (context)": 1.4305057184858425,
+   "SPY": 1.4573246196541703
+  },
+  {
+   "date": "2014-02-10",
+   "D: sector momentum": 1.3552075016737244,
+   "Equal weight of the 9 sectors (context)": 1.4451537745998595,
+   "SPY": 1.4722926884483893
+  },
+  {
+   "date": "2014-02-19",
+   "D: sector momentum": 1.3842262407667127,
+   "Equal weight of the 9 sectors (context)": 1.472233438137398,
+   "SPY": 1.4969106516906145
+  },
+  {
+   "date": "2014-02-27",
+   "D: sector momentum": 1.4068965953453294,
+   "Equal weight of the 9 sectors (context)": 1.493887608716128,
+   "SPY": 1.5198117398092532
+  },
+  {
+   "date": "2014-03-07",
+   "D: sector momentum": 1.417559245583901,
+   "Equal weight of the 9 sectors (context)": 1.5120010908497183,
+   "SPY": 1.5397687530734958
+  },
+  {
+   "date": "2014-03-17",
+   "D: sector momentum": 1.3998836687101888,
+   "Equal weight of the 9 sectors (context)": 1.5019163232616035,
+   "SPY": 1.5239830143944595
+  },
+  {
+   "date": "2014-03-25",
+   "D: sector momentum": 1.3972884399275158,
+   "Equal weight of the 9 sectors (context)": 1.5062409007613333,
+   "SPY": 1.530544602888462
+  },
+  {
+   "date": "2014-04-02",
+   "D: sector momentum": 1.4209488837032613,
+   "Equal weight of the 9 sectors (context)": 1.5270951324793005,
+   "SPY": 1.551657935717862
+  },
+  {
+   "date": "2014-04-10",
+   "D: sector momentum": 1.3677541538692701,
+   "Equal weight of the 9 sectors (context)": 1.4890586387955829,
+   "SPY": 1.504667474350525
+  },
+  {
+   "date": "2014-04-21",
+   "D: sector momentum": 1.3989811215205794,
+   "Equal weight of the 9 sectors (context)": 1.5217107698159835,
+   "SPY": 1.5365417752485648
+  },
+  {
+   "date": "2014-04-29",
+   "D: sector momentum": 1.4031886664088455,
+   "Equal weight of the 9 sectors (context)": 1.5282686402135623,
+   "SPY": 1.5423749503626463
+  },
+  {
+   "date": "2014-05-07",
+   "D: sector momentum": 1.4123568310196928,
+   "Equal weight of the 9 sectors (context)": 1.5324902362026964,
+   "SPY": 1.5434430943840396
+  },
+  {
+   "date": "2014-05-15",
+   "D: sector momentum": 1.3994898501641853,
+   "Equal weight of the 9 sectors (context)": 1.5233846417490708,
+   "SPY": 1.539499284905601
+  },
+  {
+   "date": "2014-05-23",
+   "D: sector momentum": 1.4100197661882619,
+   "Equal weight of the 9 sectors (context)": 1.543629445035798,
+   "SPY": 1.5637342790610758
+  },
+  {
+   "date": "2014-06-03",
+   "D: sector momentum": 1.4336603563730022,
+   "Equal weight of the 9 sectors (context)": 1.5656930691561517,
+   "SPY": 1.5838605399539785
+  },
+  {
+   "date": "2014-06-11",
+   "D: sector momentum": 1.4357176771327271,
+   "Equal weight of the 9 sectors (context)": 1.5776097872816681,
+   "SPY": 1.6012765224430252
+  },
+  {
+   "date": "2014-06-19",
+   "D: sector momentum": 1.4756140765440668,
+   "Equal weight of the 9 sectors (context)": 1.5967909492157937,
+   "SPY": 1.6140919343544602
+  },
+  {
+   "date": "2014-06-27",
+   "D: sector momentum": 1.4792447800024722,
+   "Equal weight of the 9 sectors (context)": 1.5984951887450087,
+   "SPY": 1.6163786304176073
+  },
+  {
+   "date": "2014-07-08",
+   "D: sector momentum": 1.4620558016226965,
+   "Equal weight of the 9 sectors (context)": 1.5971621449694051,
+   "SPY": 1.6198455816138335
+  },
+  {
+   "date": "2014-07-16",
+   "D: sector momentum": 1.4615925568016217,
+   "Equal weight of the 9 sectors (context)": 1.6068064951709191,
+   "SPY": 1.6340432339670048
+  },
+  {
+   "date": "2014-07-24",
+   "D: sector momentum": 1.4715027274373336,
+   "Equal weight of the 9 sectors (context)": 1.610446037414273,
+   "SPY": 1.639738200479215
+  },
+  {
+   "date": "2014-08-01",
+   "D: sector momentum": 1.424017502487244,
+   "Equal weight of the 9 sectors (context)": 1.5596714897669193,
+   "SPY": 1.5889737949541756
+  },
+  {
+   "date": "2014-08-11",
+   "D: sector momentum": 1.421376081153557,
+   "Equal weight of the 9 sectors (context)": 1.5701024891972883,
+   "SPY": 1.5997046505341392
+  },
+  {
+   "date": "2014-08-19",
+   "D: sector momentum": 1.4495770906608048,
+   "Equal weight of the 9 sectors (context)": 1.6073043373655986,
+   "SPY": 1.6375920293632218
+  },
+  {
+   "date": "2014-08-27",
+   "D: sector momentum": 1.4569146744536852,
+   "Equal weight of the 9 sectors (context)": 1.62062479551638,
+   "SPY": 1.6529452291664557
+  },
+  {
+   "date": "2014-09-05",
+   "D: sector momentum": 1.458050683986312,
+   "Equal weight of the 9 sectors (context)": 1.6300209882321788,
+   "SPY": 1.6600446730351166
+  },
+  {
+   "date": "2014-09-15",
+   "D: sector momentum": 1.4262576048124258,
+   "Equal weight of the 9 sectors (context)": 1.6075350153152794,
+   "SPY": 1.6424623769547666
+  },
+  {
+   "date": "2014-09-23",
+   "D: sector momentum": 1.421429950074483,
+   "Equal weight of the 9 sectors (context)": 1.6066873718709143,
+   "SPY": 1.642095622284995
+  },
+  {
+   "date": "2014-10-01",
+   "D: sector momentum": 1.3988666957318168,
+   "Equal weight of the 9 sectors (context)": 1.5785624961043225,
+   "SPY": 1.611742851391696
+  },
+  {
+   "date": "2014-10-09",
+   "D: sector momentum": 1.3977703510367683,
+   "Equal weight of the 9 sectors (context)": 1.5622742700622259,
+   "SPY": 1.5983912827588098
+  },
+  {
+   "date": "2014-10-17",
+   "D: sector momentum": 1.3572646317770545,
+   "Equal weight of the 9 sectors (context)": 1.5375063242749298,
+   "SPY": 1.5629805403060613
+  },
+  {
+   "date": "2014-10-27",
+   "D: sector momentum": 1.421197900723733,
+   "Equal weight of the 9 sectors (context)": 1.5924641584886783,
+   "SPY": 1.6267536953621367
+  },
+  {
+   "date": "2014-11-04",
+   "D: sector momentum": 1.463574227967161,
+   "Equal weight of the 9 sectors (context)": 1.6284727830956571,
+   "SPY": 1.6674721113958162
+  },
+  {
+   "date": "2014-11-12",
+   "D: sector momentum": 1.4762436898994842,
+   "Equal weight of the 9 sectors (context)": 1.6541969017243388,
+   "SPY": 1.6914393360366031
+  },
+  {
+   "date": "2014-11-20",
+   "D: sector momentum": 1.4821337455290597,
+   "Equal weight of the 9 sectors (context)": 1.6676625521608748,
+   "SPY": 1.704873984253631
+  },
+  {
+   "date": "2014-12-01",
+   "D: sector momentum": 1.50017362743334,
+   "Equal weight of the 9 sectors (context)": 1.6602823181925326,
+   "SPY": 1.7063666371538457
+  },
+  {
+   "date": "2014-12-09",
+   "D: sector momentum": 1.503392266300797,
+   "Equal weight of the 9 sectors (context)": 1.6647358473862435,
+   "SPY": 1.7122549412856576
+  },
+  {
+   "date": "2014-12-17",
+   "D: sector momentum": 1.4700693640152454,
+   "Equal weight of the 9 sectors (context)": 1.6313588577125386,
+   "SPY": 1.6734438039578081
+  },
+  {
+   "date": "2014-12-26",
+   "D: sector momentum": 1.5162998204898726,
+   "Equal weight of the 9 sectors (context)": 1.6967917666613455,
+   "SPY": 1.7381322242466144
+  },
+  {
+   "date": "2015-01-06",
+   "D: sector momentum": 1.472294325359019,
+   "Equal weight of the 9 sectors (context)": 1.627166791235992,
+   "SPY": 1.6662518607008552
+  },
+  {
+   "date": "2015-01-14",
+   "D: sector momentum": 1.5033861271961066,
+   "Equal weight of the 9 sectors (context)": 1.6362199056485833,
+   "SPY": 1.6749244118625526
+  },
+  {
+   "date": "2015-01-23",
+   "D: sector momentum": 1.534074718494583,
+   "Equal weight of the 9 sectors (context)": 1.672451909699435,
+   "SPY": 1.7091964389742929
+  },
+  {
+   "date": "2015-02-02",
+   "D: sector momentum": 1.50760265711276,
+   "Equal weight of the 9 sectors (context)": 1.6539761189208915,
+   "SPY": 1.6837635854615902
+  },
+  {
+   "date": "2015-02-10",
+   "D: sector momentum": 1.503128778757042,
+   "Equal weight of the 9 sectors (context)": 1.6883993434186026,
+   "SPY": 1.7245396012813012
+  },
+  {
+   "date": "2015-02-19",
+   "D: sector momentum": 1.4998439558852301,
+   "Equal weight of the 9 sectors (context)": 1.7094136471368757,
+   "SPY": 1.750973424802197
+  },
+  {
+   "date": "2015-02-27",
+   "D: sector momentum": 1.5067075859674046,
+   "Equal weight of the 9 sectors (context)": 1.7102268262010623,
+   "SPY": 1.7566443013234663
+  },
+  {
+   "date": "2015-03-09",
+   "D: sector momentum": 1.4813902245946653,
+   "Equal weight of the 9 sectors (context)": 1.6837673719719384,
+   "SPY": 1.7374652712281957
+  },
+  {
+   "date": "2015-03-17",
+   "D: sector momentum": 1.4840643582143065,
+   "Equal weight of the 9 sectors (context)": 1.6791488287259777,
+   "SPY": 1.7341300428670494
+  },
+  {
+   "date": "2015-03-25",
+   "D: sector momentum": 1.4836391878452082,
+   "Equal weight of the 9 sectors (context)": 1.6740568735777581,
+   "SPY": 1.7234430434244394
+  },
+  {
+   "date": "2015-04-02",
+   "D: sector momentum": 1.4884083392383383,
+   "Equal weight of the 9 sectors (context)": 1.6832109658793408,
+   "SPY": 1.7291389364747622
+  },
+  {
+   "date": "2015-04-13",
+   "D: sector momentum": 1.5059664142576379,
+   "Equal weight of the 9 sectors (context)": 1.7013178042899293,
+   "SPY": 1.7513350835123458
+  },
+  {
+   "date": "2015-04-21",
+   "D: sector momentum": 1.5086510816320309,
+   "Equal weight of the 9 sectors (context)": 1.7071947363185271,
+   "SPY": 1.7556068874828243
+  },
+  {
+   "date": "2015-04-29",
+   "D: sector momentum": 1.4905165661156885,
+   "Equal weight of the 9 sectors (context)": 1.715387011969006,
+   "SPY": 1.7637317001966573
+  },
+  {
+   "date": "2015-05-07",
+   "D: sector momentum": 1.483991119530976,
+   "Equal weight of the 9 sectors (context)": 1.7006708363864105,
+   "SPY": 1.7494926624744345
+  },
+  {
+   "date": "2015-05-15",
+   "D: sector momentum": 1.5100368810851135,
+   "Equal weight of the 9 sectors (context)": 1.7278570472324963,
+   "SPY": 1.7793948269987263
+  },
+  {
+   "date": "2015-05-26",
+   "D: sector momentum": 1.498461732063436,
+   "Equal weight of the 9 sectors (context)": 1.7105598519307126,
+   "SPY": 1.7648206913255957
+  },
+  {
+   "date": "2015-06-03",
+   "D: sector momentum": 1.5117500164064688,
+   "Equal weight of the 9 sectors (context)": 1.714158938805428,
+   "SPY": 1.7750391713290112
+  },
+  {
+   "date": "2015-06-11",
+   "D: sector momentum": 1.5075777619475297,
+   "Equal weight of the 9 sectors (context)": 1.7088943347995844,
+   "SPY": 1.7726099428194642
+  },
+  {
+   "date": "2015-06-19",
+   "D: sector momentum": 1.512894482383087,
+   "Equal weight of the 9 sectors (context)": 1.7078037837155946,
+   "SPY": 1.7743308329415413
+  },
+  {
+   "date": "2015-06-29",
+   "D: sector momentum": 1.4801394386792321,
+   "Equal weight of the 9 sectors (context)": 1.666628730727394,
+   "SPY": 1.7289645928864803
+  },
+  {
+   "date": "2015-07-08",
+   "D: sector momentum": 1.4741585517398932,
+   "Equal weight of the 9 sectors (context)": 1.662362914821943,
+   "SPY": 1.7214735322420127
+  },
+  {
+   "date": "2015-07-16",
+   "D: sector momentum": 1.5373807082953481,
+   "Equal weight of the 9 sectors (context)": 1.7149625788029028,
+   "SPY": 1.7868713718794211
+  },
+  {
+   "date": "2015-07-24",
+   "D: sector momentum": 1.5143155715247678,
+   "Equal weight of the 9 sectors (context)": 1.6678879034995113,
+   "SPY": 1.7506803299124174
+  },
+  {
+   "date": "2015-08-03",
+   "D: sector momentum": 1.5324420451299041,
+   "Equal weight of the 9 sectors (context)": 1.6878816379897166,
+   "SPY": 1.765745839631532
+  },
+  {
+   "date": "2015-08-11",
+   "D: sector momentum": 1.510258365744451,
+   "Equal weight of the 9 sectors (context)": 1.683607999047557,
+   "SPY": 1.7563192408687847
+  },
+  {
+   "date": "2015-08-19",
+   "D: sector momentum": 1.5152349423763631,
+   "Equal weight of the 9 sectors (context)": 1.6821326948487714,
+   "SPY": 1.7533734673611814
+  },
+  {
+   "date": "2015-08-27",
+   "D: sector momentum": 1.4429631291537237,
+   "Equal weight of the 9 sectors (context)": 1.6071556479366294,
+   "SPY": 1.677201996967587
+  },
+  {
+   "date": "2015-09-04",
+   "D: sector momentum": 1.405714221999767,
+   "Equal weight of the 9 sectors (context)": 1.5551756739562472,
+   "SPY": 1.6209771934959727
+  },
+  {
+   "date": "2015-09-15",
+   "D: sector momentum": 1.4123539981678292,
+   "Equal weight of the 9 sectors (context)": 1.5947768277416032,
+   "SPY": 1.6703842206853103
+  },
+  {
+   "date": "2015-09-23",
+   "D: sector momentum": 1.4079557590103509,
+   "Equal weight of the 9 sectors (context)": 1.564644057715992,
+   "SPY": 1.6379505996129922
+  },
+  {
+   "date": "2015-10-01",
+   "D: sector momentum": 1.4073378316609475,
+   "Equal weight of the 9 sectors (context)": 1.5577046276373796,
+   "SPY": 1.6255133696747237
+  },
+  {
+   "date": "2015-10-09",
+   "D: sector momentum": 1.4172937191646566,
+   "Equal weight of the 9 sectors (context)": 1.6434013697237955,
+   "SPY": 1.7033498290575702
+  },
+  {
+   "date": "2015-10-19",
+   "D: sector momentum": 1.4231249827468486,
+   "Equal weight of the 9 sectors (context)": 1.65296716583806,
+   "SPY": 1.720608763336446
+  },
+  {
+   "date": "2015-10-27",
+   "D: sector momentum": 1.4302596179413025,
+   "Equal weight of the 9 sectors (context)": 1.668921643305533,
+   "SPY": 1.7479368505595083
+  },
+  {
+   "date": "2015-11-04",
+   "D: sector momentum": 1.435915483598214,
+   "Equal weight of the 9 sectors (context)": 1.7004271995728726,
+   "SPY": 1.7797479924428372
+  },
+  {
+   "date": "2015-11-12",
+   "D: sector momentum": 1.4022031056078537,
+   "Equal weight of the 9 sectors (context)": 1.6499197965780172,
+   "SPY": 1.7330463021207518
+  },
+  {
+   "date": "2015-11-20",
+   "D: sector momentum": 1.4290485682750482,
+   "Equal weight of the 9 sectors (context)": 1.6865934002333989,
+   "SPY": 1.7708644994373892
+  },
+  {
+   "date": "2015-12-01",
+   "D: sector momentum": 1.440180410588044,
+   "Equal weight of the 9 sectors (context)": 1.6986410339989817,
+   "SPY": 1.7824553368093348
+  },
+  {
+   "date": "2015-12-09",
+   "D: sector momentum": 1.421438276150858,
+   "Equal weight of the 9 sectors (context)": 1.6532433761733332,
+   "SPY": 1.7372764118761403
+  },
+  {
+   "date": "2015-12-17",
+   "D: sector momentum": 1.4192688207932984,
+   "Equal weight of the 9 sectors (context)": 1.6434452537767472,
+   "SPY": 1.733215395326394
+  },
+  {
+   "date": "2015-12-28",
+   "D: sector momentum": 1.427763823185664,
+   "Equal weight of the 9 sectors (context)": 1.659204995893944,
+   "SPY": 1.7465093641732483
+  },
+  {
+   "date": "2016-01-06",
+   "D: sector momentum": 1.3894353404794673,
+   "Equal weight of the 9 sectors (context)": 1.6097592234483231,
+   "SPY": 1.6921249742403013
+  },
+  {
+   "date": "2016-01-14",
+   "D: sector momentum": 1.3720529122541212,
+   "Equal weight of the 9 sectors (context)": 1.5552287501092508,
+   "SPY": 1.6334854580229121
+  },
+  {
+   "date": "2016-01-25",
+   "D: sector momentum": 1.3597679407270242,
+   "Equal weight of the 9 sectors (context)": 1.5183747852045162,
+   "SPY": 1.596973988291793
+  },
+  {
+   "date": "2016-02-02",
+   "D: sector momentum": 1.4087253695361273,
+   "Equal weight of the 9 sectors (context)": 1.5517229920123445,
+   "SPY": 1.6184214925339864
+  },
+  {
+   "date": "2016-02-10",
+   "D: sector momentum": 1.408872186185258,
+   "Equal weight of the 9 sectors (context)": 1.527881755230372,
+   "SPY": 1.576803253569461
+  },
+  {
+   "date": "2016-02-19",
+   "D: sector momentum": 1.4155443382145474,
+   "Equal weight of the 9 sectors (context)": 1.576308735217007,
+   "SPY": 1.6340810676066209
+  },
+  {
+   "date": "2016-02-29",
+   "D: sector momentum": 1.4173552559746543,
+   "Equal weight of the 9 sectors (context)": 1.590772457850718,
+   "SPY": 1.6473582043444202
+  },
+  {
+   "date": "2016-03-08",
+   "D: sector momentum": 1.4367935787463875,
+   "Equal weight of the 9 sectors (context)": 1.6352635716565638,
+   "SPY": 1.688550544622954
+  },
+  {
+   "date": "2016-03-16",
+   "D: sector momentum": 1.4752703597935095,
+   "Equal weight of the 9 sectors (context)": 1.6787560947409206,
+   "SPY": 1.7305940645813953
+  },
+  {
+   "date": "2016-03-24",
+   "D: sector momentum": 1.4798974333497201,
+   "Equal weight of the 9 sectors (context)": 1.684214329879309,
+   "SPY": 1.7376380705862888
+  },
+  {
+   "date": "2016-04-04",
+   "D: sector momentum": 1.5080843298717634,
+   "Equal weight of the 9 sectors (context)": 1.702497024096075,
+   "SPY": 1.7644142499399773
+  },
+  {
+   "date": "2016-04-12",
+   "D: sector momentum": 1.5068668493123512,
+   "Equal weight of the 9 sectors (context)": 1.7074048905787056,
+   "SPY": 1.7615912427323603
+  },
+  {
+   "date": "2016-04-20",
+   "D: sector momentum": 1.5096279336224403,
+   "Equal weight of the 9 sectors (context)": 1.7409663699654148,
+   "SPY": 1.7973502090926181
+  },
+  {
+   "date": "2016-04-28",
+   "D: sector momentum": 1.5120618373583952,
+   "Equal weight of the 9 sectors (context)": 1.73318732855742,
+   "SPY": 1.7746798289641426
+  },
+  {
+   "date": "2016-05-06",
+   "D: sector momentum": 1.5135381569762754,
+   "Equal weight of the 9 sectors (context)": 1.7164896211360086,
+   "SPY": 1.7598797724144333
+  },
+  {
+   "date": "2016-05-16",
+   "D: sector momentum": 1.5294524667274547,
+   "Equal weight of the 9 sectors (context)": 1.727475248446517,
+   "SPY": 1.768947646504389
+  },
+  {
+   "date": "2016-05-24",
+   "D: sector momentum": 1.5131979430980629,
+   "Equal weight of the 9 sectors (context)": 1.7288747797109314,
+   "SPY": 1.778273098189789
+  },
+  {
+   "date": "2016-06-02",
+   "D: sector momentum": 1.5300103893786356,
+   "Equal weight of the 9 sectors (context)": 1.7525732525775002,
+   "SPY": 1.8042790155254487
+  },
+  {
+   "date": "2016-06-10",
+   "D: sector momentum": 1.5569975590307723,
+   "Equal weight of the 9 sectors (context)": 1.7552157337959096,
+   "SPY": 1.7970934036122688
+  },
+  {
+   "date": "2016-06-20",
+   "D: sector momentum": 1.5571071798372198,
+   "Equal weight of the 9 sectors (context)": 1.750684830033774,
+   "SPY": 1.7873486934306881
+  },
+  {
+   "date": "2016-06-28",
+   "D: sector momentum": 1.534584445525208,
+   "Equal weight of the 9 sectors (context)": 1.7130575059588868,
+   "SPY": 1.7473617792373055
+  },
+  {
+   "date": "2016-07-07",
+   "D: sector momentum": 1.5632317032925327,
+   "Equal weight of the 9 sectors (context)": 1.7604014610388565,
+   "SPY": 1.8017954301132653
+  },
+  {
+   "date": "2016-07-15",
+   "D: sector momentum": 1.5870624808547538,
+   "Equal weight of the 9 sectors (context)": 1.8146055568106658,
+   "SPY": 1.8559701135866127
+  },
+  {
+   "date": "2016-07-25",
+   "D: sector momentum": 1.5738890136354897,
+   "Equal weight of the 9 sectors (context)": 1.8148651647551655,
+   "SPY": 1.8630215318964107
+  },
+  {
+   "date": "2016-08-02",
+   "D: sector momentum": 1.5462534522970752,
+   "Equal weight of the 9 sectors (context)": 1.8004068237285136,
+   "SPY": 1.853562349876686
+  },
+  {
+   "date": "2016-08-10",
+   "D: sector momentum": 1.5481572500850862,
+   "Equal weight of the 9 sectors (context)": 1.8139146771099661,
+   "SPY": 1.871535027348692
+  },
+  {
+   "date": "2016-08-18",
+   "D: sector momentum": 1.5581848725645915,
+   "Equal weight of the 9 sectors (context)": 1.8310988731394147,
+   "SPY": 1.8820257551343424
+  },
+  {
+   "date": "2016-08-26",
+   "D: sector momentum": 1.5355835257932204,
+   "Equal weight of the 9 sectors (context)": 1.8107736671066867,
+   "SPY": 1.868525477134303
+  },
+  {
+   "date": "2016-09-06",
+   "D: sector momentum": 1.5550269244212882,
+   "Equal weight of the 9 sectors (context)": 1.8270153880550517,
+   "SPY": 1.8834876778538059
+  },
+  {
+   "date": "2016-09-14",
+   "D: sector momentum": 1.5039429246299267,
+   "Equal weight of the 9 sectors (context)": 1.7716117702821481,
+   "SPY": 1.8329247943683673
+  },
+  {
+   "date": "2016-09-22",
+   "D: sector momentum": 1.537832797488652,
+   "Equal weight of the 9 sectors (context)": 1.8163405348223849,
+   "SPY": 1.8770131839424347
+  },
+  {
+   "date": "2016-09-30",
+   "D: sector momentum": 1.5539216900617487,
+   "Equal weight of the 9 sectors (context)": 1.8094910248070297,
+   "SPY": 1.8694080046870356
+  },
+  {
+   "date": "2016-10-10",
+   "D: sector momentum": 1.5573849512205555,
+   "Equal weight of the 9 sectors (context)": 1.8030184029607903,
+   "SPY": 1.8681977914883
+  },
+  {
+   "date": "2016-10-18",
+   "D: sector momentum": 1.534438364356198,
+   "Equal weight of the 9 sectors (context)": 1.7855976540998755,
+   "SPY": 1.847023461566455
+  },
+  {
+   "date": "2016-10-26",
+   "D: sector momentum": 1.534049617615864,
+   "Equal weight of the 9 sectors (context)": 1.7877080151159201,
+   "SPY": 1.8472830466611436
+  },
+  {
+   "date": "2016-11-03",
+   "D: sector momentum": 1.5023562494005211,
+   "Equal weight of the 9 sectors (context)": 1.752824086095932,
+   "SPY": 1.8044149077820377
+  },
+  {
+   "date": "2016-11-11",
+   "D: sector momentum": 1.5716016848618672,
+   "Equal weight of the 9 sectors (context)": 1.80997876744617,
+   "SPY": 1.8704448008356036
+  },
+  {
+   "date": "2016-11-21",
+   "D: sector momentum": 1.6229116634655776,
+   "Equal weight of the 9 sectors (context)": 1.8427060530582071,
+   "SPY": 1.9026813781358678
+  },
+  {
+   "date": "2016-11-30",
+   "D: sector momentum": 1.6380477124806687,
+   "Equal weight of the 9 sectors (context)": 1.8514166196452388,
+   "SPY": 1.9046700377726327
+  },
+  {
+   "date": "2016-12-08",
+   "D: sector momentum": 1.6784237333472953,
+   "Equal weight of the 9 sectors (context)": 1.891378729359147,
+   "SPY": 1.945895270154182
+  },
+  {
+   "date": "2016-12-16",
+   "D: sector momentum": 1.6706034696762337,
+   "Equal weight of the 9 sectors (context)": 1.9017948861977354,
+   "SPY": 1.9564079260085097
+  },
+  {
+   "date": "2016-12-27",
+   "D: sector momentum": 1.681324792471761,
+   "Equal weight of the 9 sectors (context)": 1.9102022552409959,
+   "SPY": 1.9671020289099868
+  },
+  {
+   "date": "2017-01-05",
+   "D: sector momentum": 1.6708619691646729,
+   "Equal weight of the 9 sectors (context)": 1.9093090201065563,
+   "SPY": 1.9682316332928826
+  },
+  {
+   "date": "2017-01-13",
+   "D: sector momentum": 1.6685964318266444,
+   "Equal weight of the 9 sectors (context)": 1.9114407912976985,
+   "SPY": 1.973882434821701
+  },
+  {
+   "date": "2017-01-24",
+   "D: sector momentum": 1.6708638424670408,
+   "Equal weight of the 9 sectors (context)": 1.9222515642079985,
+   "SPY": 1.978663680331369
+  },
+  {
+   "date": "2017-02-01",
+   "D: sector momentum": 1.6589379572536367,
+   "Equal weight of the 9 sectors (context)": 1.9180052710932773,
+   "SPY": 1.9788378694966327
+  },
+  {
+   "date": "2017-02-09",
+   "D: sector momentum": 1.677203493142405,
+   "Equal weight of the 9 sectors (context)": 1.9377634399009955,
+   "SPY": 2.0047448016772083
+  },
+  {
+   "date": "2017-02-17",
+   "D: sector momentum": 1.7039653666472871,
+   "Equal weight of the 9 sectors (context)": 1.9706242864675323,
+   "SPY": 2.043778616998241
+  },
+  {
+   "date": "2017-02-28",
+   "D: sector momentum": 1.7008566171467558,
+   "Equal weight of the 9 sectors (context)": 1.9855742462424364,
+   "SPY": 2.0557762046018406
+  },
+  {
+   "date": "2017-03-08",
+   "D: sector momentum": 1.709568002969009,
+   "Equal weight of the 9 sectors (context)": 1.978028357288531,
+   "SPY": 2.0565583571923214
+  },
+  {
+   "date": "2017-03-16",
+   "D: sector momentum": 1.716325133196775,
+   "Equal weight of the 9 sectors (context)": 1.9928134404142264,
+   "SPY": 2.0732502501459753
+  },
+  {
+   "date": "2017-03-24",
+   "D: sector momentum": 1.678875532157508,
+   "Equal weight of the 9 sectors (context)": 1.9694241686169156,
+   "SPY": 2.0419303278856114
+  },
+  {
+   "date": "2017-04-03",
+   "D: sector momentum": 1.69002509661333,
+   "Equal weight of the 9 sectors (context)": 1.9794003111556435,
+   "SPY": 2.0547661236355346
+  },
+  {
+   "date": "2017-04-11",
+   "D: sector momentum": 1.681826647851528,
+   "Equal weight of the 9 sectors (context)": 1.9820460848100359,
+   "SPY": 2.052408392983716
+  },
+  {
+   "date": "2017-04-20",
+   "D: sector momentum": 1.6872982004734665,
+   "Equal weight of the 9 sectors (context)": 1.9779592929329122,
+   "SPY": 2.0548532182181667
+  },
+  {
+   "date": "2017-04-28",
+   "D: sector momentum": 1.7105889243361745,
+   "Equal weight of the 9 sectors (context)": 1.9987237768005377,
+   "SPY": 2.0787772044136754
+  },
+  {
+   "date": "2017-05-08",
+   "D: sector momentum": 1.7297109991035944,
+   "Equal weight of the 9 sectors (context)": 2.006812913548899,
+   "SPY": 2.092572739225758
+  },
+  {
+   "date": "2017-05-16",
+   "D: sector momentum": 1.737339109162302,
+   "Equal weight of the 9 sectors (context)": 2.007439406883661,
+   "SPY": 2.096240285923472
+  },
+  {
+   "date": "2017-05-24",
+   "D: sector momentum": 1.7335607952085448,
+   "Equal weight of the 9 sectors (context)": 2.0147442918909104,
+   "SPY": 2.1008675716833456
+  },
+  {
+   "date": "2017-06-02",
+   "D: sector momentum": 1.7513460795680906,
+   "Equal weight of the 9 sectors (context)": 2.0404977355210807,
+   "SPY": 2.131951844416942
+  },
+  {
+   "date": "2017-06-12",
+   "D: sector momentum": 1.7221317873491229,
+   "Equal weight of the 9 sectors (context)": 2.041374391034467,
+   "SPY": 2.12487942457658
+  },
+  {
+   "date": "2017-06-20",
+   "D: sector momentum": 1.7302569360848954,
+   "Equal weight of the 9 sectors (context)": 2.046197451910715,
+   "SPY": 2.1321705074116353
+  },
+  {
+   "date": "2017-06-28",
+   "D: sector momentum": 1.7099620814370478,
+   "Equal weight of the 9 sectors (context)": 2.042234584578203,
+   "SPY": 2.136381931981743
+  },
+  {
+   "date": "2017-07-07",
+   "D: sector momentum": 1.6780498745643602,
+   "Equal weight of the 9 sectors (context)": 2.0319919055523106,
+   "SPY": 2.124274086342683
+  },
+  {
+   "date": "2017-07-17",
+   "D: sector momentum": 1.7074868777265328,
+   "Equal weight of the 9 sectors (context)": 2.058705092371181,
+   "SPY": 2.154280949673756
+  },
+  {
+   "date": "2017-07-25",
+   "D: sector momentum": 1.7107838774742266,
+   "Equal weight of the 9 sectors (context)": 2.0731764449153913,
+   "SPY": 2.170863665553083
+  },
+  {
+   "date": "2017-08-02",
+   "D: sector momentum": 1.7035520581040409,
+   "Equal weight of the 9 sectors (context)": 2.073766129914769,
+   "SPY": 2.1710392445255167
+  },
+  {
+   "date": "2017-08-10",
+   "D: sector momentum": 1.6897812617190722,
+   "Equal weight of the 9 sectors (context)": 2.044913811087897,
+   "SPY": 2.138751089936956
+  },
+  {
+   "date": "2017-08-18",
+   "D: sector momentum": 1.6952897965264386,
+   "Equal weight of the 9 sectors (context)": 2.03396091472867,
+   "SPY": 2.1295377493632426
+  },
+  {
+   "date": "2017-08-28",
+   "D: sector momentum": 1.7201645507713044,
+   "Equal weight of the 9 sectors (context)": 2.04833383320117,
+   "SPY": 2.1458582549565595
+  },
+  {
+   "date": "2017-09-06",
+   "D: sector momentum": 1.732788258390824,
+   "Equal weight of the 9 sectors (context)": 2.0686631217709124,
+   "SPY": 2.166300928615088
+  },
+  {
+   "date": "2017-09-14",
+   "D: sector momentum": 1.7544171267328974,
+   "Equal weight of the 9 sectors (context)": 2.0992969597077247,
+   "SPY": 2.1942904096278895
+  },
+  {
+   "date": "2017-09-22",
+   "D: sector momentum": 1.7302831332181696,
+   "Equal weight of the 9 sectors (context)": 2.103608946478892,
+   "SPY": 2.199448756149592
+  },
+  {
+   "date": "2017-10-02",
+   "D: sector momentum": 1.7429141279770795,
+   "Equal weight of the 9 sectors (context)": 2.1269658358253647,
+   "SPY": 2.2248433127536194
+  },
+  {
+   "date": "2017-10-10",
+   "D: sector momentum": 1.7498680073146824,
+   "Equal weight of the 9 sectors (context)": 2.143900487144441,
+   "SPY": 2.245123533396317
+  },
+  {
+   "date": "2017-10-18",
+   "D: sector momentum": 1.7629381879729633,
+   "Equal weight of the 9 sectors (context)": 2.1489300809754144,
+   "SPY": 2.2548229976333736
+  },
+  {
+   "date": "2017-10-26",
+   "D: sector momentum": 1.7578620147270787,
+   "Equal weight of the 9 sectors (context)": 2.1530953426181516,
+   "SPY": 2.2539407789266765
+  },
+  {
+   "date": "2017-11-03",
+   "D: sector momentum": 1.7657532247780199,
+   "Equal weight of the 9 sectors (context)": 2.165033574017897,
+   "SPY": 2.278894457811884
+  },
+  {
+   "date": "2017-11-13",
+   "D: sector momentum": 1.7469625547703165,
+   "Equal weight of the 9 sectors (context)": 2.168303666079734,
+   "SPY": 2.2778371234018104
+  },
+  {
+   "date": "2017-11-21",
+   "D: sector momentum": 1.7624051880717235,
+   "Equal weight of the 9 sectors (context)": 2.1747341678199534,
+   "SPY": 2.292473491551538
+  },
+  {
+   "date": "2017-11-30",
+   "D: sector momentum": 1.7925534156099925,
+   "Equal weight of the 9 sectors (context)": 2.2240190006203426,
+   "SPY": 2.3367379233670964
+  },
+  {
+   "date": "2017-12-08",
+   "D: sector momentum": 1.7997716133527217,
+   "Equal weight of the 9 sectors (context)": 2.2277062203146696,
+   "SPY": 2.341146237286239
+  },
+  {
+   "date": "2017-12-18",
+   "D: sector momentum": 1.8282959824905265,
+   "Equal weight of the 9 sectors (context)": 2.250477984144971,
+   "SPY": 2.3769538468974343
+  },
+  {
+   "date": "2017-12-27",
+   "D: sector momentum": 1.8223393046916438,
+   "Equal weight of the 9 sectors (context)": 2.2511129407180603,
+   "SPY": 2.3691547123303587
+  },
+  {
+   "date": "2018-01-05",
+   "D: sector momentum": 1.8706678935310703,
+   "Equal weight of the 9 sectors (context)": 2.297540428302284,
+   "SPY": 2.423216975845982
+  },
+  {
+   "date": "2018-01-16",
+   "D: sector momentum": 1.883151996145864,
+   "Equal weight of the 9 sectors (context)": 2.3218910603090293,
+   "SPY": 2.454679430552745
+  },
+  {
+   "date": "2018-01-24",
+   "D: sector momentum": 1.9167371427729243,
+   "Equal weight of the 9 sectors (context)": 2.365650438969507,
+   "SPY": 2.509716412163357
+  },
+  {
+   "date": "2018-02-01",
+   "D: sector momentum": 1.8891023407038154,
+   "Equal weight of the 9 sectors (context)": 2.344543641127808,
+   "SPY": 2.4955359007652778
+  },
+  {
+   "date": "2018-02-09",
+   "D: sector momentum": 1.7353541362927463,
+   "Equal weight of the 9 sectors (context)": 2.1820212886458585,
+   "SPY": 2.3175740267276717
+  },
+  {
+   "date": "2018-02-20",
+   "D: sector momentum": 1.8154206044126298,
+   "Equal weight of the 9 sectors (context)": 2.2500848181977675,
+   "SPY": 2.405314252001515
+  },
+  {
+   "date": "2018-02-28",
+   "D: sector momentum": 1.821269340914301,
+   "Equal weight of the 9 sectors (context)": 2.239719354607249,
+   "SPY": 2.4075297590529714
+  },
+  {
+   "date": "2018-03-08",
+   "D: sector momentum": 1.8363749315524138,
+   "Equal weight of the 9 sectors (context)": 2.2583736362220974,
+   "SPY": 2.4292427164645694
+  },
+  {
+   "date": "2018-03-16",
+   "D: sector momentum": 1.8464924324702061,
+   "Equal weight of the 9 sectors (context)": 2.266551039233662,
+   "SPY": 2.4398623874709604
+  },
+  {
+   "date": "2018-03-26",
+   "D: sector momentum": 1.7840672645006632,
+   "Equal weight of the 9 sectors (context)": 2.2050731593049355,
+   "SPY": 2.358978389811088
+  },
+  {
+   "date": "2018-04-04",
+   "D: sector momentum": 1.7613541628226,
+   "Equal weight of the 9 sectors (context)": 2.2028749616975607,
+   "SPY": 2.3451864067284385
+  },
+  {
+   "date": "2018-04-12",
+   "D: sector momentum": 1.7787765425344246,
+   "Equal weight of the 9 sectors (context)": 2.220625270692044,
+   "SPY": 2.366274723028784
+  },
+  {
+   "date": "2018-04-20",
+   "D: sector momentum": 1.7827295852550353,
+   "Equal weight of the 9 sectors (context)": 2.236471614864883,
+   "SPY": 2.3723257890224656
+  },
+  {
+   "date": "2018-04-30",
+   "D: sector momentum": 1.771086919346526,
+   "Equal weight of the 9 sectors (context)": 2.2201287825504816,
+   "SPY": 2.3536396772033683
+  },
+  {
+   "date": "2018-05-08",
+   "D: sector momentum": 1.7963624369728852,
+   "Equal weight of the 9 sectors (context)": 2.2220291194220194,
+   "SPY": 2.375084556254241
+  },
+  {
+   "date": "2018-05-16",
+   "D: sector momentum": 1.8399522784772873,
+   "Equal weight of the 9 sectors (context)": 2.266538246791147,
+   "SPY": 2.422422006144935
+  },
+  {
+   "date": "2018-05-24",
+   "D: sector momentum": 1.8381889700885725,
+   "Equal weight of the 9 sectors (context)": 2.2711431068033074,
+   "SPY": 2.4274040015791085
+  },
+  {
+   "date": "2018-06-04",
+   "D: sector momentum": 1.8580442979181504,
+   "Equal weight of the 9 sectors (context)": 2.2749129045892285,
+   "SPY": 2.446091194359338
+  },
+  {
+   "date": "2018-06-12",
+   "D: sector momentum": 1.8882197270087988,
+   "Equal weight of the 9 sectors (context)": 2.3097071341592765,
+   "SPY": 2.481861896869028
+  },
+  {
+   "date": "2018-06-20",
+   "D: sector momentum": 1.8866515243684172,
+   "Equal weight of the 9 sectors (context)": 2.2929311260313625,
+   "SPY": 2.4666385668246473
+  },
+  {
+   "date": "2018-06-28",
+   "D: sector momentum": 1.8533345823871803,
+   "Equal weight of the 9 sectors (context)": 2.2704145285364565,
+   "SPY": 2.421233257745817
+  },
+  {
+   "date": "2018-07-09",
+   "D: sector momentum": 1.8969770858999206,
+   "Equal weight of the 9 sectors (context)": 2.317442539123148,
+   "SPY": 2.483889162260505
+  },
+  {
+   "date": "2018-07-17",
+   "D: sector momentum": 1.901998066884794,
+   "Equal weight of the 9 sectors (context)": 2.3329995469850564,
+   "SPY": 2.506860049583664
+  },
+  {
+   "date": "2018-07-25",
+   "D: sector momentum": 1.9197912159327861,
+   "Equal weight of the 9 sectors (context)": 2.3571120423446006,
+   "SPY": 2.538501171723238
+  },
+  {
+   "date": "2018-08-02",
+   "D: sector momentum": 1.8926037820976802,
+   "Equal weight of the 9 sectors (context)": 2.3513538084540473,
+   "SPY": 2.5240212340916064
+  },
+  {
+   "date": "2018-08-10",
+   "D: sector momentum": 1.9079366994825373,
+   "Equal weight of the 9 sectors (context)": 2.3529726721637183,
+   "SPY": 2.530902478234631
+  },
+  {
+   "date": "2018-08-20",
+   "D: sector momentum": 1.9273166174930414,
+   "Equal weight of the 9 sectors (context)": 2.3765767460445066,
+   "SPY": 2.5533378265284155
+  },
+  {
+   "date": "2018-08-28",
+   "D: sector momentum": 1.9472996478225069,
+   "Equal weight of the 9 sectors (context)": 2.397304218748639,
+   "SPY": 2.5913251170506943
+  },
+  {
+   "date": "2018-09-06",
+   "D: sector momentum": 1.9435221153671902,
+   "Equal weight of the 9 sectors (context)": 2.393156210862744,
+   "SPY": 2.5755931175822186
+  },
+  {
+   "date": "2018-09-14",
+   "D: sector momentum": 1.9580284762174174,
+   "Equal weight of the 9 sectors (context)": 2.410807769390031,
+   "SPY": 2.5999051688241
+  },
+  {
+   "date": "2018-09-24",
+   "D: sector momentum": 1.9624559283395582,
+   "Equal weight of the 9 sectors (context)": 2.421809116154988,
+   "SPY": 2.612931677002304
+  },
+  {
+   "date": "2018-10-02",
+   "D: sector momentum": 1.9673900553625687,
+   "Equal weight of the 9 sectors (context)": 2.421855000545583,
+   "SPY": 2.6177799421021537
+  },
+  {
+   "date": "2018-10-10",
+   "D: sector momentum": 1.8524072212643012,
+   "Equal weight of the 9 sectors (context)": 2.331223119558079,
+   "SPY": 2.4987242728354935
+  },
+  {
+   "date": "2018-10-18",
+   "D: sector momentum": 1.852389919403891,
+   "Equal weight of the 9 sectors (context)": 2.302708632830247,
+   "SPY": 2.481665007519992
+  },
+  {
+   "date": "2018-10-26",
+   "D: sector momentum": 1.7793397982338126,
+   "Equal weight of the 9 sectors (context)": 2.2133937219254802,
+   "SPY": 2.3822727933587378
+  },
+  {
+   "date": "2018-11-05",
+   "D: sector momentum": 1.8418124205205189,
+   "Equal weight of the 9 sectors (context)": 2.2911062902170762,
+   "SPY": 2.454639126144822
+  },
+  {
+   "date": "2018-11-13",
+   "D: sector momentum": 1.8684374243730333,
+   "Equal weight of the 9 sectors (context)": 2.2838062335340577,
+   "SPY": 2.4426983662121593
+  },
+  {
+   "date": "2018-11-21",
+   "D: sector momentum": 1.8269402004725919,
+   "Equal weight of the 9 sectors (context)": 2.235044509213744,
+   "SPY": 2.3794896272899853
+  },
+  {
+   "date": "2018-11-30",
+   "D: sector momentum": 1.9057267777365068,
+   "Equal weight of the 9 sectors (context)": 2.313168320787163,
+   "SPY": 2.474931700629027
+  },
+  {
+   "date": "2018-12-11",
+   "D: sector momentum": 1.8757873236859832,
+   "Equal weight of the 9 sectors (context)": 2.2168744063882566,
+   "SPY": 2.371499008179533
+  },
+  {
+   "date": "2018-12-19",
+   "D: sector momentum": 1.7761801707740987,
+   "Equal weight of the 9 sectors (context)": 2.1092077333650634,
+   "SPY": 2.2559451897113596
+  },
+  {
+   "date": "2018-12-28",
+   "D: sector momentum": 1.7522991744720957,
+   "Equal weight of the 9 sectors (context)": 2.0913051555365514,
+   "SPY": 2.237420295523943
+  },
+  {
+   "date": "2019-01-08",
+   "D: sector momentum": 1.7791750955376882,
+   "Equal weight of the 9 sectors (context)": 2.1638714940682866,
+   "SPY": 2.3188795189290357
+  },
+  {
+   "date": "2019-01-16",
+   "D: sector momentum": 1.7850837906168953,
+   "Equal weight of the 9 sectors (context)": 2.1892017236417654,
+   "SPY": 2.3568993927082924
+  },
+  {
+   "date": "2019-01-25",
+   "D: sector momentum": 1.7962200536652215,
+   "Equal weight of the 9 sectors (context)": 2.23103059707838,
+   "SPY": 2.400248713714139
+  },
+  {
+   "date": "2019-02-04",
+   "D: sector momentum": 1.8426316744010751,
+   "Equal weight of the 9 sectors (context)": 2.27988374562297,
+   "SPY": 2.456059354649195
+  },
+  {
+   "date": "2019-02-12",
+   "D: sector momentum": 1.8684815798636882,
+   "Equal weight of the 9 sectors (context)": 2.301913328893112,
+   "SPY": 2.475385858727468
+  },
+  {
+   "date": "2019-02-21",
+   "D: sector momentum": 1.8869985260873183,
+   "Equal weight of the 9 sectors (context)": 2.337331694024954,
+   "SPY": 2.505369404182694
+  },
+  {
+   "date": "2019-03-01",
+   "D: sector momentum": 1.8950172190835888,
+   "Equal weight of the 9 sectors (context)": 2.3530831627796522,
+   "SPY": 2.5324613786099333
+  },
+  {
+   "date": "2019-03-11",
+   "D: sector momentum": 1.8890430336304276,
+   "Equal weight of the 9 sectors (context)": 2.3344815017807985,
+   "SPY": 2.514580582834144
+  },
+  {
+   "date": "2019-03-19",
+   "D: sector momentum": 1.910897682358603,
+   "Equal weight of the 9 sectors (context)": 2.3723723134740413,
+   "SPY": 2.561576294584121
+  },
+  {
+   "date": "2019-03-27",
+   "D: sector momentum": 1.9184967506640862,
+   "Equal weight of the 9 sectors (context)": 2.3539679362575994,
+   "SPY": 2.5366315722340067
+  },
+  {
+   "date": "2019-04-04",
+   "D: sector momentum": 1.9161971127039037,
+   "Equal weight of the 9 sectors (context)": 2.410578659675672,
+   "SPY": 2.60493472654808
+  },
+  {
+   "date": "2019-04-12",
+   "D: sector momentum": 1.9432242936589736,
+   "Equal weight of the 9 sectors (context)": 2.434114451378858,
+   "SPY": 2.631966784844004
+  },
+  {
+   "date": "2019-04-23",
+   "D: sector momentum": 1.9575540864794319,
+   "Equal weight of the 9 sectors (context)": 2.4470672716013353,
+   "SPY": 2.6566374063356575
+  },
+  {
+   "date": "2019-05-01",
+   "D: sector momentum": 1.9658137541732572,
+   "Equal weight of the 9 sectors (context)": 2.4303531967712138,
+   "SPY": 2.6469325372929404
+  },
+  {
+   "date": "2019-05-09",
+   "D: sector momentum": 1.9182345967619463,
+   "Equal weight of the 9 sectors (context)": 2.3863016135791293,
+   "SPY": 2.6002174121682153
+  },
+  {
+   "date": "2019-05-17",
+   "D: sector momentum": 1.897205175147398,
+   "Equal weight of the 9 sectors (context)": 2.387299852699933,
+   "SPY": 2.5927803995803447
+  },
+  {
+   "date": "2019-05-28",
+   "D: sector momentum": 1.8458397824137676,
+   "Equal weight of the 9 sectors (context)": 2.338979481217205,
+   "SPY": 2.541166976297663
+  },
+  {
+   "date": "2019-06-05",
+   "D: sector momentum": 1.8791226004601878,
+   "Equal weight of the 9 sectors (context)": 2.379426421587563,
+   "SPY": 2.56665573094319
+  },
+  {
+   "date": "2019-06-13",
+   "D: sector momentum": 1.929208455583422,
+   "Equal weight of the 9 sectors (context)": 2.4321933249017555,
+   "SPY": 2.626704357207595
+  },
+  {
+   "date": "2019-06-21",
+   "D: sector momentum": 1.9672402693542164,
+   "Equal weight of the 9 sectors (context)": 2.475844583454936,
+   "SPY": 2.6797665772531385
+  },
+  {
+   "date": "2019-07-01",
+   "D: sector momentum": 1.9640668261319978,
+   "Equal weight of the 9 sectors (context)": 2.486640849674009,
+   "SPY": 2.6948984888703587
+  },
+  {
+   "date": "2019-07-10",
+   "D: sector momentum": 1.9833212215245097,
+   "Equal weight of the 9 sectors (context)": 2.4994555426496077,
+   "SPY": 2.7217866249127134
+  },
+  {
+   "date": "2019-07-18",
+   "D: sector momentum": 1.9971367163609244,
+   "Equal weight of the 9 sectors (context)": 2.505683146343792,
+   "SPY": 2.7237922710815523
+  },
+  {
+   "date": "2019-07-26",
+   "D: sector momentum": 2.0254846106498414,
+   "Equal weight of the 9 sectors (context)": 2.519806257034697,
+   "SPY": 2.7527774717199063
+  },
+  {
+   "date": "2019-08-05",
+   "D: sector momentum": 1.887869643655803,
+   "Equal weight of the 9 sectors (context)": 2.3842701874877292,
+   "SPY": 2.58697857233909
+  },
+  {
+   "date": "2019-08-13",
+   "D: sector momentum": 1.954604036931004,
+   "Equal weight of the 9 sectors (context)": 2.4444973011097693,
+   "SPY": 2.666551055299861
+  },
+  {
+   "date": "2019-08-21",
+   "D: sector momentum": 1.9812392263400038,
+   "Equal weight of the 9 sectors (context)": 2.4455563307785004,
+   "SPY": 2.6656399594886393
+  },
+  {
+   "date": "2019-08-29",
+   "D: sector momentum": 1.988123553217952,
+   "Equal weight of the 9 sectors (context)": 2.4465234760526444,
+   "SPY": 2.6668246928892647
+  },
+  {
+   "date": "2019-09-09",
+   "D: sector momentum": 2.0045491948844933,
+   "Equal weight of the 9 sectors (context)": 2.4936217004776187,
+   "SPY": 2.7180492790104798
+  },
+  {
+   "date": "2019-09-17",
+   "D: sector momentum": 2.013122867145338,
+   "Equal weight of the 9 sectors (context)": 2.5285415960533886,
+   "SPY": 2.742842512379102
+  },
+  {
+   "date": "2019-09-25",
+   "D: sector momentum": 2.030845088136224,
+   "Equal weight of the 9 sectors (context)": 2.5161603051151182,
+   "SPY": 2.7252904832104465
+  },
+  {
+   "date": "2019-10-03",
+   "D: sector momentum": 2.0069760159937173,
+   "Equal weight of the 9 sectors (context)": 2.448660902032522,
+   "SPY": 2.6593611195421527
+  },
+  {
+   "date": "2019-10-11",
+   "D: sector momentum": 2.0314091102932683,
+   "Equal weight of the 9 sectors (context)": 2.4927015131421575,
+   "SPY": 2.7130209566706505
+  },
+  {
+   "date": "2019-10-21",
+   "D: sector momentum": 2.0358569119467216,
+   "Equal weight of the 9 sectors (context)": 2.51580116883857,
+   "SPY": 2.7469918588956306
+  },
+  {
+   "date": "2019-10-29",
+   "D: sector momentum": 2.0406591615438967,
+   "Equal weight of the 9 sectors (context)": 2.545070185347319,
+   "SPY": 2.776478007807137
+  },
+  {
+   "date": "2019-11-06",
+   "D: sector momentum": 2.0509415564461335,
+   "Equal weight of the 9 sectors (context)": 2.57424009860687,
+   "SPY": 2.81209907441156
+  },
+  {
+   "date": "2019-11-14",
+   "D: sector momentum": 2.064796458849802,
+   "Equal weight of the 9 sectors (context)": 2.5853736590932046,
+   "SPY": 2.8345333417442107
+  },
+  {
+   "date": "2019-11-22",
+   "D: sector momentum": 2.0688412940038794,
+   "Equal weight of the 9 sectors (context)": 2.5916771277883313,
+   "SPY": 2.847444341504314
+  },
+  {
+   "date": "2019-12-03",
+   "D: sector momentum": 2.0680804127454104,
+   "Equal weight of the 9 sectors (context)": 2.5738272294616293,
+   "SPY": 2.8345333417442107
+  },
+  {
+   "date": "2019-12-11",
+   "D: sector momentum": 2.106878820442398,
+   "Equal weight of the 9 sectors (context)": 2.616362431771817,
+   "SPY": 2.8791273122819963
+  },
+  {
+   "date": "2019-12-19",
+   "D: sector momentum": 2.1586154850842467,
+   "Equal weight of the 9 sectors (context)": 2.667174247731717,
+   "SPY": 2.9384646661215745
+  },
+  {
+   "date": "2019-12-30",
+   "D: sector momentum": 2.1694817226807466,
+   "Equal weight of the 9 sectors (context)": 2.6831201114125407,
+   "SPY": 2.9545675896813304
+  },
+  {
+   "date": "2020-01-08",
+   "D: sector momentum": 2.192263219860419,
+   "Equal weight of the 9 sectors (context)": 2.6883931524301996,
+   "SPY": 2.9855778937888986
+  },
+  {
+   "date": "2020-01-16",
+   "D: sector momentum": 2.2358795487064866,
+   "Equal weight of the 9 sectors (context)": 2.737725472475647,
+   "SPY": 3.045115688706944
+  },
+  {
+   "date": "2020-01-27",
+   "D: sector momentum": 2.181073485264525,
+   "Equal weight of the 9 sectors (context)": 2.6716399636106676,
+   "SPY": 2.9768375509219256
+  },
+  {
+   "date": "2020-02-04",
+   "D: sector momentum": 2.22429548914049,
+   "Equal weight of the 9 sectors (context)": 2.7016541327302757,
+   "SPY": 3.027999750143525
+  },
+  {
+   "date": "2020-02-12",
+   "D: sector momentum": 2.2696454669009927,
+   "Equal weight of the 9 sectors (context)": 2.764207766108961,
+   "SPY": 3.1049292831366597
+  },
+  {
+   "date": "2020-02-21",
+   "D: sector momentum": 2.2577299849193424,
+   "Equal weight of the 9 sectors (context)": 2.740315153453916,
+   "SPY": 3.068672302540606
+  },
+  {
+   "date": "2020-03-02",
+   "D: sector momentum": 2.118411654944747,
+   "Equal weight of the 9 sectors (context)": 2.5190253492864234,
+   "SPY": 2.8442363577107033
+  },
+  {
+   "date": "2020-03-10",
+   "D: sector momentum": 2.0430390071103233,
+   "Equal weight of the 9 sectors (context)": 2.3183445796272055,
+   "SPY": 2.6540322900076383
+  },
+  {
+   "date": "2020-03-18",
+   "D: sector momentum": 1.767033188301222,
+   "Equal weight of the 9 sectors (context)": 1.9048378456645232,
+   "SPY": 2.2084727741021877
+  },
+  {
+   "date": "2020-03-26",
+   "D: sector momentum": 1.8594254555837701,
+   "Equal weight of the 9 sectors (context)": 2.0896463509833034,
+   "SPY": 2.417688477348088
+  },
+  {
+   "date": "2020-04-03",
+   "D: sector momentum": 1.8131560056177107,
+   "Equal weight of the 9 sectors (context)": 1.9843932953436278,
+   "SPY": 2.297266473210633
+  },
+  {
+   "date": "2020-04-14",
+   "D: sector momentum": 1.975913293655105,
+   "Equal weight of the 9 sectors (context)": 2.2732479559920935,
+   "SPY": 2.626782804101171
+  },
+  {
+   "date": "2020-04-22",
+   "D: sector momentum": 1.9727161557050095,
+   "Equal weight of the 9 sectors (context)": 2.2254979143971707,
+   "SPY": 2.5833717138877845
+  },
+  {
+   "date": "2020-04-30",
+   "D: sector momentum": 2.0127754764169254,
+   "Equal weight of the 9 sectors (context)": 2.32586565145646,
+   "SPY": 2.6887058169683913
+  },
+  {
+   "date": "2020-05-08",
+   "D: sector momentum": 2.0348739349246543,
+   "Equal weight of the 9 sectors (context)": 2.3285138373741856,
+   "SPY": 2.706848977453208
+  },
+  {
+   "date": "2020-05-18",
+   "D: sector momentum": 2.054561796848951,
+   "Equal weight of the 9 sectors (context)": 2.3504042305134734,
+   "SPY": 2.7305430277736478
+  },
+  {
+   "date": "2020-05-27",
+   "D: sector momentum": 2.058076339345026,
+   "Equal weight of the 9 sectors (context)": 2.427393193208129,
+   "SPY": 2.8094973553899565
+  },
+  {
+   "date": "2020-06-04",
+   "D: sector momentum": 2.088012292805679,
+   "Equal weight of the 9 sectors (context)": 2.514844715650017,
+   "SPY": 2.8819727108273487
+  },
+  {
+   "date": "2020-06-12",
+   "D: sector momentum": 2.0497794056770244,
+   "Equal weight of the 9 sectors (context)": 2.4259245082231424,
+   "SPY": 2.815791946484366
+  },
+  {
+   "date": "2020-06-22",
+   "D: sector momentum": 2.1203784146184548,
+   "Equal weight of the 9 sectors (context)": 2.465458032878322,
+   "SPY": 2.887776236721811
+  },
+  {
+   "date": "2020-06-30",
+   "D: sector momentum": 2.1218367610025313,
+   "Equal weight of the 9 sectors (context)": 2.4431104837333897,
+   "SPY": 2.866764514238816
+  },
+  {
+   "date": "2020-07-09",
+   "D: sector momentum": 2.1783071880793914,
+   "Equal weight of the 9 sectors (context)": 2.4337774403921784,
+   "SPY": 2.922730813576873
+  },
+  {
+   "date": "2020-07-17",
+   "D: sector momentum": 2.1812090193906886,
+   "Equal weight of the 9 sectors (context)": 2.546549005506819,
+   "SPY": 2.990970345607178
+  },
+  {
+   "date": "2020-07-27",
+   "D: sector momentum": 2.1954316088327435,
+   "Equal weight of the 9 sectors (context)": 2.566860482398139,
+   "SPY": 3.0049159795935845
+  },
+  {
+   "date": "2020-08-04",
+   "D: sector momentum": 2.247097784703114,
+   "Equal weight of the 9 sectors (context)": 2.586156737613865,
+   "SPY": 3.068504907988171
+  },
+  {
+   "date": "2020-08-12",
+   "D: sector momentum": 2.2891027044009373,
+   "Equal weight of the 9 sectors (context)": 2.663561740326197,
+   "SPY": 3.1371162906478705
+  },
+  {
+   "date": "2020-08-20",
+   "D: sector momentum": 2.3124875798278346,
+   "Equal weight of the 9 sectors (context)": 2.627983446999603,
+   "SPY": 3.144925153865133
+  },
+  {
+   "date": "2020-08-28",
+   "D: sector momentum": 2.393491356156988,
+   "Equal weight of the 9 sectors (context)": 2.6970752399982607,
+   "SPY": 3.2592760170164556
+  },
+  {
+   "date": "2020-09-08",
+   "D: sector momentum": 2.2714941553812045,
+   "Equal weight of the 9 sectors (context)": 2.5993843965527272,
+   "SPY": 3.097790615821208
+  },
+  {
+   "date": "2020-09-16",
+   "D: sector momentum": 2.33721747032699,
+   "Equal weight of the 9 sectors (context)": 2.656255664528889,
+   "SPY": 3.1499463727460957
+  },
+  {
+   "date": "2020-09-24",
+   "D: sector momentum": 2.235855906573954,
+   "Equal weight of the 9 sectors (context)": 2.529531986902819,
+   "SPY": 3.019557752548972
+  },
+  {
+   "date": "2020-10-02",
+   "D: sector momentum": 2.3092072243678903,
+   "Equal weight of the 9 sectors (context)": 2.599240292427319,
+   "SPY": 3.1160709039467656
+  },
+  {
+   "date": "2020-10-12",
+   "D: sector momentum": 2.440584786855076,
+   "Equal weight of the 9 sectors (context)": 2.731130877566178,
+   "SPY": 3.2895907998471183
+  },
+  {
+   "date": "2020-10-20",
+   "D: sector momentum": 2.387202432339156,
+   "Equal weight of the 9 sectors (context)": 2.6792705066259015,
+   "SPY": 3.2051189377672586
+  },
+  {
+   "date": "2020-10-28",
+   "D: sector momentum": 2.2541688274962586,
+   "Equal weight of the 9 sectors (context)": 2.542819846268146,
+   "SPY": 3.0490525491495326
+  },
+  {
+   "date": "2020-11-05",
+   "D: sector momentum": 2.386175616570167,
+   "Equal weight of the 9 sectors (context)": 2.7090542829917204,
+   "SPY": 3.2691495159957578
+  },
+  {
+   "date": "2020-11-13",
+   "D: sector momentum": 2.445101003190254,
+   "Equal weight of the 9 sectors (context)": 2.8227931789634293,
+   "SPY": 3.342514965713807
+  },
+  {
+   "date": "2020-11-23",
+   "D: sector momentum": 2.4936622557628283,
+   "Equal weight of the 9 sectors (context)": 2.8634341360958513,
+   "SPY": 3.3365406479604953
+  },
+  {
+   "date": "2020-12-02",
+   "D: sector momentum": 2.506608308498303,
+   "Equal weight of the 9 sectors (context)": 2.901377748611465,
+   "SPY": 3.4236278182876174
+  },
+  {
+   "date": "2020-12-10",
+   "D: sector momentum": 2.5159447843424054,
+   "Equal weight of the 9 sectors (context)": 2.93077698827218,
+   "SPY": 3.423067571575225
+  },
+  {
+   "date": "2020-12-18",
+   "D: sector momentum": 2.5538633825108183,
+   "Equal weight of the 9 sectors (context)": 2.9361079036344147,
+   "SPY": 3.4606251028360417
+  },
+  {
+   "date": "2020-12-29",
+   "D: sector momentum": 2.5499125336193402,
+   "Equal weight of the 9 sectors (context)": 2.9274646833698617,
+   "SPY": 3.4819963221069226
+  },
+  {
+   "date": "2021-01-07",
+   "D: sector momentum": 2.679656911086031,
+   "Equal weight of the 9 sectors (context)": 3.0408566904308336,
+   "SPY": 3.5536124678674272
+  },
+  {
+   "date": "2021-01-15",
+   "D: sector momentum": 2.651795272327246,
+   "Equal weight of the 9 sectors (context)": 3.0376827414225405,
+   "SPY": 3.5217417186988222
+  },
+  {
+   "date": "2021-01-26",
+   "D: sector momentum": 2.576325674844078,
+   "Equal weight of the 9 sectors (context)": 3.026653843771466,
+   "SPY": 3.5975760836422634
+  },
+  {
+   "date": "2021-02-03",
+   "D: sector momentum": 2.5766153333511927,
+   "Equal weight of the 9 sectors (context)": 3.0130198482503667,
+   "SPY": 3.5793906112502816
+  },
+  {
+   "date": "2021-02-11",
+   "D: sector momentum": 2.63230795507317,
+   "Equal weight of the 9 sectors (context)": 3.0797810140799196,
+   "SPY": 3.6624420904027493
+  },
+  {
+   "date": "2021-02-22",
+   "D: sector momentum": 2.6712484965519088,
+   "Equal weight of the 9 sectors (context)": 3.0976321408899308,
+   "SPY": 3.6279467676057493
+  },
+  {
+   "date": "2021-03-02",
+   "D: sector momentum": 2.6795464190610576,
+   "Equal weight of the 9 sectors (context)": 3.103999034371472,
+   "SPY": 3.62335391817908
+  },
+  {
+   "date": "2021-03-10",
+   "D: sector momentum": 2.818952212022443,
+   "Equal weight of the 9 sectors (context)": 3.185234249326215,
+   "SPY": 3.651849597847676
+  },
+  {
+   "date": "2021-03-18",
+   "D: sector momentum": 2.7553466956275607,
+   "Equal weight of the 9 sectors (context)": 3.178336716194891,
+   "SPY": 3.6696598223038497
+  },
+  {
+   "date": "2021-03-26",
+   "D: sector momentum": 2.7977009807686044,
+   "Equal weight of the 9 sectors (context)": 3.243903857184341,
+   "SPY": 3.7240000472534045
+  },
+  {
+   "date": "2021-04-06",
+   "D: sector momentum": 2.7844519094373714,
+   "Equal weight of the 9 sectors (context)": 3.287167497607221,
+   "SPY": 3.8193618206226447
+  },
+  {
+   "date": "2021-04-14",
+   "D: sector momentum": 2.8092712301212788,
+   "Equal weight of the 9 sectors (context)": 3.3218397279155414,
+   "SPY": 3.869487841387753
+  },
+  {
+   "date": "2021-04-22",
+   "D: sector momentum": 2.7580697698235332,
+   "Equal weight of the 9 sectors (context)": 3.3246223466153144,
+   "SPY": 3.8771991092571025
+  },
+  {
+   "date": "2021-04-30",
+   "D: sector momentum": 2.855423134845127,
+   "Equal weight of the 9 sectors (context)": 3.367576891112488,
+   "SPY": 3.9245041303138395
+  },
+  {
+   "date": "2021-05-10",
+   "D: sector momentum": 3.0083100142167183,
+   "Equal weight of the 9 sectors (context)": 3.443957537728008,
+   "SPY": 3.9305235395886555
+  },
+  {
+   "date": "2021-05-18",
+   "D: sector momentum": 2.9720083332274823,
+   "Equal weight of the 9 sectors (context)": 3.40128172724558,
+   "SPY": 3.8740967508083837
+  },
+  {
+   "date": "2021-05-26",
+   "D: sector momentum": 2.9550403107817216,
+   "Equal weight of the 9 sectors (context)": 3.4122920443560263,
+   "SPY": 3.9411503140539126
+  },
+  {
+   "date": "2021-06-04",
+   "D: sector momentum": 3.0645126323460956,
+   "Equal weight of the 9 sectors (context)": 3.4609644598649125,
+   "SPY": 3.9743484834925624
+  },
+  {
+   "date": "2021-06-14",
+   "D: sector momentum": 2.986297125747867,
+   "Equal weight of the 9 sectors (context)": 3.4471966779519567,
+   "SPY": 3.9993640860083293
+  },
+  {
+   "date": "2021-06-22",
+   "D: sector momentum": 2.9284373893393902,
+   "Equal weight of the 9 sectors (context)": 3.41541215935297,
+   "SPY": 3.992162105255151
+  },
+  {
+   "date": "2021-06-30",
+   "D: sector momentum": 2.9361161239412943,
+   "Equal weight of the 9 sectors (context)": 3.439861942215746,
+   "SPY": 4.038867656152707
+  },
+  {
+   "date": "2021-07-09",
+   "D: sector momentum": 2.9247353960334683,
+   "Equal weight of the 9 sectors (context)": 3.4755098190978098,
+   "SPY": 4.109254594683157
+  },
+  {
+   "date": "2021-07-19",
+   "D: sector momentum": 2.7403444493026448,
+   "Equal weight of the 9 sectors (context)": 3.3683372270053273,
+   "SPY": 4.009711663655505
+  },
+  {
+   "date": "2021-07-27",
+   "D: sector momentum": 2.8485825127353634,
+   "Equal weight of the 9 sectors (context)": 3.4786034874918115,
+   "SPY": 4.142183759222967
+  },
+  {
+   "date": "2021-08-04",
+   "D: sector momentum": 2.834533778822967,
+   "Equal weight of the 9 sectors (context)": 3.473720361243028,
+   "SPY": 4.141900238560355
+  },
+  {
+   "date": "2021-08-12",
+   "D: sector momentum": 2.946890518482035,
+   "Equal weight of the 9 sectors (context)": 3.55147480216579,
+   "SPY": 4.199738453732926
+  },
+  {
+   "date": "2021-08-20",
+   "D: sector momentum": 2.8118718253570587,
+   "Equal weight of the 9 sectors (context)": 3.5030722785324078,
+   "SPY": 4.183227235711328
+  },
+  {
+   "date": "2021-08-30",
+   "D: sector momentum": 2.9064072065109414,
+   "Equal weight of the 9 sectors (context)": 3.5598543689648863,
+   "SPY": 4.266918335007875
+  },
+  {
+   "date": "2021-09-08",
+   "D: sector momentum": 2.8946947377608923,
+   "Equal weight of the 9 sectors (context)": 3.539681565681744,
+   "SPY": 4.254463500845458
+  },
+  {
+   "date": "2021-09-16",
+   "D: sector momentum": 2.8350051670790863,
+   "Equal weight of the 9 sectors (context)": 3.5176973675190806,
+   "SPY": 4.219175679115714
+  },
+  {
+   "date": "2021-09-24",
+   "D: sector momentum": 2.8014450930985224,
+   "Equal weight of the 9 sectors (context)": 3.5140886659045236,
+   "SPY": 4.201835209482885
+  },
+  {
+   "date": "2021-10-04",
+   "D: sector momentum": 2.6932237659852256,
+   "Equal weight of the 9 sectors (context)": 3.4635928502499955,
+   "SPY": 4.057296190376357
+  },
+  {
+   "date": "2021-10-12",
+   "D: sector momentum": 2.7514775431872667,
+   "Equal weight of the 9 sectors (context)": 3.5118752189680915,
+   "SPY": 4.10443505226481
+  },
+  {
+   "date": "2021-10-20",
+   "D: sector momentum": 2.874715656159167,
+   "Equal weight of the 9 sectors (context)": 3.6520313047714588,
+   "SPY": 4.28229238191865
+  },
+  {
+   "date": "2021-10-28",
+   "D: sector momentum": 2.8832895635807523,
+   "Equal weight of the 9 sectors (context)": 3.6904726838318025,
+   "SPY": 4.338232120497464
+  },
+  {
+   "date": "2021-11-05",
+   "D: sector momentum": 2.9607608768691485,
+   "Equal weight of the 9 sectors (context)": 3.7553653254165296,
+   "SPY": 4.4348756049231675
+  },
+  {
+   "date": "2021-11-15",
+   "D: sector momentum": 2.9214065366383175,
+   "Equal weight of the 9 sectors (context)": 3.755052005499688,
+   "SPY": 4.424463787300151
+  },
+  {
+   "date": "2021-11-23",
+   "D: sector momentum": 2.948359729315258,
+   "Equal weight of the 9 sectors (context)": 3.757460099643608,
+   "SPY": 4.4316574292103095
+  },
+  {
+   "date": "2021-12-02",
+   "D: sector momentum": 2.883473814433393,
+   "Equal weight of the 9 sectors (context)": 3.6574634815550695,
+   "SPY": 4.32952389761841
+  },
+  {
+   "date": "2021-12-10",
+   "D: sector momentum": 2.96182379737901,
+   "Equal weight of the 9 sectors (context)": 3.7670520112289054,
+   "SPY": 4.455794364748812
+  },
+  {
+   "date": "2021-12-20",
+   "D: sector momentum": 2.86861238395497,
+   "Equal weight of the 9 sectors (context)": 3.6715535474273757,
+   "SPY": 4.321748080927179
+  },
+  {
+   "date": "2021-12-29",
+   "D: sector momentum": 3.0260154976290234,
+   "Equal weight of the 9 sectors (context)": 3.840093406713714,
+   "SPY": 4.535470774401265
+  },
+  {
+   "date": "2022-01-06",
+   "D: sector momentum": 2.932173388290304,
+   "Equal weight of the 9 sectors (context)": 3.8398181119050836,
+   "SPY": 4.444852567325093
+  },
+  {
+   "date": "2022-01-14",
+   "D: sector momentum": 2.8884042282026123,
+   "Equal weight of the 9 sectors (context)": 3.841073856462891,
+   "SPY": 4.41426630882729
+  },
+  {
+   "date": "2022-01-25",
+   "D: sector momentum": 2.6981153673625733,
+   "Equal weight of the 9 sectors (context)": 3.661849581503631,
+   "SPY": 4.126928309190652
+  },
+  {
+   "date": "2022-02-02",
+   "D: sector momentum": 2.81477070975319,
+   "Equal weight of the 9 sectors (context)": 3.8023765538069356,
+   "SPY": 4.344260486307366
+  },
+  {
+   "date": "2022-02-10",
+   "D: sector momentum": 2.816892296546507,
+   "Equal weight of the 9 sectors (context)": 3.7653248564890847,
+   "SPY": 4.267985706914161
+  },
+  {
+   "date": "2022-02-18",
+   "D: sector momentum": 2.7839471749485454,
+   "Equal weight of the 9 sectors (context)": 3.68147380036557,
+   "SPY": 4.124648716586372
+  },
+  {
+   "date": "2022-03-01",
+   "D: sector momentum": 2.7593493711449533,
+   "Equal weight of the 9 sectors (context)": 3.6555650741835315,
+   "SPY": 4.084278524460202
+  },
+  {
+   "date": "2022-03-09",
+   "D: sector momentum": 2.813616820316721,
+   "Equal weight of the 9 sectors (context)": 3.6745852321483325,
+   "SPY": 4.0598679513322935
+  },
+  {
+   "date": "2022-03-17",
+   "D: sector momentum": 2.810943334079683,
+   "Equal weight of the 9 sectors (context)": 3.78175838151158,
+   "SPY": 4.189619422153637
+  },
+  {
+   "date": "2022-03-25",
+   "D: sector momentum": 2.898645754960367,
+   "Equal weight of the 9 sectors (context)": 3.898617529888929,
+   "SPY": 4.313353954468466
+  },
+  {
+   "date": "2022-04-04",
+   "D: sector momentum": 2.8939782837942882,
+   "Equal weight of the 9 sectors (context)": 3.9106863081753738,
+   "SPY": 4.352516249741183
+  },
+  {
+   "date": "2022-04-12",
+   "D: sector momentum": 2.9513913582374394,
+   "Equal weight of the 9 sectors (context)": 3.8488572007390767,
+   "SPY": 4.176146940296989
+  },
+  {
+   "date": "2022-04-21",
+   "D: sector momentum": 2.964998665623964,
+   "Equal weight of the 9 sectors (context)": 3.8735925164509126,
+   "SPY": 4.173955368813454
+  },
+  {
+   "date": "2022-04-29",
+   "D: sector momentum": 2.8375501952422795,
+   "Equal weight of the 9 sectors (context)": 3.6585224085885537,
+   "SPY": 3.925649331421622
+  },
+  {
+   "date": "2022-05-09",
+   "D: sector momentum": 2.8429814288969983,
+   "Equal weight of the 9 sectors (context)": 3.571788435204896,
+   "SPY": 3.793872139438989
+  },
+  {
+   "date": "2022-05-17",
+   "D: sector momentum": 2.949979604275099,
+   "Equal weight of the 9 sectors (context)": 3.6706436009841186,
+   "SPY": 3.8905848053771375
+  },
+  {
+   "date": "2022-05-25",
+   "D: sector momentum": 2.955718051679753,
+   "Equal weight of the 9 sectors (context)": 3.6137335366025054,
+   "SPY": 3.7862507457666106
+  },
+  {
+   "date": "2022-06-03",
+   "D: sector momentum": 3.007010247821951,
+   "Equal weight of the 9 sectors (context)": 3.713797638236617,
+   "SPY": 3.911738288191439
+  },
+  {
+   "date": "2022-06-13",
+   "D: sector momentum": 2.8147398163311332,
+   "Equal weight of the 9 sectors (context)": 3.41429756377424,
+   "SPY": 3.573102505922651
+  },
+  {
+   "date": "2022-06-22",
+   "D: sector momentum": 2.6896428080103387,
+   "Equal weight of the 9 sectors (context)": 3.3596176385609313,
+   "SPY": 3.5826998965442467
+  },
+  {
+   "date": "2022-06-30",
+   "D: sector momentum": 2.748786047978196,
+   "Equal weight of the 9 sectors (context)": 3.393549918181494,
+   "SPY": 3.610068288175229
+  },
+  {
+   "date": "2022-07-11",
+   "D: sector momentum": 2.7437531583858656,
+   "Equal weight of the 9 sectors (context)": 3.423713287292514,
+   "SPY": 3.6768633472872017
+  },
+  {
+   "date": "2022-07-19",
+   "D: sector momentum": 2.757215874485546,
+   "Equal weight of the 9 sectors (context)": 3.4865032897983745,
+   "SPY": 3.75380152796939
+  },
+  {
+   "date": "2022-07-27",
+   "D: sector momentum": 2.8089170591971397,
+   "Equal weight of the 9 sectors (context)": 3.567458895318301,
+   "SPY": 3.8377258060244035
+  },
+  {
+   "date": "2022-08-04",
+   "D: sector momentum": 2.822568502916873,
+   "Equal weight of the 9 sectors (context)": 3.659252693616214,
+   "SPY": 3.9633727130046847
+  },
+  {
+   "date": "2022-08-12",
+   "D: sector momentum": 2.9517154102403094,
+   "Equal weight of the 9 sectors (context)": 3.79867658184847,
+   "SPY": 4.0871047745512135
+  },
+  {
+   "date": "2022-08-22",
+   "D: sector momentum": 2.94337422610992,
+   "Equal weight of the 9 sectors (context)": 3.7163845185662256,
+   "SPY": 3.9555258617247864
+  },
+  {
+   "date": "2022-08-30",
+   "D: sector momentum": 2.9030583355231685,
+   "Equal weight of the 9 sectors (context)": 3.617117279001659,
+   "SPY": 3.8106437146703724
+  },
+  {
+   "date": "2022-09-08",
+   "D: sector momentum": 2.8944743685700938,
+   "Equal weight of the 9 sectors (context)": 3.6448838612338146,
+   "SPY": 3.831410213399433
+  },
+  {
+   "date": "2022-09-16",
+   "D: sector momentum": 2.8595994527726,
+   "Equal weight of the 9 sectors (context)": 3.5334496189081426,
+   "SPY": 3.7047468941090744
+  },
+  {
+   "date": "2022-09-26",
+   "D: sector momentum": 2.7019348223915123,
+   "Equal weight of the 9 sectors (context)": 3.32084301174103,
+   "SPY": 3.5005616751252693
+  },
+  {
+   "date": "2022-10-04",
+   "D: sector momentum": 2.816539082845731,
+   "Equal weight of the 9 sectors (context)": 3.4654322394968085,
+   "SPY": 3.631816299612111
+  },
+  {
+   "date": "2022-10-12",
+   "D: sector momentum": 2.827198976602547,
+   "Equal weight of the 9 sectors (context)": 3.292337589149673,
+   "SPY": 3.4260927185145107
+  },
+  {
+   "date": "2022-10-20",
+   "D: sector momentum": 2.881617602726417,
+   "Equal weight of the 9 sectors (context)": 3.3618656542642893,
+   "SPY": 3.51113038653544
+  },
+  {
+   "date": "2022-10-28",
+   "D: sector momentum": 2.940835034801548,
+   "Equal weight of the 9 sectors (context)": 3.611026289266318,
+   "SPY": 3.7379932435296057
+  },
+  {
+   "date": "2022-11-07",
+   "D: sector momentum": 2.9929668127365114,
+   "Equal weight of the 9 sectors (context)": 3.583453100503505,
+   "SPY": 3.6508421420726798
+  },
+  {
+   "date": "2022-11-15",
+   "D: sector momentum": 3.0122308375986453,
+   "Equal weight of the 9 sectors (context)": 3.7216696673715064,
+   "SPY": 3.8289882427717736
+  },
+  {
+   "date": "2022-11-23",
+   "D: sector momentum": 3.0171346998394006,
+   "Equal weight of the 9 sectors (context)": 3.7685220423262225,
+   "SPY": 3.866750847801625
+  },
+  {
+   "date": "2022-12-02",
+   "D: sector momentum": 3.0217984746627504,
+   "Equal weight of the 9 sectors (context)": 3.8040589779544582,
+   "SPY": 3.9098929331161725
+  },
+  {
+   "date": "2022-12-12",
+   "D: sector momentum": 2.943464306277635,
+   "Equal weight of the 9 sectors (context)": 3.7325140425870003,
+   "SPY": 3.833408447263369
+  },
+  {
+   "date": "2022-12-20",
+   "D: sector momentum": 2.8894615553371517,
+   "Equal weight of the 9 sectors (context)": 3.6039642739457345,
+   "SPY": 3.6733023524724993
+  },
+  {
+   "date": "2022-12-29",
+   "D: sector momentum": 2.9407002868842236,
+   "Equal weight of the 9 sectors (context)": 3.6438557368708904,
+   "SPY": 3.701294921945677
+  },
+  {
+   "date": "2023-01-09",
+   "D: sector momentum": 2.9681668517612887,
+   "Equal weight of the 9 sectors (context)": 3.6871980959742947,
+   "SPY": 3.7439601489780134
+  },
+  {
+   "date": "2023-01-18",
+   "D: sector momentum": 2.973596933927623,
+   "Equal weight of the 9 sectors (context)": 3.6955630316812114,
+   "SPY": 3.7790005850315573
+  },
+  {
+   "date": "2023-01-26",
+   "D: sector momentum": 3.065705247243792,
+   "Equal weight of the 9 sectors (context)": 3.7869062635241106,
+   "SPY": 3.906997810358752
+  },
+  {
+   "date": "2023-02-03",
+   "D: sector momentum": 2.998909302538652,
+   "Equal weight of the 9 sectors (context)": 3.7976262430899226,
+   "SPY": 3.9803595539243486
+  },
+  {
+   "date": "2023-02-13",
+   "D: sector momentum": 3.0425913806135294,
+   "Equal weight of the 9 sectors (context)": 3.823582029366496,
+   "SPY": 3.984992553335919
+  },
+  {
+   "date": "2023-02-22",
+   "D: sector momentum": 2.909668204222533,
+   "Equal weight of the 9 sectors (context)": 3.7036440603331204,
+   "SPY": 3.8470535740550886
+  },
+  {
+   "date": "2023-03-02",
+   "D: sector momentum": 2.9659868680488404,
+   "Equal weight of the 9 sectors (context)": 3.7089366515175333,
+   "SPY": 3.8400069428588752
+  },
+  {
+   "date": "2023-03-10",
+   "D: sector momentum": 2.800115573580829,
+   "Equal weight of the 9 sectors (context)": 3.5809684047428627,
+   "SPY": 3.725138144902325
+  },
+  {
+   "date": "2023-03-20",
+   "D: sector momentum": 2.732127592819924,
+   "Equal weight of the 9 sectors (context)": 3.6095376221574247,
+   "SPY": 3.8152248279476106
+  },
+  {
+   "date": "2023-03-28",
+   "D: sector momentum": 2.7574172478018704,
+   "Equal weight of the 9 sectors (context)": 3.634925322083948,
+   "SPY": 3.8332481561697986
+  },
+  {
+   "date": "2023-04-05",
+   "D: sector momentum": 2.7932042697715787,
+   "Equal weight of the 9 sectors (context)": 3.7478563774117584,
+   "SPY": 3.9495246743661943
+  },
+  {
+   "date": "2023-04-14",
+   "D: sector momentum": 2.825156080892017,
+   "Equal weight of the 9 sectors (context)": 3.7874986681467604,
+   "SPY": 3.9966159739648397
+  },
+  {
+   "date": "2023-04-24",
+   "D: sector momentum": 2.8146150275929576,
+   "Equal weight of the 9 sectors (context)": 3.806871711380711,
+   "SPY": 3.9982639764220194
+  },
+  {
+   "date": "2023-05-02",
+   "D: sector momentum": 2.751556012450511,
+   "Equal weight of the 9 sectors (context)": 3.7464842581953732,
+   "SPY": 3.9809194917907003
+  },
+  {
+   "date": "2023-05-10",
+   "D: sector momentum": 2.7502256066902695,
+   "Equal weight of the 9 sectors (context)": 3.742260257893143,
+   "SPY": 4.0003953229282025
+  },
+  {
+   "date": "2023-05-18",
+   "D: sector momentum": 2.7917456347415466,
+   "Equal weight of the 9 sectors (context)": 3.750795282027716,
+   "SPY": 4.062216107756944
+  },
+  {
+   "date": "2023-05-26",
+   "D: sector momentum": 2.796310165262357,
+   "Equal weight of the 9 sectors (context)": 3.707617674554767,
+   "SPY": 4.069870239109319
+  },
+  {
+   "date": "2023-06-06",
+   "D: sector momentum": 2.8640516826512674,
+   "Equal weight of the 9 sectors (context)": 3.7832490433115753,
+   "SPY": 4.147485101460112
+  },
+  {
+   "date": "2023-06-14",
+   "D: sector momentum": 2.940905899259731,
+   "Equal weight of the 9 sectors (context)": 3.854514940306613,
+   "SPY": 4.236145842349326
+  },
+  {
+   "date": "2023-06-23",
+   "D: sector momentum": 2.9244289888492316,
+   "Equal weight of the 9 sectors (context)": 3.832067265115287,
+   "SPY": 4.213270234028799
+  },
+  {
+   "date": "2023-07-03",
+   "D: sector momentum": 2.9917438512465173,
+   "Equal weight of the 9 sectors (context)": 3.9434197881493978,
+   "SPY": 4.316169703794198
+  },
+  {
+   "date": "2023-07-12",
+   "D: sector momentum": 3.018223875873114,
+   "Equal weight of the 9 sectors (context)": 3.965969553119337,
+   "SPY": 4.337856563715611
+  },
+  {
+   "date": "2023-07-20",
+   "D: sector momentum": 3.031902208682681,
+   "Equal weight of the 9 sectors (context)": 4.016920261114971,
+   "SPY": 4.397766826955125
+  },
+  {
+   "date": "2023-07-28",
+   "D: sector momentum": 3.053170664127753,
+   "Equal weight of the 9 sectors (context)": 4.0468924760728235,
+   "SPY": 4.443867039618785
+  },
+  {
+   "date": "2023-08-07",
+   "D: sector momentum": 3.0153882887441616,
+   "Equal weight of the 9 sectors (context)": 4.003013176873994,
+   "SPY": 4.3834700350238505
+  },
+  {
+   "date": "2023-08-15",
+   "D: sector momentum": 2.943436946373454,
+   "Equal weight of the 9 sectors (context)": 3.935330794418467,
+   "SPY": 4.307415154009492
+  },
+  {
+   "date": "2023-08-23",
+   "D: sector momentum": 2.944609347740503,
+   "Equal weight of the 9 sectors (context)": 3.918135043427889,
+   "SPY": 4.30877685618972
+  },
+  {
+   "date": "2023-08-31",
+   "D: sector momentum": 3.010584652674021,
+   "Equal weight of the 9 sectors (context)": 3.9670709849634003,
+   "SPY": 4.379968647494422
+  },
+  {
+   "date": "2023-09-11",
+   "D: sector momentum": 2.996555498908748,
+   "Equal weight of the 9 sectors (context)": 3.9658940408750847,
+   "SPY": 4.361490080212662
+  },
+  {
+   "date": "2023-09-19",
+   "D: sector momentum": 2.960205561100441,
+   "Equal weight of the 9 sectors (context)": 3.9489939602360695,
+   "SPY": 4.320852427417841
+  },
+  {
+   "date": "2023-09-27",
+   "D: sector momentum": 2.868345386951278,
+   "Equal weight of the 9 sectors (context)": 3.8109509170953677,
+   "SPY": 4.158250856642338
+  },
+  {
+   "date": "2023-10-05",
+   "D: sector momentum": 2.8169174208215404,
+   "Equal weight of the 9 sectors (context)": 3.731868191639628,
+   "SPY": 4.143122033485494
+  },
+  {
+   "date": "2023-10-13",
+   "D: sector momentum": 2.881062860159078,
+   "Equal weight of the 9 sectors (context)": 3.802149617940827,
+   "SPY": 4.211443100869755
+  },
+  {
+   "date": "2023-10-23",
+   "D: sector momentum": 2.804598020622387,
+   "Equal weight of the 9 sectors (context)": 3.700974618880627,
+   "SPY": 4.1036916598520525
+  },
+  {
+   "date": "2023-10-31",
+   "D: sector momentum": 2.7663934478573915,
+   "Equal weight of the 9 sectors (context)": 3.7094979289503187,
+   "SPY": 4.0816351112235125
+  },
+  {
+   "date": "2023-11-08",
+   "D: sector momentum": 2.863573802851374,
+   "Equal weight of the 9 sectors (context)": 3.812727645772646,
+   "SPY": 4.267562896688551
+  },
+  {
+   "date": "2023-11-16",
+   "D: sector momentum": 2.932662439473093,
+   "Equal weight of the 9 sectors (context)": 3.9049772614129745,
+   "SPY": 4.394247526355511
+  },
+  {
+   "date": "2023-11-27",
+   "D: sector momentum": 2.9728186505427874,
+   "Equal weight of the 9 sectors (context)": 3.9509926881916613,
+   "SPY": 4.4357274022951465
+  },
+  {
+   "date": "2023-12-05",
+   "D: sector momentum": 2.9787967468374195,
+   "Equal weight of the 9 sectors (context)": 3.976028537802955,
+   "SPY": 4.456419160283082
+  },
+  {
+   "date": "2023-12-13",
+   "D: sector momentum": 3.0831964401518186,
+   "Equal weight of the 9 sectors (context)": 4.095264256452128,
+   "SPY": 4.592082253112085
+  },
+  {
+   "date": "2023-12-21",
+   "D: sector momentum": 3.1225641122211876,
+   "Equal weight of the 9 sectors (context)": 4.1135842272888326,
+   "SPY": 4.632260034156767
+  },
+  {
+   "date": "2024-01-02",
+   "D: sector momentum": 3.09152362229249,
+   "Equal weight of the 9 sectors (context)": 4.144003325891383,
+   "SPY": 4.631770513187009
+  },
+  {
+   "date": "2024-01-10",
+   "D: sector momentum": 3.1049150296361963,
+   "Equal weight of the 9 sectors (context)": 4.128388928737724,
+   "SPY": 4.6700862614703835
+  },
+  {
+   "date": "2024-01-19",
+   "D: sector momentum": 3.149457504580178,
+   "Equal weight of the 9 sectors (context)": 4.101577748859656,
+   "SPY": 4.727609762530535
+  },
+  {
+   "date": "2024-01-29",
+   "D: sector momentum": 3.1964015637021594,
+   "Equal weight of the 9 sectors (context)": 4.163756064872049,
+   "SPY": 4.814238296491669
+  },
+  {
+   "date": "2024-02-06",
+   "D: sector momentum": 3.2160786142484312,
+   "Equal weight of the 9 sectors (context)": 4.174915935939983,
+   "SPY": 4.84079504073557
+  },
+  {
+   "date": "2024-02-14",
+   "D: sector momentum": 3.240896422398688,
+   "Equal weight of the 9 sectors (context)": 4.193228662479935,
+   "SPY": 4.885775377666522
+  },
+  {
+   "date": "2024-02-23",
+   "D: sector momentum": 3.30406252727217,
+   "Equal weight of the 9 sectors (context)": 4.299586272956641,
+   "SPY": 4.976715402313977
+  },
+  {
+   "date": "2024-03-04",
+   "D: sector momentum": 3.319921356930956,
+   "Equal weight of the 9 sectors (context)": 4.33339741559061,
+   "SPY": 5.020323227453378
+  },
+  {
+   "date": "2024-03-12",
+   "D: sector momentum": 3.336451773594741,
+   "Equal weight of the 9 sectors (context)": 4.379887400124436,
+   "SPY": 5.064225382866713
+  },
+  {
+   "date": "2024-03-20",
+   "D: sector momentum": 3.3780184773513295,
+   "Equal weight of the 9 sectors (context)": 4.440994557033213,
+   "SPY": 5.1163314155795305
+  },
+  {
+   "date": "2024-03-28",
+   "D: sector momentum": 3.3999997765272507,
+   "Equal weight of the 9 sectors (context)": 4.496393307664636,
+   "SPY": 5.141790521005436
+  },
+  {
+   "date": "2024-04-08",
+   "D: sector momentum": 3.3741697855411044,
+   "Equal weight of the 9 sectors (context)": 4.461754098165474,
+   "SPY": 5.099030787085564
+  },
+  {
+   "date": "2024-04-16",
+   "D: sector momentum": 3.2584992938835184,
+   "Equal weight of the 9 sectors (context)": 4.310438463618685,
+   "SPY": 4.949712375545596
+  },
+  {
+   "date": "2024-04-24",
+   "D: sector momentum": 3.2827158237085743,
+   "Equal weight of the 9 sectors (context)": 4.386928337651468,
+   "SPY": 4.968192487057546
+  },
+  {
+   "date": "2024-05-02",
+   "D: sector momentum": 3.258110144768289,
+   "Equal weight of the 9 sectors (context)": 4.37097351101457,
+   "SPY": 4.964457303077574
+  },
+  {
+   "date": "2024-05-10",
+   "D: sector momentum": 3.3750630355695397,
+   "Equal weight of the 9 sectors (context)": 4.4988867356783,
+   "SPY": 5.119870482325558
+  },
+  {
+   "date": "2024-05-20",
+   "D: sector momentum": 3.4248339122280242,
+   "Equal weight of the 9 sectors (context)": 4.539614799470165,
+   "SPY": 5.210503205165502
+  },
+  {
+   "date": "2024-05-29",
+   "D: sector momentum": 3.3592713503318725,
+   "Equal weight of the 9 sectors (context)": 4.429183728369769,
+   "SPY": 5.171576250573513
+  },
+  {
+   "date": "2024-06-06",
+   "D: sector momentum": 3.340226881400391,
+   "Equal weight of the 9 sectors (context)": 4.486652192055672,
+   "SPY": 5.255721353545484
+  },
+  {
+   "date": "2024-06-14",
+   "D: sector momentum": 3.3013337044351,
+   "Equal weight of the 9 sectors (context)": 4.46842785125994,
+   "SPY": 5.335541994297547
+  },
+  {
+   "date": "2024-06-25",
+   "D: sector momentum": 3.3298626662363846,
+   "Equal weight of the 9 sectors (context)": 4.521613418796483,
+   "SPY": 5.3729716632987525
+  },
+  {
+   "date": "2024-07-03",
+   "D: sector momentum": 3.327821924568667,
+   "Equal weight of the 9 sectors (context)": 4.52947174715337,
+   "SPY": 5.438354369480313
+  },
+  {
+   "date": "2024-07-12",
+   "D: sector momentum": 3.3456109647127334,
+   "Equal weight of the 9 sectors (context)": 4.618341373014443,
+   "SPY": 5.52247414707719
+  },
+  {
+   "date": "2024-07-22",
+   "D: sector momentum": 3.34274363121238,
+   "Equal weight of the 9 sectors (context)": 4.6223351286429075,
+   "SPY": 5.469812809188584
+  },
+  {
+   "date": "2024-07-30",
+   "D: sector momentum": 3.2974939037231565,
+   "Equal weight of the 9 sectors (context)": 4.6056596922719,
+   "SPY": 5.345061246871601
+  },
+  {
+   "date": "2024-08-07",
+   "D: sector momentum": 3.108057455655176,
+   "Equal weight of the 9 sectors (context)": 4.4347645959024256,
+   "SPY": 5.114888486891379
+  },
+  {
+   "date": "2024-08-15",
+   "D: sector momentum": 3.205092608030093,
+   "Equal weight of the 9 sectors (context)": 4.6504515083579525,
+   "SPY": 5.454231526586507
+  },
+  {
+   "date": "2024-08-23",
+   "D: sector momentum": 3.275004263501222,
+   "Equal weight of the 9 sectors (context)": 4.73231837499937,
+   "SPY": 5.543578214525458
+  },
+  {
+   "date": "2024-09-03",
+   "D: sector momentum": 3.3031281221544453,
+   "Equal weight of the 9 sectors (context)": 4.705427438749259,
+   "SPY": 5.444468285642664
+  },
+  {
+   "date": "2024-09-11",
+   "D: sector momentum": 3.2758538214538455,
+   "Equal weight of the 9 sectors (context)": 4.689528344112968,
+   "SPY": 5.467545261579775
+  },
+  {
+   "date": "2024-09-19",
+   "D: sector momentum": 3.3182257527476176,
+   "Equal weight of the 9 sectors (context)": 4.821712009249689,
+   "SPY": 5.630854398627656
+  },
+  {
+   "date": "2024-09-27",
+   "D: sector momentum": 3.3619612045554264,
+   "Equal weight of the 9 sectors (context)": 4.8644424454037445,
+   "SPY": 5.652972716463738
+  },
+  {
+   "date": "2024-10-07",
+   "D: sector momentum": 3.2985042077687936,
+   "Equal weight of the 9 sectors (context)": 4.843024840118016,
+   "SPY": 5.616670335500144
+  },
+  {
+   "date": "2024-10-15",
+   "D: sector momentum": 3.355102627506232,
+   "Equal weight of the 9 sectors (context)": 4.908366562935969,
+   "SPY": 5.735176413242712
+  },
+  {
+   "date": "2024-10-23",
+   "D: sector momentum": 3.3458176941602638,
+   "Equal weight of the 9 sectors (context)": 4.888016068824243,
+   "SPY": 5.717468416825018
+  },
+  {
+   "date": "2024-10-31",
+   "D: sector momentum": 3.307817738834033,
+   "Equal weight of the 9 sectors (context)": 4.802624335002763,
+   "SPY": 5.6249789116064095
+  },
+  {
+   "date": "2024-11-08",
+   "D: sector momentum": 3.468118494043444,
+   "Equal weight of the 9 sectors (context)": 5.0000656718547924,
+   "SPY": 5.917286861681752
+  },
+  {
+   "date": "2024-11-18",
+   "D: sector momentum": 3.4999801751627007,
+   "Equal weight of the 9 sectors (context)": 4.952180843054017,
+   "SPY": 5.817972476722
+  },
+  {
+   "date": "2024-11-26",
+   "D: sector momentum": 3.5999317533192374,
+   "Equal weight of the 9 sectors (context)": 5.070518855476402,
+   "SPY": 5.941621458684383
+  },
+  {
+   "date": "2024-12-05",
+   "D: sector momentum": 3.572772517525164,
+   "Equal weight of the 9 sectors (context)": 5.0344092672952705,
+   "SPY": 6.001072467865832
+  },
+  {
+   "date": "2024-12-13",
+   "D: sector momentum": 3.563090537250322,
+   "Equal weight of the 9 sectors (context)": 4.947773220727278,
+   "SPY": 5.976836083903187
+  },
+  {
+   "date": "2024-12-23",
+   "D: sector momentum": 3.4799293566497975,
+   "Equal weight of the 9 sectors (context)": 4.827974147736934,
+   "SPY": 5.90246472264034
+  },
+  {
+   "date": "2025-01-02",
+   "D: sector momentum": 3.418473641280597,
+   "Equal weight of the 9 sectors (context)": 4.783071607897033,
+   "SPY": 5.802714864767428
+  },
+  {
+   "date": "2025-01-13",
+   "D: sector momentum": 3.383268635494949,
+   "Equal weight of the 9 sectors (context)": 4.799824437860282,
+   "SPY": 5.770458366897732
+  },
+  {
+   "date": "2025-01-22",
+   "D: sector momentum": 3.5431292131303453,
+   "Equal weight of the 9 sectors (context)": 4.976852103360501,
+   "SPY": 6.019086221860849
+  },
+  {
+   "date": "2025-01-30",
+   "D: sector momentum": 3.5918314930348165,
+   "Equal weight of the 9 sectors (context)": 5.006201898935491,
+   "SPY": 6.005190620932551
+  },
+  {
+   "date": "2025-02-07",
+   "D: sector momentum": 3.542446124734958,
+   "Equal weight of the 9 sectors (context)": 4.957394933708452,
+   "SPY": 5.962810767639053
+  },
+  {
+   "date": "2025-02-18",
+   "D: sector momentum": 3.5658157464987394,
+   "Equal weight of the 9 sectors (context)": 5.040139077517165,
+   "SPY": 6.069208845319542
+  },
+  {
+   "date": "2025-02-26",
+   "D: sector momentum": 3.4483080653646327,
+   "Equal weight of the 9 sectors (context)": 4.949910932854948,
+   "SPY": 5.900974231662389
+  },
+  {
+   "date": "2025-03-06",
+   "D: sector momentum": 3.3035543945838124,
+   "Equal weight of the 9 sectors (context)": 4.819960482905732,
+   "SPY": 5.684307617756924
+  },
+  {
+   "date": "2025-03-14",
+   "D: sector momentum": 3.2772785595313247,
+   "Equal weight of the 9 sectors (context)": 4.774969298622366,
+   "SPY": 5.586046397785738
+  },
+  {
+   "date": "2025-03-24",
+   "D: sector momentum": 3.359159056956935,
+   "Equal weight of the 9 sectors (context)": 4.88043742976473,
+   "SPY": 5.715045210813202
+  },
+  {
+   "date": "2025-04-01",
+   "D: sector momentum": 3.3372962119566423,
+   "Equal weight of the 9 sectors (context)": 4.8432708214034434,
+   "SPY": 5.5845324345089224
+  },
+  {
+   "date": "2025-04-09",
+   "D: sector momentum": 3.164528571128655,
+   "Equal weight of the 9 sectors (context)": 4.6177305311436525,
+   "SPY": 5.461587003820423
+  },
+  {
+   "date": "2025-04-17",
+   "D: sector momentum": 3.1425527497799055,
+   "Equal weight of the 9 sectors (context)": 4.561593315177124,
+   "SPY": 5.240482890045252
+  },
+  {
+   "date": "2025-04-28",
+   "D: sector momentum": 3.19501823397103,
+   "Equal weight of the 9 sectors (context)": 4.697779062321068,
+   "SPY": 5.4837868570104575
+  },
+  {
+   "date": "2025-05-06",
+   "D: sector momentum": 3.2016817672651796,
+   "Equal weight of the 9 sectors (context)": 4.731080981913474,
+   "SPY": 5.562929889555804
+  },
+  {
+   "date": "2025-05-14",
+   "D: sector momentum": 3.217420865887849,
+   "Equal weight of the 9 sectors (context)": 4.877313105383371,
+   "SPY": 5.849539012543465
+  },
+  {
+   "date": "2025-05-22",
+   "D: sector momentum": 3.2264591763605357,
+   "Equal weight of the 9 sectors (context)": 4.855698206739034,
+   "SPY": 5.804740277082684
+  },
+  {
+   "date": "2025-06-02",
+   "D: sector momentum": 3.2644864670229388,
+   "Equal weight of the 9 sectors (context)": 4.926679678840343,
+   "SPY": 5.900509109529617
+  },
+  {
+   "date": "2025-06-10",
+   "D: sector momentum": 3.230028479309291,
+   "Equal weight of the 9 sectors (context)": 4.983018699380048,
+   "SPY": 6.003743986091962
+  },
+  {
+   "date": "2025-06-18",
+   "D: sector momentum": 3.190711899904783,
+   "Equal weight of the 9 sectors (context)": 4.94007660041437,
+   "SPY": 5.947596394129773
+  },
+  {
+   "date": "2025-06-27",
+   "D: sector momentum": 3.2574208394514477,
+   "Equal weight of the 9 sectors (context)": 5.037341617175655,
+   "SPY": 6.139610299613772
+  },
+  {
+   "date": "2025-07-08",
+   "D: sector momentum": 3.285281802509156,
+   "Equal weight of the 9 sectors (context)": 5.108597520093194,
+   "SPY": 6.193826368456171
+  },
+  {
+   "date": "2025-07-16",
+   "D: sector momentum": 3.3045493057452506,
+   "Equal weight of the 9 sectors (context)": 5.091445816230317,
+   "SPY": 6.232565544657235
+  },
+  {
+   "date": "2025-07-24",
+   "D: sector momentum": 3.3798104865606664,
+   "Equal weight of the 9 sectors (context)": 5.178554717384269,
+   "SPY": 6.334408760973694
+  },
+  {
+   "date": "2025-08-01",
+   "D: sector momentum": 3.3374016274841867,
+   "Equal weight of the 9 sectors (context)": 5.061463571981889,
+   "SPY": 6.207604607890142
+  },
+  {
+   "date": "2025-08-11",
+   "D: sector momentum": 3.3597585750068326,
+   "Equal weight of the 9 sectors (context)": 5.118774355415177,
+   "SPY": 6.349385940726026
+  },
+  {
+   "date": "2025-08-19",
+   "D: sector momentum": 3.3588177403127393,
+   "Equal weight of the 9 sectors (context)": 5.188794001811559,
+   "SPY": 6.388225800735382
+  },
+  {
+   "date": "2025-08-27",
+   "D: sector momentum": 3.3738651352325206,
+   "Equal weight of the 9 sectors (context)": 5.247291353032727,
+   "SPY": 6.456320175127968
+  },
+  {
+   "date": "2025-09-05",
+   "D: sector momentum": 3.348935101306818,
+   "Equal weight of the 9 sectors (context)": 5.210267233817146,
+   "SPY": 6.462410001299381
+  },
+  {
+   "date": "2025-09-15",
+   "D: sector momentum": 3.430037745755027,
+   "Equal weight of the 9 sectors (context)": 5.259700122865098,
+   "SPY": 6.598900183817349
+  },
+  {
+   "date": "2025-09-23",
+   "D: sector momentum": 3.4598540228747394,
+   "Equal weight of the 9 sectors (context)": 5.288285483396868,
+   "SPY": 6.640223783661905
+  },
+  {
+   "date": "2025-10-01",
+   "D: sector momentum": 3.4995375336283434,
+   "Equal weight of the 9 sectors (context)": 5.340662343714639,
+   "SPY": 6.692688077778458
+  },
+  {
+   "date": "2025-10-09",
+   "D: sector momentum": 3.4900467543098843,
+   "Equal weight of the 9 sectors (context)": 5.342626428065344,
+   "SPY": 6.719820202190597
+  },
+  {
+   "date": "2025-10-17",
+   "D: sector momentum": 3.45312195437115,
+   "Equal weight of the 9 sectors (context)": 5.309833685923928,
+   "SPY": 6.652037762296091
+  },
+  {
+   "date": "2025-10-27",
+   "D: sector momentum": 3.573330505184932,
+   "Equal weight of the 9 sectors (context)": 5.415712408399588,
+   "SPY": 6.860792976099776
+  },
+  {
+   "date": "2025-11-04",
+   "D: sector momentum": 3.5143188855106957,
+   "Equal weight of the 9 sectors (context)": 5.291243275749358,
+   "SPY": 6.7606706499053955
+  },
+  {
+   "date": "2025-11-12",
+   "D: sector momentum": 3.5269014488077226,
+   "Equal weight of the 9 sectors (context)": 5.405231805677808,
+   "SPY": 6.842170177718407
+  },
+  {
+   "date": "2025-11-20",
+   "D: sector momentum": 3.30773367943211,
+   "Equal weight of the 9 sectors (context)": 5.212167844448285,
+   "SPY": 6.533292637720341
+  },
+  {
+   "date": "2025-12-01",
+   "D: sector momentum": 3.4676545418380815,
+   "Equal weight of the 9 sectors (context)": 5.397484383492633,
+   "SPY": 6.811032320197268
+  },
+  {
+   "date": "2025-12-09",
+   "D: sector momentum": 3.493531865434429,
+   "Equal weight of the 9 sectors (context)": 5.360014130348667,
+   "SPY": 6.838764841306701
+  },
+  {
+   "date": "2025-12-17",
+   "D: sector momentum": 3.4291806306313317,
+   "Equal weight of the 9 sectors (context)": 5.392691880155302,
+   "SPY": 6.722223642055995
+  },
+  {
+   "date": "2025-12-26",
+   "D: sector momentum": 3.5050046907855408,
+   "Equal weight of the 9 sectors (context)": 5.485093466026006,
+   "SPY": 6.931978281637683
+  },
+  {
+   "date": "2026-01-06",
+   "D: sector momentum": 3.5943555272755585,
+   "Equal weight of the 9 sectors (context)": 5.5494194506651375,
+   "SPY": 6.94704070289642
+  },
+  {
+   "date": "2026-01-14",
+   "D: sector momentum": 3.5884818873470024,
+   "Equal weight of the 9 sectors (context)": 5.619648360112189,
+   "SPY": 6.932480465294988
+  },
+  {
+   "date": "2026-01-23",
+   "D: sector momentum": 3.597510121495917,
+   "Equal weight of the 9 sectors (context)": 5.640022759307725,
+   "SPY": 6.921132226485657
+  },
+  {
+   "date": "2026-02-02",
+   "D: sector momentum": 3.573928347744601,
+   "Equal weight of the 9 sectors (context)": 5.671630248483493,
+   "SPY": 6.983191749301542
+  },
+  {
+   "date": "2026-02-10",
+   "D: sector momentum": 3.6253079266600277,
+   "Equal weight of the 9 sectors (context)": 5.789387753062747,
+   "SPY": 6.950153253264385
+  },
+  {
+   "date": "2026-02-19",
+   "D: sector momentum": 3.673374980439929,
+   "Equal weight of the 9 sectors (context)": 5.8202820050068125,
+   "SPY": 6.873433426730852
+  },
+  {
+   "date": "2026-02-27",
+   "D: sector momentum": 3.725820275507963,
+   "Equal weight of the 9 sectors (context)": 5.881724214054638,
+   "SPY": 6.888597149489953
+  },
+  {
+   "date": "2026-03-09",
+   "D: sector momentum": 3.619784575910365,
+   "Equal weight of the 9 sectors (context)": 5.734186661144827,
+   "SPY": 6.811074940950468
+  },
+  {
+   "date": "2026-03-17",
+   "D: sector momentum": 3.600594198759736,
+   "Equal weight of the 9 sectors (context)": 5.694041365888913,
+   "SPY": 6.735961113812988
+  },
+  {
+   "date": "2026-03-25",
+   "D: sector momentum": 3.6254104693690388,
+   "Equal weight of the 9 sectors (context)": 5.642089615218638,
+   "SPY": 6.613689585178753
+  },
+  {
+   "date": "2026-04-02",
+   "D: sector momentum": 3.586155018672259,
+   "Equal weight of the 9 sectors (context)": 5.638627931554998,
+   "SPY": 6.603721270465876
+  },
+  {
+   "date": "2026-04-13",
+   "D: sector momentum": 3.586220142122631,
+   "Equal weight of the 9 sectors (context)": 5.779557181185134,
+   "SPY": 6.908517718921745
+  },
+  {
+   "date": "2026-04-21",
+   "D: sector momentum": 3.5142051228487445,
+   "Equal weight of the 9 sectors (context)": 5.809289540608027,
+   "SPY": 7.08956326622279
+  },
+  {
+   "date": "2026-04-29",
+   "D: sector momentum": 3.5778472869212954,
+   "Equal weight of the 9 sectors (context)": 5.835748899930323,
+   "SPY": 7.165082299361738
+  },
+  {
+   "date": "2026-05-07",
+   "D: sector momentum": 3.5609141557020685,
+   "Equal weight of the 9 sectors (context)": 5.886894527991155,
+   "SPY": 7.366467829013772
+  },
+  {
+   "date": "2026-05-15",
+   "D: sector momentum": 3.588352639566987,
+   "Equal weight of the 9 sectors (context)": 5.893543059537419,
+   "SPY": 7.442893634119413
+  },
+  {
+   "date": "2026-05-26",
+   "D: sector momentum": 3.592186524844948,
+   "Equal weight of the 9 sectors (context)": 5.985260118591758,
+   "SPY": 7.557884426260853
+  },
+  {
+   "date": "2026-06-03",
+   "D: sector momentum": 3.6092555263284627,
+   "Equal weight of the 9 sectors (context)": 5.981900644466987,
+   "SPY": 7.594637104747419
+  },
+  {
+   "date": "2026-06-11",
+   "D: sector momentum": 3.4878653051770825,
+   "Equal weight of the 9 sectors (context)": 5.998095898804605,
+   "SPY": 7.428695981766242
+  },
+  {
+   "date": "2026-06-22",
+   "D: sector momentum": 3.501810925074306,
+   "Equal weight of the 9 sectors (context)": 6.022344999069667,
+   "SPY": 7.514765195553097
+  },
+  {
+   "date": "2026-06-30",
+   "D: sector momentum": 3.453842710651355,
+   "Equal weight of the 9 sectors (context)": 6.075856626579271,
+   "SPY": 7.538791564210102
+  },
+  {
+   "date": "2026-07-09",
+   "D: sector momentum": 3.466931292501859,
+   "Equal weight of the 9 sectors (context)": 6.094313924940878,
+   "SPY": 7.588662169302031
+  },
+  {
+   "date": "2026-07-17",
+   "D: sector momentum": 3.4581813443743683,
+   "Equal weight of the 9 sectors (context)": 6.1056442984456964,
+   "SPY": 7.503659709729401
+  },
+  {
+   "date": "2026-07-27",
+   "D: sector momentum": 3.488504602666345,
+   "Equal weight of the 9 sectors (context)": 6.1350991605075205,
+   "SPY": 7.461260707981564
+  },
+  {
+   "date": "2026-08-04",
+   "D: sector momentum": 3.588950079294239,
+   "Equal weight of the 9 sectors (context)": 6.228200114574685,
+   "SPY": 7.786729457124996
+  },
+  {
+   "date": "2026-08-12",
+   "D: sector momentum": 3.6485570107245677,
+   "Equal weight of the 9 sectors (context)": 6.289221651675215,
+   "SPY": 7.798439663490513
+  },
+  {
+   "date": "2026-08-20",
+   "D: sector momentum": 3.62579718709908,
+   "Equal weight of the 9 sectors (context)": 6.272716231304792,
+   "SPY": 7.698598387190441
+  },
+  {
+   "date": "2026-08-28",
+   "D: sector momentum": 3.6046712352137424,
+   "Equal weight of the 9 sectors (context)": 6.267186157651797,
+   "SPY": 7.766740941564911
+  },
+  {
+   "date": "2026-09-08",
+   "D: sector momentum": 3.6226644222353133,
+   "Equal weight of the 9 sectors (context)": 6.2291981593011085,
+   "SPY": 7.732518329819203
+  },
+  {
+   "date": "2026-09-16",
+   "D: sector momentum": 3.554637869549115,
+   "Equal weight of the 9 sectors (context)": 6.085601442989012,
+   "SPY": 7.61228456734173
+  },
+  {
+   "date": "2026-09-24",
+   "D: sector momentum": 3.581996421935244,
+   "Equal weight of the 9 sectors (context)": 6.075173661123293,
+   "SPY": 7.764066334878412
+  },
+  {
+   "date": "2026-10-02",
+   "D: sector momentum": 3.5946854402531736,
+   "Equal weight of the 9 sectors (context)": 6.059164578457425,
+   "SPY": 7.788962413977587
+  },
+  {
+   "date": "2026-10-12",
+   "D: sector momentum": 3.6503769410145597,
+   "Equal weight of the 9 sectors (context)": 6.205668205140218,
+   "SPY": 7.874579477165247
+  },
+  {
+   "date": "2026-10-20",
+   "D: sector momentum": 3.6556763901884928,
+   "Equal weight of the 9 sectors (context)": 6.296813784160022,
+   "SPY": 7.782991184684652
+  },
+  {
+   "date": "2026-10-28",
+   "D: sector momentum": 3.6976275160580028,
+   "Equal weight of the 9 sectors (context)": 6.342531042321333,
+   "SPY": 7.815983353816154
+  },
+  {
+   "date": "2026-11-05",
+   "D: sector momentum": 3.58271357238676,
+   "Equal weight of the 9 sectors (context)": 6.245189234918404,
+   "SPY": 7.418155684191545
+  },
+  {
+   "date": "2026-11-13",
+   "D: sector momentum": 3.694166711870188,
+   "Equal weight of the 9 sectors (context)": 6.402341940976522,
+   "SPY": 7.634425739784598
+  },
+  {
+   "date": "2026-11-23",
+   "D: sector momentum": 3.4753693320968377,
+   "Equal weight of the 9 sectors (context)": 6.139574327100037,
+   "SPY": 7.3097674026440975
+  },
+  {
+   "date": "2026-12-02",
+   "D: sector momentum": 3.603174044465353,
+   "Equal weight of the 9 sectors (context)": 6.335769175061264,
+   "SPY": 7.477460300351123
+  },
+  {
+   "date": "2026-12-08",
+   "D: sector momentum": 3.5979542892411422,
+   "Equal weight of the 9 sectors (context)": 6.2436120694127615,
+   "SPY": 7.33071642938144
+  }
+ ],
+ "rolling": {
+  "window_months": 12,
+  "windows": [
+   {
+    "start": "2012-01-03",
+    "end": "2013-01-02",
+    "SPY": {
+     "total_return": 0.17097145282025394,
+     "sharpe": 1.2892626161584702,
+     "max_drawdown": -0.09686946596203216,
+     "days": 251
+    },
+    "D: sector momentum": {
+     "total_return": 0.06670625991085855,
+     "sharpe": 0.5490829366921434,
+     "max_drawdown": -0.11211596548491998,
+     "days": 251
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.1565204227222452,
+     "sharpe": 1.2400618249448707,
+     "max_drawdown": -0.08721042843069149,
+     "days": 251
+    }
+   },
+   {
+    "start": "2013-01-03",
+    "end": "2014-01-02",
+    "SPY": {
+     "total_return": 0.2776512464292078,
+     "sharpe": 2.308316868752985,
+     "max_drawdown": -0.055506420295974745,
+     "days": 252
+    },
+    "D: sector momentum": {
+     "total_return": 0.3150122020385717,
+     "sharpe": 2.3355866331950095,
+     "max_drawdown": -0.05465829583252646,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.2642755072446983,
+     "sharpe": 2.2182007854856534,
+     "max_drawdown": -0.05907173594707493,
+     "days": 252
+    }
+   },
+   {
+    "start": "2014-01-03",
+    "end": "2015-01-02",
+    "SPY": {
+     "total_return": 0.14500389026821803,
+     "sharpe": 1.262328512191984,
+     "max_drawdown": -0.07273462100699579,
+     "days": 252
+    },
+    "D: sector momentum": {
+     "total_return": 0.0614297482497439,
+     "sharpe": 0.5591299423568606,
+     "max_drawdown": -0.09815312338572224,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.14390135185441633,
+     "sharpe": 1.286640677083526,
+     "max_drawdown": -0.07004252924105037,
+     "days": 252
+    }
+   },
+   {
+    "start": "2015-01-05",
+    "end": "2015-12-31",
+    "SPY": {
+     "total_return": 0.012885198351841876,
+     "sharpe": 0.15690321875831753,
+     "max_drawdown": -0.11910225911003491,
+     "days": 251
+    },
+    "D: sector momentum": {
+     "total_return": -0.04794879508935501,
+     "sharpe": -0.2815470485890772,
+     "max_drawdown": -0.12277509427705102,
+     "days": 251
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": -0.013775238690800218,
+     "sharpe": -0.020732548815220984,
+     "max_drawdown": -0.12496480428436652,
+     "days": 251
+    }
+   },
+   {
+    "start": "2016-01-04",
+    "end": "2016-12-30",
+    "SPY": {
+     "total_return": 0.11997869714569886,
+     "sharpe": 0.908767178251201,
+     "max_drawdown": -0.10305611765982192,
+     "days": 252
+    },
+    "D: sector momentum": {
+     "total_return": 0.16835493324644002,
+     "sharpe": 1.3478923081359517,
+     "max_drawdown": -0.057380982187735574,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.14369293475744715,
+     "sharpe": 1.0922223477527295,
+     "max_drawdown": -0.08746224399294011,
+     "days": 252
+    }
+   },
+   {
+    "start": "2017-01-03",
+    "end": "2018-01-02",
+    "SPY": {
+     "total_return": 0.22576505029346539,
+     "sharpe": 2.907960133638583,
+     "max_drawdown": -0.026101172741153755,
+     "days": 252
+    },
+    "D: sector momentum": {
+     "total_return": 0.10866820159249069,
+     "sharpe": 1.1289595973617523,
+     "max_drawdown": -0.04961706981730396,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.20014372264577074,
+     "sharpe": 2.7910569038456208,
+     "max_drawdown": -0.025699738489756263,
+     "days": 252
+    }
+   },
+   {
+    "start": "2018-01-03",
+    "end": "2019-01-02",
+    "SPY": {
+     "total_return": -0.0514864670465518,
+     "sharpe": -0.3405791464358145,
+     "max_drawdown": -0.19348905742828648,
+     "days": 251
+    },
+    "D: sector momentum": {
+     "total_return": -0.05144411981783059,
+     "sharpe": -0.32924330989763323,
+     "max_drawdown": -0.14379029348656636,
+     "days": 251
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": -0.06818748133004993,
+     "sharpe": -0.516490465452546,
+     "max_drawdown": -0.1843613550102221,
+     "days": 251
+    }
+   },
+   {
+    "start": "2019-01-03",
+    "end": "2020-01-02",
+    "SPY": {
+     "total_return": 0.3231346298034119,
+     "sharpe": 2.132806228903246,
+     "max_drawdown": -0.06618380854866512,
+     "days": 252
+    },
+    "D: sector momentum": {
+     "total_return": 0.26200353545280075,
+     "sharpe": 1.9103980021111957,
+     "max_drawdown": -0.08896556150791712,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.2810249234721669,
+     "sharpe": 2.0277105860335802,
+     "max_drawdown": -0.0632592113849676,
+     "days": 252
+    }
+   },
+   {
+    "start": "2020-01-03",
+    "end": "2020-12-31",
+    "SPY": {
+     "total_return": 0.17235266077497857,
+     "sharpe": 0.6330733233707457,
+     "max_drawdown": -0.3371727197642551,
+     "days": 252
+    },
+    "D: sector momentum": {
+     "total_return": 0.17140814169604202,
+     "sharpe": 0.632950533294177,
+     "max_drawdown": -0.31384654074692675,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.09465944422494332,
+     "sharpe": 0.42361577122221034,
+     "max_drawdown": -0.36649062407355393,
+     "days": 252
+    }
+   },
+   {
+    "start": "2021-01-04",
+    "end": "2021-12-31",
+    "SPY": {
+     "total_return": 0.28728739684664384,
+     "sharpe": 2.006515278141103,
+     "max_drawdown": -0.05114146557372934,
+     "days": 252
+    },
+    "D: sector momentum": {
+     "total_return": 0.1677101938447716,
+     "sharpe": 0.9614392253006916,
+     "max_drawdown": -0.12115755779300674,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.29602679959761,
+     "sharpe": 2.13105772431423,
+     "max_drawdown": -0.04758049516528462,
+     "days": 252
+    }
+   },
+   {
+    "start": "2022-01-03",
+    "end": "2022-12-30",
+    "SPY": {
+     "total_return": -0.18175367665431363,
+     "sharpe": -0.7930991940524226,
+     "max_drawdown": -0.24496392188390448,
+     "days": 251
+    },
+    "D: sector momentum": {
+     "total_return": -0.02233278457763943,
+     "sharpe": -0.14718480260970226,
+     "max_drawdown": -0.13764525543477002,
+     "days": 251
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": -0.052784800347421945,
+     "sharpe": -0.2519453620410725,
+     "max_drawdown": -0.16991303614579345,
+     "days": 251
+    }
+   },
+   {
+    "start": "2023-01-03",
+    "end": "2024-01-02",
+    "SPY": {
+     "total_return": 0.2546968238570295,
+     "sharpe": 1.4211172245842922,
+     "max_drawdown": -0.0997429871550447,
+     "days": 251
+    },
+    "D: sector momentum": {
+     "total_return": 0.05174907466226131,
+     "sharpe": 0.07500242107367787,
+     "max_drawdown": -0.12194249759855813,
+     "days": 251
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.14101171635834664,
+     "sharpe": 0.7328538435427187,
+     "max_drawdown": -0.10125803969675296,
+     "days": 251
+    }
+   },
+   {
+    "start": "2024-01-03",
+    "end": "2025-01-02",
+    "SPY": {
+     "total_return": 0.25280707415159354,
+     "sharpe": 1.4630299185084126,
+     "max_drawdown": -0.0840562193330191,
+     "days": 252
+    },
+    "D: sector momentum": {
+     "total_return": 0.1057569208368716,
+     "sharpe": 0.4757595201822309,
+     "max_drawdown": -0.10075876644795378,
+     "days": 252
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.1542151952467814,
+     "sharpe": 0.9587760929642509,
+     "max_drawdown": -0.06417668469905302,
+     "days": 252
+    }
+   },
+   {
+    "start": "2025-01-03",
+    "end": "2026-01-02",
+    "SPY": {
+     "total_return": 0.18225334454168296,
+     "sharpe": 0.7538629755989229,
+     "max_drawdown": -0.1875524241069505,
+     "days": 250
+    },
+    "D: sector momentum": {
+     "total_return": 0.029610687142260117,
+     "sharpe": 0.0068332051251404095,
+     "max_drawdown": -0.1590808337481323,
+     "days": 250
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.14376000551769796,
+     "sharpe": 0.6772689959133195,
+     "max_drawdown": -0.15084992284349952,
+     "days": 250
+    }
+   },
+   {
+    "start": "2026-01-05",
+    "end": "2026-12-08",
+    "SPY": {
+     "total_return": 0.06857408703467405,
+     "sharpe": 0.2958756179667049,
+     "max_drawdown": -0.11459526655375629,
+     "days": 234
+    },
+    "D: sector momentum": {
+     "total_return": 0.022234099861624834,
+     "sharpe": -0.039535872040180706,
+     "max_drawdown": -0.08771151007012168,
+     "days": 234
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": 0.14128503437269724,
+     "sharpe": 1.0200990614040832,
+     "max_drawdown": -0.07189372086468637,
+     "days": 234
+    }
+   }
+  ],
+  "consistency": {
+   "D: sector momentum": {
+    "windows": 15,
+    "positive": 0.8,
+    "beat_benchmark": 0.26666666666666666,
+    "beat_reference": null,
+    "worst": -0.05144411981783059,
+    "best": 0.3150122020385717,
+    "sharpe_spread": 0.7725737075021762
+   },
+   "Equal weight of the 9 sectors (context)": {
+    "windows": 15,
+    "positive": 0.8,
+    "beat_benchmark": 0.26666666666666666,
+    "beat_reference": 0.6666666666666666,
+    "worst": -0.06818748133004993,
+    "best": 0.29602679959761,
+    "sharpe_spread": 0.9147219364434656
+   }
+  }
+ },
+ "walk_forward": [
+  {
+   "label": "D: sector momentum",
+   "candidates": 7,
+   "windows": [
+    {
+     "start": "2014-01-03",
+     "end": "2015-01-02",
+     "chosen": {
+      "k": 3,
+      "window": 189
+     },
+     "training_sharpe": 1.6766583281398157,
+     "test": {
+      "total_return": 0.16041097873483934,
+      "sharpe": 1.2997854974342202,
+      "max_drawdown": -0.07016503795386775,
+      "days": 252
+     }
+    },
+    {
+     "start": "2015-01-05",
+     "end": "2015-12-31",
+     "chosen": {
+      "k": 3,
+      "window": 189
+     },
+     "training_sharpe": 1.8880464154035166,
+     "test": {
+      "total_return": -0.028446492586649885,
+      "sharpe": -0.14201592567150678,
+      "max_drawdown": -0.10801780194858812,
+      "days": 251
+     }
+    },
+    {
+     "start": "2016-01-04",
+     "end": "2016-12-30",
+     "chosen": {
+      "k": 3,
+      "window": 189
+     },
+     "training_sharpe": 0.5248428374709883,
+     "test": {
+      "total_return": 0.057929177006966315,
+      "sharpe": 0.5131080475630363,
+      "max_drawdown": -0.07738227209481363,
+      "days": 252
+     }
+    },
+    {
+     "start": "2017-01-03",
+     "end": "2018-01-02",
+     "chosen": {
+      "k": 2,
+      "window": 126
+     },
+     "training_sharpe": 0.6853201962202795,
+     "test": {
+      "total_return": 0.0918074544913765,
+      "sharpe": 0.8467491536364149,
+      "max_drawdown": -0.07361159046069843,
+      "days": 252
+     }
+    },
+    {
+     "start": "2018-01-03",
+     "end": "2019-01-02",
+     "chosen": {
+      "k": 3,
+      "window": 158
+     },
+     "training_sharpe": 1.6104684616140235,
+     "test": {
+      "total_return": -0.06890423976368332,
+      "sharpe": -0.4422806421967592,
+      "max_drawdown": -0.17371362329404227,
+      "days": 251
+     }
+    },
+    {
+     "start": "2019-01-03",
+     "end": "2020-01-02",
+     "chosen": {
+      "k": 3,
+      "window": 158
+     },
+     "training_sharpe": 0.445015214042637,
+     "test": {
+      "total_return": 0.21507785619874897,
+      "sharpe": 1.5816048711017643,
+      "max_drawdown": -0.06807275511781696,
+      "days": 252
+     }
+    },
+    {
+     "start": "2020-01-03",
+     "end": "2020-12-31",
+     "chosen": {
+      "k": 3,
+      "window": 126
+     },
+     "training_sharpe": 0.5501435480530965,
+     "test": {
+      "total_return": 0.17140814169604202,
+      "sharpe": 0.632950533294177,
+      "max_drawdown": -0.31384654074692675,
+      "days": 252
+     }
+    },
+    {
+     "start": "2021-01-04",
+     "end": "2021-12-31",
+     "chosen": {
+      "k": 2,
+      "window": 126
+     },
+     "training_sharpe": 1.016521922149634,
+     "test": {
+      "total_return": 0.13399296623330303,
+      "sharpe": 0.7156771499056559,
+      "max_drawdown": -0.1294899654618089,
+      "days": 252
+     }
+    },
+    {
+     "start": "2022-01-03",
+     "end": "2022-12-30",
+     "chosen": {
+      "k": 2,
+      "window": 126
+     },
+     "training_sharpe": 0.8502104549829903,
+     "test": {
+      "total_return": -0.003968006293764037,
+      "sharpe": 0.015125810435031438,
+      "max_drawdown": -0.16914630987113688,
+      "days": 251
+     }
+    },
+    {
+     "start": "2023-01-03",
+     "end": "2024-01-02",
+     "chosen": {
+      "k": 3,
+      "window": 94
+     },
+     "training_sharpe": 0.954343716960337,
+     "test": {
+      "total_return": -0.013797657181538137,
+      "sharpe": -0.38902820181005915,
+      "max_drawdown": -0.12778283365835819,
+      "days": 251
+     }
+    },
+    {
+     "start": "2024-01-03",
+     "end": "2025-01-02",
+     "chosen": {
+      "k": 3,
+      "window": 189
+     },
+     "training_sharpe": 0.09323406384078974,
+     "test": {
+      "total_return": 0.177003457052608,
+      "sharpe": 0.8995481879892043,
+      "max_drawdown": -0.09035470187419303,
+      "days": 252
+     }
+    },
+    {
+     "start": "2025-01-03",
+     "end": "2026-01-02",
+     "chosen": {
+      "k": 3,
+      "window": 158
+     },
+     "training_sharpe": 0.5758375163008481,
+     "test": {
+      "total_return": 0.14326557685344876,
+      "sharpe": 0.631721284526633,
+      "max_drawdown": -0.15483055243290178,
+      "days": 250
+     }
+    },
+    {
+     "start": "2026-01-05",
+     "end": "2026-12-08",
+     "chosen": {
+      "k": 3,
+      "window": 158
+     },
+     "training_sharpe": 0.9062074646104515,
+     "test": {
+      "total_return": 0.07439556666907166,
+      "sharpe": 0.33873995752056485,
+      "max_drawdown": -0.10810132461251232,
+      "days": 234
+     }
+    }
+   ],
+   "walk_forward": {
+    "total_return": 1.7792438246916173,
+    "sharpe": 0.4287853900352453,
+    "max_drawdown": -0.31384654074692653,
+    "days": 3252
+   },
+   "fixed_settings": {
+    "total_return": 1.5649624705161953,
+    "sharpe": 0.4070343108683434,
+    "max_drawdown": -0.31384654074692675,
+    "days": 3252
+   },
+   "SPY": {
+    "total_return": 3.899906464286051,
+    "sharpe": 0.6883854483510232,
+    "max_drawdown": -0.3371727197642551,
+    "days": 3252
+   },
+   "first_test_day": "2014-01-03"
+  }
+ ],
+ "regimes": {
+  "definitions": {
+   "trend": "uptrend: SPY closed above its 200-day average the day before",
+   "volatility": "calm: SPY's 20-day volatility the day before was at or below its one-year median"
+  },
+  "trend": {
+   "downtrend": {
+    "SPY": {
+     "annual_return": 0.2540774231921993,
+     "volatility": 0.3137722512507774,
+     "sharpe": 0.7485499031187255,
+     "days": 519
+    },
+    "D: sector momentum": {
+     "annual_return": 0.17596215318962644,
+     "volatility": 0.2658079431378141,
+     "sharpe": 0.5897170731802401,
+     "days": 519
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "annual_return": 0.24470288451496996,
+     "volatility": 0.2996186194540147,
+     "sharpe": 0.7526114772143472,
+     "days": 519
+    }
+   },
+   "uptrend": {
+    "SPY": {
+     "annual_return": 0.1304273732958697,
+     "volatility": 0.12715550659532862,
+     "sharpe": 0.8942400133646825,
+     "days": 3236
+    },
+    "D: sector momentum": {
+     "annual_return": 0.08641127346538129,
+     "volatility": 0.1356704359149932,
+     "sharpe": 0.5136495182199652,
+     "days": 3236
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "annual_return": 0.11758369959646921,
+     "volatility": 0.11766629318972793,
+     "sharpe": 0.857131035171318,
+     "days": 3236
+    }
+   }
+  },
+  "volatility": {
+   "calm": {
+    "SPY": {
+     "annual_return": 0.08911922895997683,
+     "volatility": 0.11596510984671478,
+     "sharpe": 0.6181859107997911,
+     "days": 2053
+    },
+    "D: sector momentum": {
+     "annual_return": 0.01706059018044286,
+     "volatility": 0.1299899733661626,
+     "sharpe": -0.0028472441742534438,
+     "days": 2053
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "annual_return": 0.06119476842521528,
+     "volatility": 0.10763405710990066,
+     "sharpe": 0.4065726545741261,
+     "days": 2053
+    }
+   },
+   "volatile": {
+    "SPY": {
+     "annual_return": 0.2179596859972699,
+     "volatility": 0.2109224626661878,
+     "sharpe": 0.9546260605232353,
+     "days": 1702
+    },
+    "D: sector momentum": {
+     "annual_return": 0.1973712378372155,
+     "volatility": 0.1899353977870279,
+     "sharpe": 0.951616551049155,
+     "days": 1702
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "annual_return": 0.22436474111661386,
+     "volatility": 0.19912954517875395,
+     "sharpe": 1.0432810270251667,
+     "days": 1702
+    }
+   }
+  }
+ },
+ "monte_carlo": {
+  "paths": 2000,
+  "block_days": 20,
+  "history_days": 3755,
+  "percentiles": [
+   5,
+   25,
+   50,
+   75,
+   95
+  ],
+  "horizons": {
+   "1 year": {
+    "D: sector momentum": {
+     "annual_return": {
+      "5": -0.1313356308544777,
+      "25": -1.4619255927161845e-05,
+      "50": 0.09856412697719241,
+      "75": 0.19324220525578512,
+      "95": 0.3323264956022348
+     },
+     "max_drawdown": {
+      "5": -0.268278534068665,
+      "25": -0.15184608302368988,
+      "50": -0.11531786506900887,
+      "75": -0.08437992014159376,
+      "95": -0.05751190976970222
+     },
+     "p_loss": 0.25,
+     "p_drawdown_20": 0.117,
+     "p_behind_benchmark": 0.714
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "annual_return": {
+      "5": -0.11704888858578807,
+      "25": 0.04893616694466668,
+      "50": 0.1425084296688024,
+      "75": 0.23524138616654539,
+      "95": 0.38212594744317313
+     },
+     "max_drawdown": {
+      "5": -0.2981498815243773,
+      "25": -0.1400251385103925,
+      "50": -0.10288954138622175,
+      "75": -0.07398470499575308,
+      "95": -0.05160839834889293
+     },
+     "p_loss": 0.1615,
+     "p_drawdown_20": 0.0995,
+     "p_behind_benchmark": 0.6
+    },
+    "SPY": {
+     "annual_return": {
+      "5": -0.11629818995797903,
+      "25": 0.051541215901312554,
+      "50": 0.1563769192781862,
+      "75": 0.25485064394251294,
+      "95": 0.41831533827440825
+     },
+     "max_drawdown": {
+      "5": -0.2796668553110589,
+      "25": -0.15082266126461652,
+      "50": -0.11292679189174148,
+      "75": -0.08239239878020632,
+      "95": -0.05591208688879389
+     },
+     "p_loss": 0.156,
+     "p_drawdown_20": 0.1115
+    }
+   },
+   "3 years": {
+    "D: sector momentum": {
+     "annual_return": {
+      "5": -0.0431491932623274,
+      "25": 0.03819053213591894,
+      "50": 0.0911408761833219,
+      "75": 0.14763658575923527,
+      "95": 0.2272680999175583
+     },
+     "max_drawdown": {
+      "5": -0.3381572583289579,
+      "25": -0.23732972306740516,
+      "50": -0.17538979277500982,
+      "75": -0.13764525543477002,
+      "95": -0.10165723405054539
+     },
+     "p_loss": 0.1335,
+     "p_drawdown_20": 0.3745,
+     "p_behind_benchmark": 0.829
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "annual_return": {
+      "5": -0.027124541198368123,
+      "25": 0.07325171062647462,
+      "50": 0.13557483712417107,
+      "75": 0.1918117347867488,
+      "95": 0.2817953618770322
+     },
+     "max_drawdown": {
+      "5": -0.36504855425890015,
+      "25": -0.2258050660022693,
+      "50": -0.1552614677884453,
+      "75": -0.1229806869894361,
+      "95": -0.09131289924130337
+     },
+     "p_loss": 0.0745,
+     "p_drawdown_20": 0.2975,
+     "p_behind_benchmark": 0.682
+    },
+    "SPY": {
+     "annual_return": {
+      "5": -0.01485822742962769,
+      "25": 0.08148010056898225,
+      "50": 0.14849167933180996,
+      "75": 0.20959342437930212,
+      "95": 0.30280866994720707
+     },
+     "max_drawdown": {
+      "5": -0.35215077792304045,
+      "25": -0.23217578624742857,
+      "50": -0.16675126307713545,
+      "75": -0.13043272912812762,
+      "95": -0.10020874783877937
+     },
+     "p_loss": 0.0665,
+     "p_drawdown_20": 0.344
+    }
+   },
+   "5 years": {
+    "D: sector momentum": {
+     "annual_return": {
+      "5": -0.014939055705428165,
+      "25": 0.048759291886581735,
+      "50": 0.09027735673485981,
+      "75": 0.13221490382019385,
+      "95": 0.19462837554377876
+     },
+     "max_drawdown": {
+      "5": -0.3880068627785948,
+      "25": -0.2796380977661739,
+      "50": -0.21303433800358063,
+      "75": -0.16670300542817107,
+      "95": -0.12425149035219298
+     },
+     "p_loss": 0.0765,
+     "p_drawdown_20": 0.565,
+     "p_behind_benchmark": 0.902
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "annual_return": {
+      "5": 0.014139874665925468,
+      "25": 0.08577710739376398,
+      "50": 0.132231259140279,
+      "75": 0.1810609852203065,
+      "95": 0.2449536451683481
+     },
+     "max_drawdown": {
+      "5": -0.40670548335441015,
+      "25": -0.3015038783577687,
+      "50": -0.1921728497239079,
+      "75": -0.14798648137989126,
+      "95": -0.11043511537694078
+     },
+     "p_loss": 0.031,
+     "p_drawdown_20": 0.4665,
+     "p_behind_benchmark": 0.715
+    },
+    "SPY": {
+     "annual_return": {
+      "5": 0.02254110674506378,
+      "25": 0.09504288092316471,
+      "50": 0.1442190596695263,
+      "75": 0.19668749573839978,
+      "95": 0.2647684542152783
+     },
+     "max_drawdown": {
+      "5": -0.39364850992420763,
+      "25": -0.28319036015637733,
+      "50": -0.20583551122020693,
+      "75": -0.15963046849467202,
+      "95": -0.1217967556153793
+     },
+     "p_loss": 0.028,
+     "p_drawdown_20": 0.5215
+    }
+   }
+  },
+  "fan": {
+   "months": [
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15,
+    16,
+    17,
+    18,
+    19,
+    20,
+    21,
+    22,
+    23,
+    24,
+    25,
+    26,
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39,
+    40,
+    41,
+    42,
+    43,
+    44,
+    45,
+    46,
+    47,
+    48,
+    49,
+    50,
+    51,
+    52,
+    53,
+    54,
+    55,
+    56,
+    57,
+    58,
+    59,
+    60
+   ],
+   "series": {
+    "D: sector momentum": {
+     "5": [
+      0.9458451017710714,
+      0.9275694914189491,
+      0.9145268292141613,
+      0.9034685083223376,
+      0.8951076734714287,
+      0.888307156102007,
+      0.8783577529617228,
+      0.8790619292844367,
+      0.8756550039279402,
+      0.8762288467054076,
+      0.8700163235827792,
+      0.8686643691455224,
+      0.8622088993823424,
+      0.8640844171579193,
+      0.8635310963467856,
+      0.8695400551882317,
+      0.873327647430044,
+      0.8662037659053736,
+      0.879018255187844,
+      0.8680477030294464,
+      0.8668406173729747,
+      0.8750175206171985,
+      0.8753613233683887,
+      0.8721281971628341,
+      0.8774901577234687,
+      0.8702928810268669,
+      0.8717697996274427,
+      0.8711800022579175,
+      0.8711154558170744,
+      0.8663892497238789,
+      0.8660618770131622,
+      0.8602483248625458,
+      0.8691820802471393,
+      0.8752548488836449,
+      0.8826455862373468,
+      0.8760576445770728,
+      0.8787675683917971,
+      0.8809064415942883,
+      0.8817258593797882,
+      0.8871024313335683,
+      0.8923582754954785,
+      0.8953711652160917,
+      0.8874019054862449,
+      0.8893799249238215,
+      0.8846116126958625,
+      0.8914923017380831,
+      0.9019550297570177,
+      0.891464255504945,
+      0.9025954567652452,
+      0.8998970046240186,
+      0.8966076790067539,
+      0.9056354070759582,
+      0.9116199839142276,
+      0.9082086020289953,
+      0.9054675866946037,
+      0.90384616543213,
+      0.9131271806239921,
+      0.9123797923470223,
+      0.9209846374689443,
+      0.9275037262527535
+     ],
+     "25": [
+      0.9861805017696571,
+      0.9860095671344041,
+      0.9851396440251436,
+      0.9843016122679923,
+      0.9850211459120611,
+      0.9857408033187961,
+      0.9884496625489272,
+      0.9895172103986852,
+      0.9916323893399787,
+      0.9956583286615686,
+      0.9997841959390597,
+      0.9999853807440728,
+      1.0053455109795295,
+      1.007386377681891,
+      1.0120880943432486,
+      1.0154277130594516,
+      1.0187132698358512,
+      1.0247672501474083,
+      1.0356401275797191,
+      1.0401131198188585,
+      1.0420902346359813,
+      1.0483223580415388,
+      1.0485228154716484,
+      1.0511551213356474,
+      1.0591847592569155,
+      1.0634711292632302,
+      1.0686894882222617,
+      1.073253859963196,
+      1.0803602664993135,
+      1.0847244419286557,
+      1.0922707303597505,
+      1.0980429762740818,
+      1.1036392495721417,
+      1.1145714600653385,
+      1.1135176073005641,
+      1.1190028494297108,
+      1.1187520577423338,
+      1.1252541542855679,
+      1.1366084945647155,
+      1.140585740163197,
+      1.1488739857262704,
+      1.1455149214053724,
+      1.1481422762683544,
+      1.151266615651373,
+      1.157137642587032,
+      1.1667451189683051,
+      1.1660620531215333,
+      1.176290176463262,
+      1.1893481313077128,
+      1.2026562980181636,
+      1.206067038035404,
+      1.2111127561038808,
+      1.21905494310275,
+      1.222404692756246,
+      1.234742885547973,
+      1.2333729426434497,
+      1.2466383125568985,
+      1.2560593658240715,
+      1.260615641670811,
+      1.2687589638331367
+     ],
+     "50": [
+      1.0087977213390356,
+      1.0180053197387018,
+      1.0244869072838325,
+      1.0317094386945183,
+      1.0386199803874796,
+      1.0494709407157026,
+      1.0579003882738274,
+      1.0657585611312435,
+      1.073916829041904,
+      1.0825771769020678,
+      1.0889650796931725,
+      1.0985641269771924,
+      1.1044916587220766,
+      1.111465797068997,
+      1.1162444551878068,
+      1.1235987861492371,
+      1.1338032444666375,
+      1.1407610303909284,
+      1.1486746212200942,
+      1.156782132714235,
+      1.1669110726689822,
+      1.1745961207468507,
+      1.1879853937472467,
+      1.1968871626542446,
+      1.2038934106511938,
+      1.2128027170585338,
+      1.2215228257377917,
+      1.2262133375447832,
+      1.2462117405425583,
+      1.2504852722388748,
+      1.25550296413626,
+      1.265856789842731,
+      1.2757054406131623,
+      1.278790153783833,
+      1.2930737697254502,
+      1.2990996863833237,
+      1.306919698929475,
+      1.3198008285562688,
+      1.3291055292902705,
+      1.340692891472842,
+      1.3470770008302788,
+      1.3597052805450403,
+      1.3725157473072715,
+      1.3804903265976352,
+      1.393493128473739,
+      1.3943770345716096,
+      1.4069731168382802,
+      1.4181145391927394,
+      1.4275632879498643,
+      1.4335120530636536,
+      1.4409629873339473,
+      1.4510887666039824,
+      1.4638463409967983,
+      1.4771726420697657,
+      1.4798560296628591,
+      1.4928607774366167,
+      1.5090998741881456,
+      1.516770359661174,
+      1.527455087391807,
+      1.540582535543462
+     ],
+     "75": [
+      1.0295448689888025,
+      1.0483693572814443,
+      1.0639160366009288,
+      1.078059198201033,
+      1.0928886028781677,
+      1.1087868339080031,
+      1.1194372372599097,
+      1.1347257605064138,
+      1.1516306908854923,
+      1.163000229574575,
+      1.1818711525282708,
+      1.1932422052557852,
+      1.202275210224007,
+      1.215371533663591,
+      1.2252877881613853,
+      1.2395385203715508,
+      1.248675146074319,
+      1.2632598285822625,
+      1.2761117658649017,
+      1.2867907242507917,
+      1.303254215907233,
+      1.3184187330575836,
+      1.3298470147077852,
+      1.3433423128938915,
+      1.350037666852142,
+      1.3646427891793667,
+      1.3782844631977769,
+      1.3959638946270925,
+      1.4104587079792925,
+      1.4208443001888842,
+      1.4340951924615704,
+      1.4506557293257258,
+      1.4704590372894348,
+      1.4821733179790844,
+      1.494914256814287,
+      1.5115174115955188,
+      1.5248199342590574,
+      1.5361715105541842,
+      1.5545188384454305,
+      1.5642905270204288,
+      1.5848682169268002,
+      1.5981549038613994,
+      1.6117357566842931,
+      1.6322370401748159,
+      1.6432717798089773,
+      1.6576409033535255,
+      1.6806184782513378,
+      1.6861601152930472,
+      1.7108009213033233,
+      1.721408593691041,
+      1.732835700645907,
+      1.7502790231162821,
+      1.768068766009934,
+      1.7734731425555608,
+      1.7900591684710476,
+      1.8029110044536982,
+      1.8227006783639421,
+      1.8422748191831593,
+      1.8507706457147113,
+      1.8605628155892426
+     ],
+     "95": [
+      1.0576472706465332,
+      1.0902498325009948,
+      1.1241956700728637,
+      1.1443877527188229,
+      1.1732509528679804,
+      1.1932180562071406,
+      1.2149625111028526,
+      1.2439547595925609,
+      1.2668140419122098,
+      1.2915105164968792,
+      1.309149726268269,
+      1.3323264956022347,
+      1.3587850687706866,
+      1.3842110748278158,
+      1.3969899381386088,
+      1.4133209112710738,
+      1.4306393422092627,
+      1.4544714606225801,
+      1.4804330306346893,
+      1.4989728007008887,
+      1.524364465309534,
+      1.54856055964162,
+      1.5757033683189101,
+      1.5928589476234067,
+      1.6153365162851792,
+      1.6417044040752047,
+      1.6624179477861019,
+      1.6952007562518199,
+      1.7204285460221687,
+      1.7347690400720288,
+      1.768685623243552,
+      1.7922317981497016,
+      1.7985832908608534,
+      1.8279227293655036,
+      1.83027065909077,
+      1.8484953048785318,
+      1.8837935270896917,
+      1.8971735551491717,
+      1.900429078999535,
+      1.9293068817937387,
+      1.9655981783445802,
+      1.9992277977705202,
+      2.0208605332117067,
+      2.0439702976338223,
+      2.0546893740913834,
+      2.0709132512654915,
+      2.0909345599521902,
+      2.1033097487897243,
+      2.1481372850122757,
+      2.185964480098583,
+      2.2006175204154066,
+      2.2295813407138074,
+      2.245962341658933,
+      2.2852667824452118,
+      2.3159111503808703,
+      2.3275637823045137,
+      2.357974998490928,
+      2.365224258227028,
+      2.4157339544536507,
+      2.433123470737972
+     ]
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "5": [
+      0.952151464110427,
+      0.9353648238707317,
+      0.9290820372523005,
+      0.9169070273006716,
+      0.9072871951698163,
+      0.8919804089100136,
+      0.8925416547797403,
+      0.8820192490529704,
+      0.8806086758268125,
+      0.888345134944089,
+      0.8885195853062048,
+      0.8829511114142119,
+      0.8856130389533743,
+      0.8921128643626944,
+      0.8844721843498417,
+      0.883593011013887,
+      0.8879262026078091,
+      0.8916148864101845,
+      0.8926598900994728,
+      0.8974746272747702,
+      0.8947505217256153,
+      0.9015670903196282,
+      0.9000529670805686,
+      0.8946245541904148,
+      0.900964459553023,
+      0.9065944524449862,
+      0.9045014163024008,
+      0.916209485797131,
+      0.9052436692223931,
+      0.9194489837284864,
+      0.919131383203278,
+      0.9155033475524753,
+      0.9175937700283634,
+      0.9188653222698655,
+      0.9317720461951071,
+      0.9208136495938024,
+      0.936337758393988,
+      0.9432046520332831,
+      0.9490787069352365,
+      0.9519811779601927,
+      0.9647514026623458,
+      0.9576562313854661,
+      0.9721918248482739,
+      0.959120988339146,
+      0.9686808104003073,
+      0.9849629630673976,
+      0.9838333111539211,
+      0.9916891866622363,
+      0.9932984110212616,
+      0.9928206901343627,
+      1.0003442270193892,
+      0.9948357823255624,
+      1.0095164694011185,
+      1.0163637380591322,
+      1.0230677961921772,
+      1.0378992521937813,
+      1.0384515504014404,
+      1.0389454065154387,
+      1.0634469381880889,
+      1.072727252266745
+     ],
+     "25": [
+      0.9905681640647966,
+      0.9926953932351076,
+      0.9962732241357031,
+      0.9992304250207491,
+      1.0036775222076881,
+      1.0096851445638728,
+      1.016157674008666,
+      1.019073190597058,
+      1.0287531884343575,
+      1.0343946878022774,
+      1.0425676226396752,
+      1.0489361669446666,
+      1.0565845259342934,
+      1.0605384829867188,
+      1.0681313780107327,
+      1.0757775614145695,
+      1.0823573523753536,
+      1.0910823236385814,
+      1.0993681134680284,
+      1.106160923157133,
+      1.1177831340902604,
+      1.1210899304055817,
+      1.1324091041170181,
+      1.144531993245002,
+      1.1537531395194371,
+      1.1618582614518282,
+      1.16554812472943,
+      1.1764456198119324,
+      1.1841465328581904,
+      1.188701659796718,
+      1.195804008023517,
+      1.2009035568997593,
+      1.2083461846889005,
+      1.2217074067067935,
+      1.2277485520120486,
+      1.2362456263233241,
+      1.24672190940151,
+      1.2578409563528623,
+      1.2763060596619829,
+      1.2885879699428031,
+      1.2962646246477132,
+      1.3016178542437826,
+      1.3158035136307595,
+      1.3233287191650545,
+      1.3300832407465344,
+      1.3404092166633625,
+      1.3515350622626303,
+      1.3693438887326363,
+      1.3782092889737663,
+      1.3842375215649043,
+      1.3991450649563448,
+      1.4130271167300794,
+      1.4241176698687357,
+      1.4279353078636874,
+      1.450526169663128,
+      1.462062425684527,
+      1.4736525746557187,
+      1.4839384219439942,
+      1.4969948943449616,
+      1.5090492270514626
+     ],
+     "50": [
+      1.013060592246529,
+      1.0248367018880686,
+      1.0356083627276305,
+      1.0470237940158293,
+      1.0592209067000549,
+      1.072271672387969,
+      1.0832917935022828,
+      1.0933587281468546,
+      1.1034534618929024,
+      1.1165991503157044,
+      1.1282402485658383,
+      1.1425084296688024,
+      1.1546342807100445,
+      1.1648567845465876,
+      1.176847515960213,
+      1.1849341988038264,
+      1.197378741183401,
+      1.213654254587795,
+      1.2265921352898426,
+      1.242233765862216,
+      1.2506810244151851,
+      1.2650799364602412,
+      1.2788699168671616,
+      1.2907182589695152,
+      1.3042309992405596,
+      1.3131868587035984,
+      1.3320010313518327,
+      1.3497805999256762,
+      1.3616199976433774,
+      1.375163243817751,
+      1.3912650308116556,
+      1.4070750089382376,
+      1.4224134951763059,
+      1.4393512787131222,
+      1.4474773929359772,
+      1.4643580591767589,
+      1.4764531744791722,
+      1.4879265742663992,
+      1.5074081376350614,
+      1.5237186533799383,
+      1.5406218434960963,
+      1.556122062758805,
+      1.5646897241553863,
+      1.5848473774582343,
+      1.6050119580473634,
+      1.62021254457407,
+      1.632491675169457,
+      1.6476943724327155,
+      1.6673835116349105,
+      1.6812037600185707,
+      1.6988427607193124,
+      1.7173092521964277,
+      1.7454645915150961,
+      1.7565499572594918,
+      1.7680469479557837,
+      1.7934685059691033,
+      1.8072772309665763,
+      1.8316010772656464,
+      1.8464624068536026,
+      1.8606972958743482
+     ],
+     "75": [
+      1.0321081348336711,
+      1.0522844213236502,
+      1.0751657412986284,
+      1.0903457368673548,
+      1.1097767958708675,
+      1.1295550802370187,
+      1.1456765351833555,
+      1.1627756637702946,
+      1.1829347696444144,
+      1.1975946869924519,
+      1.2159429926008034,
+      1.2352413861665454,
+      1.251362624047054,
+      1.271093746336428,
+      1.2899560793984974,
+      1.3055307777169645,
+      1.3214014832301064,
+      1.337226373695066,
+      1.354382617816541,
+      1.3740448840615311,
+      1.3956572994105498,
+      1.4137445050370274,
+      1.4290484616554655,
+      1.4480325354673116,
+      1.4694277483202465,
+      1.4914641295545397,
+      1.5030198788168876,
+      1.5239204212073565,
+      1.5506889426198374,
+      1.574189391794996,
+      1.5870893559956578,
+      1.6133753744173225,
+      1.631337948056761,
+      1.654825252453646,
+      1.6806024526836842,
+      1.6928675923334628,
+      1.717350040500388,
+      1.7425094755802932,
+      1.769137545307227,
+      1.7893823158938744,
+      1.8135617547417835,
+      1.8338107929031264,
+      1.859172772075845,
+      1.8810785003718258,
+      1.8989089809480237,
+      1.9247982194990536,
+      1.9542421861135555,
+      1.9726024076279054,
+      2.0043077981863444,
+      2.0232547575205992,
+      2.0493101664212308,
+      2.070739267892221,
+      2.1081311130575724,
+      2.133492840514512,
+      2.1595084630569086,
+      2.1804344838615677,
+      2.2106815205622983,
+      2.2514601404406815,
+      2.263246341712434,
+      2.2980613471070157
+     ],
+     "95": [
+      1.0615562952300905,
+      1.0975881029306753,
+      1.125471517548154,
+      1.1542405527504571,
+      1.188214338372159,
+      1.2144071413482098,
+      1.2428869495109305,
+      1.2726161538628242,
+      1.3059837717997962,
+      1.332543154680297,
+      1.3621956081376647,
+      1.382125947443173,
+      1.4129849239682526,
+      1.4366368432594023,
+      1.45942311152989,
+      1.4789517404019852,
+      1.508945861799167,
+      1.5423321140659463,
+      1.5753017178813598,
+      1.5976874274318655,
+      1.631624416904216,
+      1.662506029590091,
+      1.6940940740017782,
+      1.7304897689222192,
+      1.7582368574411256,
+      1.7772636238954094,
+      1.8026900221653164,
+      1.8488314880354013,
+      1.8616077090212293,
+      1.914745825751933,
+      1.9340891464341914,
+      1.957235699189616,
+      1.994300199317496,
+      2.0373723104670365,
+      2.054560398428187,
+      2.1059889897899544,
+      2.1104354685235394,
+      2.1667555359009256,
+      2.189324153541448,
+      2.2059544040194687,
+      2.245772851513779,
+      2.2866915447636385,
+      2.335244572879116,
+      2.370002052251037,
+      2.3962344139903067,
+      2.4432763270619824,
+      2.4738610791979663,
+      2.49998962832574,
+      2.561172252938523,
+      2.593887383987267,
+      2.626246834821719,
+      2.6483099407210777,
+      2.702322686161851,
+      2.74377115234568,
+      2.7767282072324595,
+      2.825453059673164,
+      2.8439155279872765,
+      2.8626507615649963,
+      2.9314366792530766,
+      2.990652174399472
+     ]
+    },
+    "SPY": {
+     "5": [
+      0.9449145960102701,
+      0.9280452565097658,
+      0.91757588680131,
+      0.9070613616334706,
+      0.8997504606972485,
+      0.8920659099428858,
+      0.8858160029358823,
+      0.8799926291488491,
+      0.8832491098054116,
+      0.8921250430021697,
+      0.8914525556681371,
+      0.883701810042021,
+      0.8856258023002779,
+      0.8874359051809543,
+      0.8870317908394241,
+      0.8845783284365397,
+      0.8950013826361778,
+      0.8946090331723053,
+      0.9105777957203713,
+      0.9189186680210009,
+      0.9102220770954157,
+      0.920766671519268,
+      0.9127268151378459,
+      0.918528989574563,
+      0.9302777605911161,
+      0.9334690473069597,
+      0.9259802729836484,
+      0.932483485080947,
+      0.9347208815366278,
+      0.9434140399974303,
+      0.9418954859534109,
+      0.9459132358860356,
+      0.9509674854301228,
+      0.9501036441419296,
+      0.9662767054183079,
+      0.9560844221774576,
+      0.9581598371644064,
+      0.9692871235223934,
+      0.9792223175443042,
+      0.9837868910039754,
+      0.9963086664345114,
+      1.0086666978238146,
+      1.021162482048031,
+      1.0182719450233109,
+      1.0200849547829527,
+      1.0306005281296862,
+      1.025502264544272,
+      1.0467721607200267,
+      1.0354513254794344,
+      1.0478559298363015,
+      1.0553976176050783,
+      1.052340471603259,
+      1.0606687221114317,
+      1.06750705864738,
+      1.0804148086079186,
+      1.0886471757726488,
+      1.0898386797105903,
+      1.104116868638558,
+      1.1304836404128928,
+      1.1179026042211018
+     ],
+     "25": [
+      0.9908883327433486,
+      0.9936137425018363,
+      0.9960991011176779,
+      0.9980559885252674,
+      1.0030708519088343,
+      1.0100481248172188,
+      1.0152509184707976,
+      1.0217865375633348,
+      1.0265020116787535,
+      1.0356032515441838,
+      1.0457356552068995,
+      1.0515412159013127,
+      1.0583054522059496,
+      1.065412752067888,
+      1.0747436978502745,
+      1.0872431051093174,
+      1.0943656225378824,
+      1.0999771811674308,
+      1.1093928342979769,
+      1.1167590493403228,
+      1.1313220716353831,
+      1.1408708434388015,
+      1.1499591173960404,
+      1.1579400162539166,
+      1.1703570816375262,
+      1.1846103598468036,
+      1.189378751232806,
+      1.193978169807935,
+      1.2040854077584486,
+      1.2082279229809434,
+      1.2190924988436813,
+      1.2276840795062063,
+      1.232917657675312,
+      1.2486042209660506,
+      1.2595584207246806,
+      1.2648982805717237,
+      1.2807964387110422,
+      1.2899434198357527,
+      1.305673650272754,
+      1.3162568704824278,
+      1.3277489557505118,
+      1.343535102039964,
+      1.3459605810573427,
+      1.364170269788728,
+      1.372728173789934,
+      1.3842833606140164,
+      1.3930004865877632,
+      1.4134582394004396,
+      1.4250357032255376,
+      1.4440505605484035,
+      1.4508471087055272,
+      1.4614448311736425,
+      1.476184006595851,
+      1.482554096633721,
+      1.5103743387402342,
+      1.5256854892601708,
+      1.5277514354519126,
+      1.5324587560656766,
+      1.556428149560758,
+      1.5745470342928845
+     ],
+     "50": [
+      1.015196354228148,
+      1.0262225601009052,
+      1.0383476533879845,
+      1.0499701916972688,
+      1.0633717639330702,
+      1.0748619157292214,
+      1.0851910815215164,
+      1.0995671764757757,
+      1.111759682420543,
+      1.127051814399549,
+      1.1406052855522253,
+      1.1563769192781863,
+      1.1686108143401535,
+      1.181243755227104,
+      1.1901612175987872,
+      1.2017484855473586,
+      1.2192409614042534,
+      1.2311692833524526,
+      1.245987103267365,
+      1.26397591829619,
+      1.2769215616698304,
+      1.2892283262116724,
+      1.308292614545357,
+      1.3271703122124063,
+      1.3406690870073716,
+      1.3553166154293899,
+      1.3744773566175539,
+      1.3841869190185934,
+      1.4044759467774446,
+      1.4147068948704846,
+      1.4283610022735362,
+      1.4513368389617889,
+      1.4672494717920546,
+      1.4885827926231507,
+      1.505724840088817,
+      1.5148985866764328,
+      1.533461902209893,
+      1.5548298272133163,
+      1.564641590039432,
+      1.591073813704106,
+      1.6036147483049215,
+      1.6156412179615156,
+      1.6357482923969555,
+      1.6539847318482888,
+      1.678356694358615,
+      1.6969659122970866,
+      1.7079026854743424,
+      1.7260197291863584,
+      1.7471152396917904,
+      1.7620343381625716,
+      1.783119848376301,
+      1.8128070886546825,
+      1.830497075686439,
+      1.8507375576348544,
+      1.8713772603578849,
+      1.88054860420714,
+      1.8988718770582746,
+      1.921060991292531,
+      1.9460277783305897,
+      1.9613085518449793
+     ],
+     "75": [
+      1.0342955304731511,
+      1.057975299837337,
+      1.0801588359215737,
+      1.097208437037688,
+      1.1191974805224176,
+      1.1405587858522401,
+      1.1611005859972001,
+      1.1776507498780655,
+      1.1984120492238155,
+      1.217722973548532,
+      1.2392414330473063,
+      1.2548506439425129,
+      1.279795410744987,
+      1.2945712143282821,
+      1.3137781403910467,
+      1.3300753972189954,
+      1.349392273854145,
+      1.3697863244437656,
+      1.3886378381646138,
+      1.4129446788670967,
+      1.4330232866175288,
+      1.4550128157897864,
+      1.4754972962378483,
+      1.4957689341494014,
+      1.5165970166230278,
+      1.5376876787461136,
+      1.5531938352232697,
+      1.577296489189806,
+      1.6063171378326353,
+      1.6297820949557236,
+      1.6488746101955822,
+      1.6762665999071775,
+      1.7004727196741276,
+      1.7300797187736154,
+      1.7517979065429445,
+      1.769775832953664,
+      1.8011406573598405,
+      1.8222282847214069,
+      1.84797061038133,
+      1.8797676978144928,
+      1.9071593256756185,
+      1.9331861245265738,
+      1.9662164113799834,
+      1.9891022775119926,
+      2.0269595351440604,
+      2.031639016748608,
+      2.065415133051431,
+      2.090585570406642,
+      2.110132637644692,
+      2.138726113329715,
+      2.1634654408284373,
+      2.1988056190609555,
+      2.230166381499582,
+      2.2540946702626177,
+      2.2904376085262204,
+      2.3128256158223905,
+      2.3436435709865195,
+      2.3792549800230427,
+      2.407609778745738,
+      2.4541651100647006
+     ],
+     "95": [
+      1.066267289068138,
+      1.105335873353575,
+      1.1421444830732552,
+      1.172908961377672,
+      1.205348489330578,
+      1.2371783830157004,
+      1.2700063252267757,
+      1.3004235751819433,
+      1.3351608816266949,
+      1.3546460511900418,
+      1.3905301912672803,
+      1.4183153382744083,
+      1.4467758528734562,
+      1.4742295445934246,
+      1.5047648551623694,
+      1.5278190828274631,
+      1.5628927695560022,
+      1.5935296303036923,
+      1.6313844865873486,
+      1.665281732560092,
+      1.6935213247900667,
+      1.7328919073730027,
+      1.7671888495495631,
+      1.8046158994016719,
+      1.8215274638998444,
+      1.8503012585661234,
+      1.8828900576761087,
+      1.9312987432592856,
+      1.9524208008090975,
+      1.999757902249748,
+      2.0254910585120185,
+      2.0535733811122423,
+      2.107938318409352,
+      2.14774554792427,
+      2.170950785876515,
+      2.2112707528261764,
+      2.2377852650687577,
+      2.2943092498405875,
+      2.3154420382366125,
+      2.359367592911497,
+      2.4039621461444765,
+      2.4431448682027,
+      2.475528952421595,
+      2.5435392242592374,
+      2.572354316347728,
+      2.6220114080900743,
+      2.6681346606354936,
+      2.707781876327039,
+      2.755699300462464,
+      2.7766109866730386,
+      2.8198242769676503,
+      2.8884273929573867,
+      2.90283138956446,
+      2.965460118305711,
+      3.004736897848972,
+      3.0285755036628674,
+      3.092474594928373,
+      3.1181584352944216,
+      3.161818223372167,
+      3.2363473366891076
+     ]
+    }
+   }
+  }
+ },
+ "stress": {
+  "events": [
+   {
+    "name": "China devaluation",
+    "start": "2015-08-17",
+    "end": "2015-08-25",
+    "description": "Yuan devaluation and a global sell-off",
+    "days": 7,
+    "SPY": {
+     "total_return": -0.10576821652263124,
+     "sharpe": -15.172164059445265,
+     "max_drawdown": -0.11073616438296507,
+     "days": 7
+    },
+    "D: sector momentum": {
+     "total_return": -0.10234252772475105,
+     "sharpe": -13.34001378624475,
+     "max_drawdown": -0.10873561267805243,
+     "days": 7
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": -0.10427254003820341,
+     "sharpe": -15.68972071605645,
+     "max_drawdown": -0.10879399077170127,
+     "days": 7
+    }
+   },
+   {
+    "name": "Volatility shock",
+    "start": "2018-01-26",
+    "end": "2018-02-08",
+    "description": "Short-volatility products collapsed",
+    "days": 10,
+    "SPY": {
+     "total_return": -0.0906101533086654,
+     "sharpe": -7.54462425579639,
+     "max_drawdown": -0.1010186265343892,
+     "days": 10
+    },
+    "D: sector momentum": {
+     "total_return": -0.1086402866800239,
+     "sharpe": -8.087262033728987,
+     "max_drawdown": -0.11620820021040246,
+     "days": 10
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": -0.09104743322796349,
+     "sharpe": -8.708462758044986,
+     "max_drawdown": -0.09926935488671063,
+     "days": 10
+    }
+   },
+   {
+    "name": "Q4 2018 sell-off",
+    "start": "2018-10-01",
+    "end": "2018-12-24",
+    "description": "Rate hikes and trade-war fears",
+    "days": 59,
+    "SPY": {
+     "total_return": -0.18922527549566137,
+     "sharpe": -4.1457508985909595,
+     "max_drawdown": -0.19203217424093943,
+     "days": 59
+    },
+    "D: sector momentum": {
+     "total_return": -0.141585404460419,
+     "sharpe": -3.1439930954008273,
+     "max_drawdown": -0.14379029348656647,
+     "days": 59
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": -0.1750232980860148,
+     "sharpe": -4.369467127784534,
+     "max_drawdown": -0.1796760411415511,
+     "days": 59
+    }
+   },
+   {
+    "name": "COVID-19 crash",
+    "start": "2020-02-19",
+    "end": "2020-03-23",
+    "description": "Pandemic: the fastest bear market on record",
+    "days": 24,
+    "SPY": {
+     "total_return": -0.33400345448208024,
+     "sharpe": -5.267447380819873,
+     "max_drawdown": -0.337172719764255,
+     "days": 24
+    },
+    "D: sector momentum": {
+     "total_return": -0.3124892018414662,
+     "sharpe": -4.6864654540737005,
+     "max_drawdown": -0.31384654074692675,
+     "days": 24
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": -0.3642165498105342,
+     "sharpe": -5.692865424846799,
+     "max_drawdown": -0.36649062407355404,
+     "days": 24
+    }
+   },
+   {
+    "name": "2022 rate shock",
+    "start": "2022-01-03",
+    "end": "2022-10-12",
+    "description": "Inflation and rate hikes hit stocks and bonds together",
+    "days": 196,
+    "SPY": {
+     "total_return": -0.24059239949314326,
+     "sharpe": -1.401825703553807,
+     "max_drawdown": -0.24496392188390448,
+     "days": 196
+    },
+    "D: sector momentum": {
+     "total_return": -0.05965548367231943,
+     "sharpe": -0.398796419578973,
+     "max_drawdown": -0.13764525543477002,
+     "days": 196
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": -0.14133645023006314,
+     "sharpe": -0.912531969571906,
+     "max_drawdown": -0.16991303614579345,
+     "days": 196
+    }
+   },
+   {
+    "name": "2025 tariff shock",
+    "start": "2025-04-02",
+    "end": "2025-04-08",
+    "description": "US tariff announcement and sell-off",
+    "days": 5,
+    "SPY": {
+     "total_return": -0.11496151129884924,
+     "sharpe": -13.208582957653482,
+     "max_drawdown": -0.12052718235954885,
+     "days": 5
+    },
+    "D: sector momentum": {
+     "total_return": -0.09494400478488851,
+     "sharpe": -11.571619490328823,
+     "max_drawdown": -0.10323364024249793,
+     "days": 5
+    },
+    "Equal weight of the 9 sectors (context)": {
+     "total_return": -0.11408163062478127,
+     "sharpe": -13.951802320659858,
+     "max_drawdown": -0.11999136197868143,
+     "days": 5
+    }
+   }
+  ],
+  "worst_20_days": {
+   "D: sector momentum": {
+    "return": -0.28515546263569846,
+    "ending": "2020-03-23"
+   },
+   "Equal weight of the 9 sectors (context)": {
+    "return": -0.3401908391595654,
+    "ending": "2020-03-23"
+   },
+   "SPY": {
+    "return": -0.30986740142768754,
+    "ending": "2020-03-20"
+   }
+  }
+ },
+ "costs": [
+  {
+   "label": "D: sector momentum",
+   "multiplier": 0.0,
+   "fee_rate": 0.0,
+   "slippage": 0.0,
+   "total_return": 3.1005450876746368,
+   "sharpe": 0.5652642606694677,
+   "max_drawdown": -0.3141305692925136,
+   "days": 3755,
+   "cagr": 0.09933009547519234,
+   "costs_paid": 0.0
+  },
+  {
+   "label": "D: sector momentum",
+   "multiplier": 1.0,
+   "fee_rate": 0.001,
+   "slippage": 0.0002,
+   "total_return": 2.5979542892411422,
+   "sharpe": 0.510621851155776,
+   "max_drawdown": -0.31384654074692664,
+   "days": 3755,
+   "cagr": 0.08972567360640471,
+   "costs_paid": 28819.239544278113
+  },
+  {
+   "label": "D: sector momentum",
+   "multiplier": 2.0,
+   "fee_rate": 0.002,
+   "slippage": 0.0004,
+   "total_return": 2.157040947482814,
+   "sharpe": 0.45584185120582615,
+   "max_drawdown": -0.3135518358461259,
+   "days": 3755,
+   "cagr": 0.0802069184424683,
+   "costs_paid": 53261.932059026265
+  },
+  {
+   "label": "D: sector momentum",
+   "multiplier": 4.0,
+   "fee_rate": 0.004,
+   "slippage": 0.0008,
+   "total_return": 1.430819322424826,
+   "sharpe": 0.3460637230203748,
+   "max_drawdown": -0.31299380410418365,
+   "days": 3755,
+   "cagr": 0.061421945498979724,
+   "costs_paid": 91305.55825863114
+  },
+  {
+   "label": "Equal weight of the 9 sectors (context)",
+   "multiplier": 0.0,
+   "fee_rate": 0.0,
+   "slippage": 0.0,
+   "total_return": 5.294231884837445,
+   "sharpe": 0.7599287863863975,
+   "max_drawdown": -0.3668661731965869,
+   "days": 3755,
+   "cagr": 0.13140335460653518,
+   "costs_paid": 0.0
+  },
+  {
+   "label": "Equal weight of the 9 sectors (context)",
+   "multiplier": 1.0,
+   "fee_rate": 0.001,
+   "slippage": 0.0002,
+   "total_return": 5.2436120694127615,
+   "sharpe": 0.7571386519815613,
+   "max_drawdown": -0.36649062407355404,
+   "days": 3755,
+   "cagr": 0.13079041110261924,
+   "costs_paid": 1775.07332632511
+  },
+  {
+   "label": "Equal weight of the 9 sectors (context)",
+   "multiplier": 2.0,
+   "fee_rate": 0.002,
+   "slippage": 0.0004,
+   "total_return": 5.193665227128732,
+   "sharpe": 0.7544010685707806,
+   "max_drawdown": -0.36610890921098427,
+   "days": 3755,
+   "cagr": 0.1301810556177374,
+   "costs_paid": 3527.1786359458406
+  },
+  {
+   "label": "Equal weight of the 9 sectors (context)",
+   "multiplier": 4.0,
+   "fee_rate": 0.004,
+   "slippage": 0.0008,
+   "total_return": 5.094554845388988,
+   "sharpe": 0.7489059819727197,
+   "max_drawdown": -0.36534503581633315,
+   "days": 3755,
+   "cagr": 0.12895820573572858,
+   "costs_paid": 6963.295806666759
+  }
+ ],
+ "sensitivity": [
+  {
+   "label": "D: sector momentum",
+   "setting": "k",
+   "points": [
+    {
+     "value": 2,
+     "chosen": false,
+     "total_return": 2.964260268246824,
+     "sharpe": 0.5143225341006691,
+     "max_drawdown": -0.28773583866368546,
+     "days": 3755,
+     "cagr": 0.09683922484704044,
+     "costs_paid": 37292.8731524648
+    },
+    {
+     "value": 3,
+     "chosen": true,
+     "total_return": 2.5979542892411422,
+     "sharpe": 0.510621851155776,
+     "max_drawdown": -0.31384654074692664,
+     "days": 3755,
+     "cagr": 0.08972567360640471,
+     "costs_paid": 28819.239544278113
+    },
+    {
+     "value": 4,
+     "chosen": false,
+     "total_return": 2.4977127350990735,
+     "sharpe": 0.5126460160035842,
+     "max_drawdown": -0.3423920655326901,
+     "days": 3755,
+     "cagr": 0.08766119908369352,
+     "costs_paid": 22945.512168099052
+    }
+   ],
+   "sharpe_range": [
+    0.510621851155776,
+    0.5143225341006691
+   ]
+  },
+  {
+   "label": "D: sector momentum",
+   "setting": "window",
+   "points": [
+    {
+     "value": 63,
+     "chosen": false,
+     "total_return": 1.5312562243735348,
+     "sharpe": 0.3792397862184863,
+     "max_drawdown": -0.2669250153577303,
+     "days": 3755,
+     "cagr": 0.06430988481890454,
+     "costs_paid": 28242.401394096032
+    },
+    {
+     "value": 94,
+     "chosen": false,
+     "total_return": 2.7487769551893204,
+     "sharpe": 0.5349662916568504,
+     "max_drawdown": -0.3138712736232733,
+     "days": 3755,
+     "cagr": 0.09273292559599011,
+     "costs_paid": 29134.229641816702
+    },
+    {
+     "value": 126,
+     "chosen": true,
+     "total_return": 2.5979542892411422,
+     "sharpe": 0.510621851155776,
+     "max_drawdown": -0.31384654074692664,
+     "days": 3755,
+     "cagr": 0.08972567360640471,
+     "costs_paid": 28819.239544278113
+    },
+    {
+     "value": 158,
+     "chosen": false,
+     "total_return": 3.597496750191379,
+     "sharpe": 0.6090363560617994,
+     "max_drawdown": -0.3257140493296443,
+     "days": 3755,
+     "cagr": 0.10780203164300728,
+     "costs_paid": 26047.926425229834
+    },
+    {
+     "value": 189,
+     "chosen": false,
+     "total_return": 4.272591642195452,
+     "sharpe": 0.6675884930288782,
+     "max_drawdown": -0.31420570791405367,
+     "days": 3755,
+     "cagr": 0.11803503980138896,
+     "costs_paid": 26531.782373425765
+    }
+   ],
+   "sharpe_range": [
+    0.3792397862184863,
+    0.6675884930288782
+   ]
+  }
+ ]
+}

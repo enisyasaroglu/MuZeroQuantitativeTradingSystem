@@ -10,7 +10,7 @@ def run_regression_suite():
         "--tb=short",
         "--disable-warnings",
     ]
-    
+
     exit_code = pytest.main(args)
     sys.exit(exit_code)
 

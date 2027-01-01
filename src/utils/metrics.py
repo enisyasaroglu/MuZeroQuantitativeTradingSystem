@@ -32,6 +32,19 @@ def _returns_from_values(portfolio_values):
     return values[1:] / values[:-1] - 1.0
 
 
+def _excess_returns(returns, risk_free_rate, periods_per_year):
+    """Returns minus the risk-free rate per period.
+
+    risk_free_rate is an annual fraction: one number for the whole series,
+    or one value per return (for a rate that changes over time, such as the
+    3-month T-bill rate).
+    """
+    rf = np.asarray(risk_free_rate, dtype=np.float64)
+    if rf.ndim > 0 and rf.shape != returns.shape:
+        raise ValueError("A risk-free series needs one value per return.")
+    return returns - rf / periods_per_year
+
+
 def total_return(portfolio_values):
     """Total return over the whole series, as a fraction.
 
@@ -76,7 +89,7 @@ def sharpe_ratio(portfolio_values, periods_per_year=TRADING_DAYS_PER_YEAR, risk_
     Args:
         portfolio_values: Sequence of portfolio values.
         periods_per_year: Number of steps in one year.
-        risk_free_rate: Annual risk-free rate as a fraction.
+        risk_free_rate: Annual risk-free rate as a fraction, or one value per return.
 
     Returns:
         The annualised Sharpe ratio. Returns 0.0 if there are fewer than
@@ -86,7 +99,7 @@ def sharpe_ratio(portfolio_values, periods_per_year=TRADING_DAYS_PER_YEAR, risk_
     returns = _returns_from_values(portfolio_values)
     if len(returns) < 2:
         return 0.0
-    excess = returns - (risk_free_rate / periods_per_year)
+    excess = _excess_returns(returns, risk_free_rate, periods_per_year)
     std = np.std(excess, ddof=1)
     if std < 1e-12:
         return 0.0
@@ -99,7 +112,7 @@ def sortino_ratio(portfolio_values, periods_per_year=TRADING_DAYS_PER_YEAR, risk
     Args:
         portfolio_values: Sequence of portfolio values.
         periods_per_year: Number of steps in one year.
-        risk_free_rate: Annual risk-free rate as a fraction.
+        risk_free_rate: Annual risk-free rate as a fraction, or one value per return.
 
     Returns:
         The annualised Sortino ratio. Returns 0.0 if there are fewer than
@@ -110,7 +123,7 @@ def sortino_ratio(portfolio_values, periods_per_year=TRADING_DAYS_PER_YEAR, risk
     returns = _returns_from_values(portfolio_values)
     if len(returns) < 2:
         return 0.0
-    excess = returns - (risk_free_rate / periods_per_year)
+    excess = _excess_returns(returns, risk_free_rate, periods_per_year)
     downside_dev = np.sqrt(np.mean(np.minimum(excess, 0.0) ** 2))
     if downside_dev < 1e-12:
         if abs(np.mean(excess)) < 1e-12:
@@ -235,7 +248,7 @@ def compute_all_metrics(portfolio_values, periods_per_year=TRADING_DAYS_PER_YEAR
     Args:
         portfolio_values: Sequence of portfolio values.
         periods_per_year: Number of steps in one year.
-        risk_free_rate: Annual risk-free rate as a fraction.
+        risk_free_rate: Annual risk-free rate as a fraction, or one value per return.
 
     Returns:
         A dictionary with total_return, cagr, sharpe_ratio, sortino_ratio,

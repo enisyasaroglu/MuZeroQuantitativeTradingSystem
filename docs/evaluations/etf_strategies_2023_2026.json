@@ -1,0 +1,24 @@
+{
+  "strategies": [
+    {"strategy": "muzero"},
+    {"strategy": "equal_weight"},
+    {"strategy": "risk_parity"},
+    {"strategy": "inverse_volatility"},
+    {"strategy": "momentum"},
+    {"strategy": "trend_filter"},
+    {"strategy": "ma_crossover"}
+  ],
+  "start": "2023-11-01",
+  "end": "2026-11-13",
+  "tickers": ["EEM", "EFA", "GLD", "IEF", "SPY", "TLT"],
+  "initial_cash": 100000,
+  "fee_rate": 0.001,
+  "slippage": 0.0002,
+  "execution": "next_close",
+  "window_months": 6,
+  "train_months": 12,
+  "cost_multipliers": [0, 1, 2, 4],
+  "sensitivity": true,
+  "bootstrap_samples": 2000,
+  "seed": 0
+}

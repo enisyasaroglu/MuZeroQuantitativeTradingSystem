@@ -1,0 +1,262 @@
+{
+  "rules": {
+    "pump": "0.3",
+    "pump_days": "3",
+    "regime": "True",
+    "hold": "10",
+    "stop": "0.16",
+    "size": "0.1",
+    "slots": "10",
+    "leverage": "1.0",
+    "cost_side": "0.001",
+    "min_history": "60",
+    "min_volume": "10000000.0",
+    "start": "2020-01-01",
+    "end": "2026-11-30"
+  },
+  "data_sha256": "e6b5356217f425acd48ad2cd38da8260b0dc45257d2a24e613c02900f9eded3e",
+  "period": [
+    "2020-01-31",
+    "2026-11-30"
+  ],
+  "contracts": 935,
+  "verdict": "fails",
+  "strong_evidence": false,
+  "variants": {
+    "Primary: pumps, BTC downtrend, 16% stop, 10 days, 1x": {
+      "months": 83,
+      "annual_return": -0.22600133242637555,
+      "annual_volatility": 0.3789894190750268,
+      "sharpe": -0.4659450201289164,
+      "t_stat": -1.225414733467263,
+      "hit_rate": 0.2289156626506024,
+      "max_drawdown": -0.8985780825309809,
+      "total_return": -0.8299983485474105,
+      "trades": 1195,
+      "winners": 0.3606694560669456,
+      "stopped": 0.6100418410041841,
+      "liquidated": 0.0,
+      "best_trade": 0.9843188755590261,
+      "worst_trade": -0.16000000000000014,
+      "largest_trade_share_of_profit": null,
+      "funding_received": -0.3338136282583509,
+      "costs_paid": 0.10781021199517313,
+      "net_profit": -0.8299983485474101
+    },
+    "No Bitcoin filter": {
+      "months": 83,
+      "annual_return": -0.44915117813517136,
+      "annual_volatility": 0.6391195205890469,
+      "sharpe": -0.5701921807546025,
+      "t_stat": -1.4995801414750565,
+      "hit_rate": 0.4457831325301205,
+      "max_drawdown": -0.9904591146946474,
+      "total_return": -0.9838263662004515,
+      "trades": 2848,
+      "winners": 0.37605337078651685,
+      "stopped": 0.5969101123595506,
+      "liquidated": 0.0,
+      "best_trade": 0.9843188755590261,
+      "worst_trade": -0.16000000000000014,
+      "largest_trade_share_of_profit": null,
+      "funding_received": 0.038365744957826825,
+      "costs_paid": 0.04778477416632739,
+      "net_profit": -0.9838263662004497
+    },
+    "Hold 5 days": {
+      "months": 83,
+      "annual_return": -0.1295394676379148,
+      "annual_volatility": 0.3448289426532071,
+      "sharpe": -0.22063977805306406,
+      "t_stat": -0.5802728286276455,
+      "hit_rate": 0.24096385542168675,
+      "max_drawdown": -0.8255642250826198,
+      "total_return": -0.616942031422943,
+      "trades": 1551,
+      "winners": 0.41392649903288203,
+      "stopped": 0.5383623468729851,
+      "liquidated": 0.0,
+      "best_trade": 0.9268322423308947,
+      "worst_trade": -0.16000000000000014,
+      "largest_trade_share_of_profit": null,
+      "funding_received": -0.46738313501002765,
+      "costs_paid": 0.17010456709890112,
+      "net_profit": -0.616942031422943
+    },
+    "Hold 20 days": {
+      "months": 83,
+      "annual_return": -0.19138983783538877,
+      "annual_volatility": 0.39763215058861673,
+      "sharpe": -0.3293243260456392,
+      "t_stat": -0.8661083685664187,
+      "hit_rate": 0.21686746987951808,
+      "max_drawdown": -0.8739279008235032,
+      "total_return": -0.7699285310048316,
+      "trades": 867,
+      "winners": 0.3217993079584775,
+      "stopped": 0.6655132641291811,
+      "liquidated": 0.0,
+      "best_trade": 0.988989848796763,
+      "worst_trade": -0.16000000000000014,
+      "largest_trade_share_of_profit": null,
+      "funding_received": -0.5096601566852226,
+      "costs_paid": 0.12037069482226963,
+      "net_profit": -0.7699285310048296
+    },
+    "No stop": {
+      "months": 76,
+      "annual_return": -1.0,
+      "annual_volatility": 0.6517838513287155,
+      "sharpe": -0.5782028308954352,
+      "t_stat": -1.4551118810884625,
+      "hit_rate": 0.21052631578947367,
+      "max_drawdown": -1.0,
+      "total_return": -1.0,
+      "trades": 532,
+      "winners": 0.5827067669172933,
+      "stopped": 0.0,
+      "liquidated": 0.0,
+      "best_trade": 0.8585102466560314,
+      "worst_trade": -8.838618886017622,
+      "largest_trade_share_of_profit": null,
+      "funding_received": -0.48741121318652675,
+      "costs_paid": 0.05387566383584141,
+      "net_profit": -1.0217668585012873
+    },
+    "At 10x leverage (risk illustration)": {
+      "months": 19,
+      "annual_return": -1.0,
+      "annual_volatility": 3.2656022124492083,
+      "sharpe": 0.6760890262302058,
+      "t_stat": 0.8507267019235797,
+      "hit_rate": 0.10526315789473684,
+      "max_drawdown": -1.0,
+      "total_return": -1.0,
+      "trades": 83,
+      "winners": 0.3493975903614458,
+      "stopped": 0.0,
+      "liquidated": 0.6385542168674698,
+      "best_trade": 0.45014245014245013,
+      "worst_trade": -0.10000000000000009,
+      "largest_trade_share_of_profit": null,
+      "funding_received": -0.26496751091079357,
+      "costs_paid": 0.22931566650181248,
+      "net_profit": -1.038465076626275
+    },
+    "At 20x leverage (risk illustration)": {
+      "months": 19,
+      "annual_return": -1.0,
+      "annual_volatility": 1.320240884726527,
+      "sharpe": 0.25341972887083186,
+      "t_stat": 0.318879499267664,
+      "hit_rate": 0.10526315789473684,
+      "max_drawdown": -1.0,
+      "total_return": -1.0,
+      "trades": 55,
+      "winners": 0.23636363636363636,
+      "stopped": 0.0,
+      "liquidated": 0.7636363636363637,
+      "best_trade": 0.45014245014245013,
+      "worst_trade": -0.050000000000000044,
+      "largest_trade_share_of_profit": null,
+      "funding_received": -0.149104723923019,
+      "costs_paid": 0.26586537135947497,
+      "net_profit": -2.091273087234997
+    }
+  },
+  "control": {
+    "months": 83,
+    "annual_return": -0.27460720453178655,
+    "annual_volatility": 0.4381985879403886,
+    "sharpe": -0.49857784869227517,
+    "t_stat": -1.3112376249860673,
+    "hit_rate": 0.21686746987951808,
+    "max_drawdown": -0.9114213429292732,
+    "total_return": -0.8914495665149466
+  },
+  "primary_minus_control": {
+    "months": 83,
+    "annual_return": -0.038869213447093154,
+    "annual_volatility": 0.40383715856447616,
+    "sharpe": 0.10372467190649602,
+    "t_stat": 0.2727912858540925,
+    "hit_rate": 0.30120481927710846,
+    "max_drawdown": -0.7351000778166243,
+    "total_return": -0.23982739771806127
+  },
+  "btc_buy_and_hold": {
+    "months": 82,
+    "annual_return": 0.31102026951151873,
+    "annual_volatility": 0.6318933763721644,
+    "sharpe": 0.7312594860275939,
+    "t_stat": 1.9115594799412239,
+    "hit_rate": 0.5487804878048781,
+    "max_drawdown": -0.7304323602441848,
+    "total_return": 5.363034478045302
+  },
+  "by_year": {
+    "2020": {
+      "primary": -0.017619375237089008,
+      "control": -0.4396494078779375,
+      "trades": 2
+    },
+    "2021": {
+      "primary": -0.40547293039964805,
+      "control": -0.6974572087298834,
+      "trades": 129
+    },
+    "2022": {
+      "primary": 0.5443843165085602,
+      "control": 0.9824525701760856,
+      "trades": 232
+    },
+    "2023": {
+      "primary": -0.054300918821600264,
+      "control": -0.343660554470559,
+      "trades": 40
+    },
+    "2024": {
+      "primary": -0.2413672584209855,
+      "control": -0.42703816841658315,
+      "trades": 65
+    },
+    "2025": {
+      "primary": -0.6359363166614536,
+      "control": -0.19241136335744047,
+      "trades": 205
+    },
+    "2026": {
+      "primary": -0.2784200990824116,
+      "control": 0.06350053948261469,
+      "trades": 522
+    }
+  },
+  "days_in_downtrend": 0.41369754552652416,
+  "best_trades": [
+    {
+      "symbol": "OGNUSDT",
+      "entry_day": "2021-06-16",
+      "net": 0.0451
+    },
+    {
+      "symbol": "UNFIUSDT",
+      "entry_day": "2022-06-08",
+      "net": 0.0469
+    },
+    {
+      "symbol": "ALPHAUSDT",
+      "entry_day": "2021-07-08",
+      "net": 0.0501
+    },
+    {
+      "symbol": "RUNEUSDT",
+      "entry_day": "2021-06-16",
+      "net": 0.0538
+    },
+    {
+      "symbol": "UNFIUSDT",
+      "entry_day": "2021-06-16",
+      "net": 0.0539
+    }
+  ]
+}

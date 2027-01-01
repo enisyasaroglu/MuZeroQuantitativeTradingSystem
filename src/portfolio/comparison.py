@@ -11,15 +11,9 @@ terms" (the un-cross-checked comparison flagged at the very start of
 this review, in the companion Swarm Intelligence project), but a
 genuinely controlled comparison across every method built here.
 
-DELIBERATELY NOT built into src/backtesting/ (costs.py/engine.py/
-metrics.py/report.py, confirmed empty): this is scoped SPECIFICALLY to
-comparing PortfolioOptimizerProtocol methods walking forward over a
-returns panel. A general backtesting engine also needs to serve RL-agent
-evaluation (select_action() loops, checkpoint loading -- already
-implemented separately, in evaluate.py), which this harness makes no
-attempt to unify with speculatively. If src/backtesting/ is filled in
-later with a real, specified need, this walk-forward loop is a natural
-piece to fold into it then -- not guessed at now.
+Scope: this harness compares PortfolioOptimizerProtocol methods walking
+forward over a returns panel. RL agents are evaluated separately, in
+evaluate.py.
 
 MECHANICS -- reuses, does not reimplement:
   - Portfolio (portfolio.py) for rebalance cadence/caching, exactly as
@@ -32,10 +26,7 @@ MECHANICS -- reuses, does not reimplement:
   - TRANSACTION_FEE * turnover cost, matching multi_asset_env.py's
     model exactly.
   - src/utils/metrics.py's compute_all_metrics() for every reported
-    metric -- not a fourth reimplementation of Sharpe/drawdown, the
-    specific failure mode already found and fixed once between
-    evaluate.py and utils/metrics.py's silently-diverging ddof/sign
-    conventions.
+    metric, so Sharpe and drawdown mean the same thing everywhere.
 
 STOCHASTIC VS DETERMINISTIC METHODS -- handled explicitly, not
 uniformly averaged: PSO and the resampled Robust optimizer both accept
@@ -197,7 +188,8 @@ def build_default_method_specs(n_seeds_stochastic: int = 20) -> list:
         MethodSpec("HRP", lambda seed: HierarchicalRiskParityOptimizer(), n_seeds=1),
         MethodSpec("CVaR", lambda seed: CVaROptimizer(), n_seeds=1),
         MethodSpec("PSO", lambda seed: PSOOptimizerAdapter(random_state=seed), n_seeds=n_seeds_stochastic),
-        MethodSpec("RobustResampled", lambda seed: RobustPortfolioOptimizer(random_state=seed), n_seeds=n_seeds_stochastic),
+        MethodSpec("RobustResampled", lambda seed: RobustPortfolioOptimizer(random_state=seed),
+                   n_seeds=n_seeds_stochastic),
         MethodSpec("RobustBoxUncertainty", lambda seed: BoxUncertaintyOptimizerAdapter(), n_seeds=1),
         MethodSpec("BlackLitterman", lambda seed: BlackLittermanOptimizerAdapter(view_generator=None), n_seeds=1),
         MethodSpec("BlackLitterman+Momentum",
@@ -218,13 +210,12 @@ if __name__ == "__main__":
     parser.add_argument("--lookback", type=int, default=60)
     args = parser.parse_args()
 
-    data_path = os.path.join("data", "processed", f"multi_asset_{args.split}_data.csv")
+    from src.pipeline.datasets import split_path
+
+    data_path = split_path("multi_asset", args.split)
     if not os.path.exists(data_path):
-        console.print(f"[bold red]{data_path} not found.[/bold red]")
-        console.print(
-            "[dim]Generate it with DataProcessor.process_multi_asset() on a multi-ticker "
-            "DataFrame from DataFetcher.fetch_data(['SPY','QQQ','GLD'], ...).[/dim]"
-        )
+        console.print(f"[bold red]{data_path} not found.[/bold red] "
+                      "Build it with `python3 -m src.pipeline.processor --dataset multi_asset`.")
         raise SystemExit(1)
 
     df = pd.read_csv(data_path)
@@ -247,4 +238,3 @@ if __name__ == "__main__":
         transaction_fee=config.TRANSACTION_FEE,
     )
     print_comparison_table(results_df)
-    

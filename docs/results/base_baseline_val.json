@@ -1,0 +1,254 @@
+{
+    "dataset": "base",
+    "cost_profile": "baseline",
+    "split": "val",
+    "seeds": [
+        1,
+        2,
+        3
+    ],
+    "benchmark": "Buy-and-Hold",
+    "traded_start": "2021-09-03",
+    "traded_end": "2023-10-30",
+    "traded_days": 542,
+    "bootstrap": {
+        "block_days": 20,
+        "resamples": 5000
+    },
+    "agents": {
+        "MuZero": {
+            "per_seed": {
+                "1": {
+                    "total_return": -0.05235516376689442,
+                    "sharpe": -0.033519044189010506,
+                    "max_drawdown": -0.24496405938080001,
+                    "position_changes": 0,
+                    "actions": {
+                        "Long": 1.0
+                    }
+                },
+                "2": {
+                    "total_return": -0.05235516376689442,
+                    "sharpe": -0.033519044189010506,
+                    "max_drawdown": -0.24496405938080001,
+                    "position_changes": 0,
+                    "actions": {
+                        "Long": 1.0
+                    }
+                },
+                "3": {
+                    "total_return": -0.05235516376689442,
+                    "sharpe": -0.033519044189010506,
+                    "max_drawdown": -0.24496405938080001,
+                    "position_changes": 0,
+                    "actions": {
+                        "Long": 1.0
+                    }
+                }
+            },
+            "mean": {
+                "total_return": -0.05235516376689442,
+                "sharpe": -0.033519044189010506,
+                "max_drawdown": -0.24496405938080001,
+                "position_changes": 0.0
+            },
+            "min": {
+                "total_return": -0.05235516376689442,
+                "sharpe": -0.033519044189010506,
+                "max_drawdown": -0.24496405938080001,
+                "position_changes": 0.0
+            },
+            "max": {
+                "total_return": -0.05235516376689442,
+                "sharpe": -0.033519044189010506,
+                "max_drawdown": -0.24496405938080001,
+                "position_changes": 0.0
+            },
+            "mean_actions": {
+                "Long": 1.0
+            },
+            "seed_averaged": {
+                "sharpe": -0.033519044189010506,
+                "sharpe_ci95": [
+                    -1.1942102797155907,
+                    1.2197534063068731
+                ],
+                "sharpe_minus_benchmark_ci95": [
+                    0.0,
+                    0.0
+                ]
+            }
+        },
+        "PPO": {
+            "per_seed": {
+                "1": {
+                    "total_return": -0.022933671127745803,
+                    "sharpe": 0.04001081381244494,
+                    "max_drawdown": -0.24496405938079993,
+                    "position_changes": 5,
+                    "actions": {
+                        "Long": 0.9169741697416974,
+                        "Short": 0.06273062730627306,
+                        "Neutral": 0.02029520295202952
+                    }
+                },
+                "2": {
+                    "total_return": -0.09599650128693848,
+                    "sharpe": -0.14733644686563055,
+                    "max_drawdown": -0.24496405938080001,
+                    "position_changes": 2,
+                    "actions": {
+                        "Long": 0.9391143911439115,
+                        "Short": 0.06088560885608856
+                    }
+                },
+                "3": {
+                    "total_return": 0.05242014401325834,
+                    "sharpe": 0.2300039002162727,
+                    "max_drawdown": -0.15494335426323616,
+                    "position_changes": 29,
+                    "actions": {
+                        "Long": 0.577490774907749,
+                        "Neutral": 0.4225092250922509
+                    }
+                }
+            },
+            "mean": {
+                "total_return": -0.022170009467141982,
+                "sharpe": 0.04089275572102903,
+                "max_drawdown": -0.21495715767494536,
+                "position_changes": 12.0
+            },
+            "min": {
+                "total_return": -0.09599650128693848,
+                "sharpe": -0.14733644686563055,
+                "max_drawdown": -0.24496405938080001,
+                "position_changes": 2.0
+            },
+            "max": {
+                "total_return": 0.05242014401325834,
+                "sharpe": 0.2300039002162727,
+                "max_drawdown": -0.15494335426323616,
+                "position_changes": 29.0
+            },
+            "mean_actions": {
+                "Long": 0.8111931119311193,
+                "Short": 0.04120541205412054,
+                "Neutral": 0.14760147601476015
+            },
+            "seed_averaged": {
+                "sharpe": 0.0293986086242756,
+                "sharpe_ci95": [
+                    -1.0648171980848793,
+                    1.2039477262038092
+                ],
+                "sharpe_minus_benchmark_ci95": [
+                    -0.35842765567913526,
+                    0.44326284550770995
+                ]
+            }
+        }
+    },
+    "baselines": {
+        "Buy-and-Hold": {
+            "total_return": -0.05235516376689442,
+            "sharpe": -0.033519044189010506,
+            "max_drawdown": -0.24496405938080001,
+            "position_changes": 0,
+            "actions": {
+                "Long": 1.0
+            },
+            "sharpe_ci95": [
+                -1.1942102797155907,
+                1.2197534063068731
+            ],
+            "pre_registered": true
+        },
+        "Cash": {
+            "total_return": 0.0,
+            "sharpe": 0.0,
+            "max_drawdown": 0.0,
+            "position_changes": 0,
+            "actions": {
+                "Neutral": 1.0
+            },
+            "pre_registered": true
+        },
+        "SMA(50)": {
+            "total_return": -0.16827812240268414,
+            "sharpe": -0.698894873460512,
+            "max_drawdown": -0.22451241743585226,
+            "position_changes": 45,
+            "actions": {
+                "Long": 0.5424354243542435,
+                "Neutral": 0.4575645756457565
+            },
+            "sharpe_ci95": [
+                -2.0407409153613085,
+                0.7277669168571598
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -1.7677542731956077,
+                0.3661922651134191
+            ],
+            "pre_registered": true
+        },
+        "MeanReversion(20,2)": {
+            "total_return": 0.17247904950791315,
+            "sharpe": 0.6567078046463557,
+            "max_drawdown": -0.09241641616224629,
+            "position_changes": 25,
+            "actions": {
+                "Neutral": 0.7214022140221402,
+                "Long": 0.2785977859778598
+            },
+            "sharpe_ci95": [
+                -0.14880169645137992,
+                1.564958149648254
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -0.5862858682006411,
+                1.9682778514141215
+            ],
+            "pre_registered": false
+        },
+        "Momentum(126,5)": {
+            "total_return": 0.005765458967836423,
+            "sharpe": 0.08130790167678367,
+            "max_drawdown": -0.12358273603605052,
+            "position_changes": 26,
+            "actions": {
+                "Long": 0.6254612546125461,
+                "Neutral": 0.37453874538745385
+            },
+            "sharpe_ci95": [
+                -1.0568032544314645,
+                1.3170368663600136
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -0.8763269781895512,
+                1.1013193540971533
+            ],
+            "pre_registered": false
+        },
+        "Trend(55,20)": {
+            "total_return": -0.1050342889981487,
+            "sharpe": -0.6155528306262829,
+            "max_drawdown": -0.18878951720707643,
+            "position_changes": 13,
+            "actions": {
+                "Neutral": 0.6826568265682657,
+                "Long": 0.3173431734317343
+            },
+            "sharpe_ci95": [
+                -1.8302367071522563,
+                0.804752355127487
+            ],
+            "sharpe_minus_benchmark_ci95": [
+                -1.841339273644839,
+                0.6911248188504593
+            ],
+            "pre_registered": false
+        }
+    }
+}

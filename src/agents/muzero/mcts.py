@@ -49,14 +49,14 @@ def run_mcts(config, root_state, network, min_max_stats, add_exploration_noise=T
     root = Node(0)
     root.hidden_state = root_state
     root.is_expanded = True
-    
+
     # --- 1. Expand Root ---
     # Get Policy and Value for the current real observation
     policy_logits, value = network.prediction(root_state)
-    
+
     # Softmax to get probabilities
     policy = torch.softmax(policy_logits, dim=1).squeeze(0).cpu().numpy()
-    
+
     # --- Add Dirichlet Noise (Training only) ---
     if add_exploration_noise:
         noise = np.random.dirichlet(
@@ -76,7 +76,7 @@ def run_mcts(config, root_state, network, min_max_stats, add_exploration_noise=T
         node = root
         search_path = [node]
         actions_taken = []
-        
+
         # A. Selection (Traverse down using UCB)
         while node.is_expanded:
             action, node = select_child(config, node, min_max_stats)
@@ -86,25 +86,25 @@ def run_mcts(config, root_state, network, min_max_stats, add_exploration_noise=T
         # B. Expansion (We reached a leaf)
         parent = search_path[-2]
         action_id = actions_taken[-1]
-        
+
         # Use Dynamics Network to IMAGINE what happens next
         # g(s, a) -> next_s, reward
         action_tensor = torch.tensor([[action_id]]).to(network.device)
         next_state, reward = network.dynamics(parent.hidden_state, action_tensor)
-        
+
         node.hidden_state = next_state
         node.reward = reward.item()
-        
+
         # Predict value of this imagined state
         policy_logits, value = network.prediction(next_state)
-        
+
         # Create children for this new node
         node.is_expanded = True
         policy = torch.softmax(policy_logits, dim=1).squeeze(0).cpu().numpy()
-        
+
         for i in range(config.action_space_dim):
             node.children[i] = Node(policy[i])
-            
+
         # C. Backpropagation
         backpropagate(search_path, value.item(), config.discount_factor, min_max_stats)
 
@@ -122,7 +122,7 @@ def select_child(config, node, min_max_stats):
             max_score = score
             best_action = action
             best_child = child
-            
+
     return best_action, best_child
 
 def ucb_score(config, parent, child, min_max_stats):
@@ -145,6 +145,6 @@ def backpropagate(search_path, value, discount, min_max_stats):
         node.value_sum += value
         node.visit_count += 1
         min_max_stats.update(node.reward + discount * node.value())
-        
+
         # Value for parent = Reward + Discount * Value
         value = node.reward + discount * value

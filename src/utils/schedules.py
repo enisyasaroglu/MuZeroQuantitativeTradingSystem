@@ -39,27 +39,16 @@ def entropy_coef_schedule(episode: int, num_episodes: int, start: float = 0.05, 
     """
     Linear entropy-bonus annealing for PPO training.
 
-    A static, low entropy coefficient (0.01) was observed to let PPO's
-    policy collapse to always sampling a single action after ~500
-    episodes of training on real data (confirmed by zero deviation from
-    "Long" across an entire 182-step evaluation episode -- statistically
-    near-impossible if the policy retained even 1% probability mass on
-    other actions). Starting with a higher entropy bonus and annealing it
-    down over training keeps exploration pressure strong early (when the
-    policy is most prone to prematurely committing to one action) while
-    still letting the policy sharpen later once it has had a chance to
-    explore -- the same principle as temperature_schedule above, applied
-    to PPO's entropy bonus instead of MCTS action sampling.
+    A fixed, low entropy bonus (0.01) let PPO's policy collapse onto a
+    single action during development. Starting higher (0.05) keeps
+    exploration strong early, when the policy is most likely to commit
+    prematurely, and annealing to 0.02 lets it sharpen later. The end
+    value was set above 0.01 because runs annealing to 0.01 still
+    collapsed. Same idea as temperature_schedule, applied to PPO.
 
-    end=0.02 rather than 0.01: a full 500-episode run on real data
-    (evaluate.py --split test, deterministic policy) reproduced this
-    exact collapse -- PPO's action distribution matched Buy-and-Hold's
-    forced all-Long strategy exactly (0 position changes, every financial
-    metric identical to the decimal). The schedule was annealing straight
-    down to the same value already known to cause it. 0.02 keeps
-    meaningful downward annealing pressure while staying above the
-    confirmed failure point; needs re-verification with a full retrain,
-    not assumed fixed until then.
+    Note: that tuning was done in September-October 2026 with an earlier
+    data window, partly by evaluating on what was then the test split
+    (2021-2022, now inside the validation window). See docs/findings.md.
     """
     if num_episodes <= 0:
         return start

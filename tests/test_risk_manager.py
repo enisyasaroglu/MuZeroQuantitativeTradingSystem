@@ -1,6 +1,3 @@
-import sys
-import os
-sys.path.append(os.path.join(os.path.dirname(__file__), '../'))
 from src.risk.risk_manager import RiskManager
 
 
@@ -77,7 +74,7 @@ def test_filter_action_before_reset_raises():
         assert False, "expected RuntimeError"
     except RuntimeError:
         pass
-    
+
 def test_kill_switch_does_not_relatch_after_cooldown_when_flat():
     """While the portfolio is flat its value cannot rise, so the drawdown
     stays the same. After the cooldown the agent must get a fresh start

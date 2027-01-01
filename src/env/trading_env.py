@@ -1,383 +1,224 @@
-import os
-import sys
+"""
+Single-asset daily trading environment.
+
+The agent chooses Short, Neutral (cash) or Long once per day. Timing: the
+observation for a decision ends with yesterday's row, and the action earns
+today's return, which models a market-on-close order placed after
+yesterday's close and held for one day.
+"""
 
 import gymnasium as gym
 import numpy as np
 from gymnasium import spaces
 
-# Add project root to path
-sys.path.append(os.path.join(os.path.dirname(__file__), "../../"))
-
 from configs.base_config import config
+from src.env.costs import CostModel
 from src.env.rewards import DifferentialSharpeRatio
+
+NON_FEATURE_COLUMNS = ("date", "tic", "log_return")
 
 
 class StockTradingEnv(gym.Env):
     """
-    A custom trading environment for S&P 500.
+    Action space: 0 Short, 1 Neutral (cash), 2 Long.
 
-    Action Space:
-        0: Short
-        1: Neutral (Cash)
-        2: Long
+    Observation: the previous `config.LOOKBACK_WINDOW` rows of every
+    feature column (all columns except date, tic and log_return), plus the
+    current position as an extra column.
 
-    Portfolio value compounds using exact log returns:
-        portfolio_value *= exp(net_return)
+    Accounting: the position is rebalanced daily to exactly -1, 0 or +1
+    times the portfolio value. A long earns the asset's log return, cash
+    earns nothing (or the risk-free rate under a cost model that pays cash
+    interest), and a short earns log(2 - exp(r)). Trading costs follow
+    `cost_model` (src/env/costs.py); the default charges
+    config.TRANSACTION_FEE per unit of position change, as in every
+    reported result.
 
-    Reward:
-        Differential Sharpe Ratio (DSR) when enabled.
-        Raw net log-return otherwise.
+    Reward: the net log return, or the Differential Sharpe Ratio when
+    use_dsr is True.
 
-    Risk Management:
-        Maximum drawdown and daily loss thresholds.
-        Once either threshold is breached, the agent
-        remains in cash for the rest of the episode.
+    Episodes: with window_size set, reset() samples a random window of that
+    many trading days (training). Without it, an episode is the whole frame
+    in order (evaluation). Either way the end of an episode is a time
+    limit, so step() reports it as truncated, never as terminated.
 
-    Training:
-        Random contiguous historical windows when
-        window_size is specified.
-
-    Evaluation:
-        Full chronological sequence when window_size=None.
+    Risk halt: if max_drawdown or max_daily_loss is breached, the agent is
+    held in cash for the rest of the episode. Both default to 1.0, which
+    disables the halt.
     """
 
     metadata = {"render_modes": ["human"]}
 
-    def __init__(
-        self,
-        df,
-        mode="train",
-        use_dsr=None,
-        window_size=None,
-        max_drawdown=None,
-        max_daily_loss=None,
-    ):
+    def __init__(self, df, mode="train", use_dsr=None, window_size=None,
+                 max_drawdown=None, max_daily_loss=None,
+                 cost_model: CostModel = None, risk_free_annual=None):
+        """
+        Args:
+            df: Processed frame with date, log_return and feature columns.
+            mode: Kept for backward compatibility; not used.
+            use_dsr: Use the Differential Sharpe reward. Default: config.
+            window_size: Random training windows of this many days.
+            max_drawdown, max_daily_loss: Risk-halt thresholds in (0, 1].
+            cost_model: Trading cost model. Default: fee only.
+            risk_free_annual: Optional array, one annual risk-free rate per
+                row of df, already lagged so it is known at decision time.
+                Used only when the cost model pays cash interest.
+        """
         super().__init__()
-        
+
         max_drawdown = config.MAX_DRAWDOWN if max_drawdown is None else max_drawdown
         max_daily_loss = config.MAX_DAILY_LOSS if max_daily_loss is None else max_daily_loss
 
-        # Validate inputs
         if df is None or df.empty:
             raise ValueError("Input dataframe cannot be empty.")
-
-        if max_drawdown <= 0 or max_drawdown > 1:
-            raise ValueError(
-                "max_drawdown must be in (0, 1]."
-            )
-
-        if max_daily_loss <= 0 or max_daily_loss > 1:
-            raise ValueError(
-                "max_daily_loss must be in (0, 1]."
-            )
-
+        if not 0 < max_drawdown <= 1:
+            raise ValueError("max_drawdown must be in (0, 1].")
+        if not 0 < max_daily_loss <= 1:
+            raise ValueError("max_daily_loss must be in (0, 1].")
         if window_size is not None and (
-            not isinstance(window_size, int)
-            or isinstance(window_size, bool)
-            or window_size <= 0
+            not isinstance(window_size, int) or isinstance(window_size, bool) or window_size <= 0
         ):
-            raise ValueError(
-                "window_size must be a positive integer."
-            )
+            raise ValueError("window_size must be a positive integer.")
+        if "log_return" not in df.columns:
+            raise ValueError("Dataframe must contain a 'log_return' column.")
 
         self.df = df.reset_index(drop=True)
         self.mode = mode
         self.window_size = window_size
-
         self.max_drawdown = float(max_drawdown)
         self.max_daily_loss = float(max_daily_loss)
 
-        # Action space: Short, Neutral, Long
-        self.action_space = spaces.Discrete(3)
-
-        # Exclude raw log_return from observations.
-        # Keep it unnormalised for portfolio compounding.
-        # Use normalised features when available.
-        self.feature_cols = [
-            col
-            for col in self.df.columns
-            if col not in ["date", "tic", "log_return"]
-        ]
-
+        self.feature_cols = [c for c in self.df.columns if c not in NON_FEATURE_COLUMNS]
         if not self.feature_cols:
-            raise ValueError(
-                "No observation features found in dataframe."
-            )
-
-        if "log_return" not in self.df.columns:
-            raise ValueError(
-                "Dataframe must contain a 'log_return' column."
-            )
-
+            raise ValueError("No observation features found in dataframe.")
         self.n_features = len(self.feature_cols)
         self.lookback = config.LOOKBACK_WINDOW
 
         if len(self.df) <= self.lookback:
-            raise ValueError(
-                "Dataset must contain more rows than "
-                "the lookback window."
-            )
+            raise ValueError("Dataset must contain more rows than the lookback window.")
+        if window_size is not None and window_size > len(self.df) - self.lookback:
+            raise ValueError("Dataset does not contain enough trading steps for the requested window_size.")
 
-        if window_size is not None:
-            available_steps = len(self.df) - self.lookback
+        # NumPy copies: indexing a DataFrame on every step is slow.
+        self._features = self.df[self.feature_cols].to_numpy(dtype=np.float32)
+        self._log_returns = self.df["log_return"].to_numpy(dtype=np.float64)
 
-            if window_size > available_steps:
-                raise ValueError(
-                    "Dataset does not contain enough trading "
-                    "steps for the requested window_size."
-                )
+        self.cost_model = cost_model or CostModel(fee_rate=config.TRANSACTION_FEE)
+        if risk_free_annual is None:
+            self._risk_free = np.zeros(len(self.df))
+        else:
+            self._risk_free = np.asarray(risk_free_annual, dtype=np.float64)
+            if self._risk_free.shape != (len(self.df),) or not np.all(np.isfinite(self._risk_free)):
+                raise ValueError("risk_free_annual must be a finite array with one value per row.")
 
-        # Observation: historical features + current position
+        self.action_space = spaces.Discrete(3)
         self.observation_space = spaces.Box(
-            low=-np.inf,
-            high=np.inf,
-            shape=(self.lookback, self.n_features + 1),
-            dtype=np.float32,
+            low=-np.inf, high=np.inf, shape=(self.lookback, self.n_features + 1), dtype=np.float32,
         )
 
-        # Reward configuration
-        self.use_dsr = (
-            config.USE_DSR_REWARD
-            if use_dsr is None
-            else use_dsr
-        )
-
+        self.use_dsr = config.USE_DSR_REWARD if use_dsr is None else use_dsr
         self.dsr = DifferentialSharpeRatio(
-            eta=config.DSR_ETA,
-            warmup_steps=config.DSR_WARMUP_STEPS,
-            clip=config.DSR_CLIP,
+            eta=config.DSR_ETA, warmup_steps=config.DSR_WARMUP_STEPS, clip=config.DSR_CLIP,
         )
-
-        # Environment state
-        self.current_step = 0
-        self.current_action = 1
-
-        self.portfolio_value = config.INITIAL_CAPITAL
-        self.portfolio_history = [self.portfolio_value]
-
-        self.peak_portfolio_value = self.portfolio_value
-        self.risk_halted = False
 
         self._window_start = self.lookback
         self._window_end = len(self.df)
+        self._reset_state()
 
-    def reset(self, seed=None, options=None):
-        """
-        Reset the environment.
-
-        If window_size is specified, sample a random
-        contiguous window for training.
-
-        Otherwise, use the complete chronological
-        sequence for evaluation.
-        """
-        super().reset(seed=seed)
-
-        if self.window_size is not None:
-            max_start = len(self.df) - self.window_size
-
-            self._window_start = int(
-                self.np_random.integers(
-                    self.lookback,
-                    max_start + 1,
-                )
-            )
-
-            self._window_end = (
-                self._window_start + self.window_size
-            )
-        else:
-            self._window_start = self.lookback
-            self._window_end = len(self.df)
-
-        # Reset episode state
+    def _reset_state(self):
         self.current_step = self._window_start
         self.current_action = 1
-
         self.portfolio_value = config.INITIAL_CAPITAL
         self.portfolio_history = [self.portfolio_value]
-
         self.peak_portfolio_value = self.portfolio_value
         self.risk_halted = False
 
+    def reset(self, seed=None, options=None):
+        """Start an episode: a random window (training) or the whole frame."""
+        super().reset(seed=seed)
+        if self.window_size is not None:
+            max_start = len(self.df) - self.window_size
+            self._window_start = int(self.np_random.integers(self.lookback, max_start + 1))
+            self._window_end = self._window_start + self.window_size
+        else:
+            self._window_start = self.lookback
+            self._window_end = len(self.df)
+        self._reset_state()
         self.dsr.reset()
-
         return self._get_observation(), {}
 
     def step(self, action):
-        """
-        Execute one trading step.
-
-        The action determines exposure to the next
-        realised log return. Risk limits are checked
-        after the return has been realised.
-        """
+        """Hold the chosen position for one day and earn that day's return."""
         if self.current_step >= self._window_end:
-            raise RuntimeError(
-                "Episode has terminated. Call reset() "
-                "before taking another step."
-            )
-
+            raise RuntimeError("Episode has ended. Call reset() before taking another step.")
         action = int(action)
-
         if not self.action_space.contains(action):
             raise ValueError(f"Invalid action: {action}")
-
-        # Once halted, remain in cash.
         if self.risk_halted:
             action = 1
 
-        # Realised log return for this trading step
-        current_log_return = float(
-            self.df.iloc[self.current_step]["log_return"]
-        )
+        log_return = self._log_returns[self.current_step]
+        if not np.isfinite(log_return):
+            raise ValueError(f"Invalid log return at index {self.current_step}.")
 
-        if not np.isfinite(current_log_return):
-            raise ValueError(
-                f"Invalid log return at index "
-                f"{self.current_step}."
-            )
-
-        # Map actions to portfolio exposure:
-        # Short = -1, Neutral = 0, Long = +1
-        position_multiplier = action - 1
-
-        # Exact daily-rebalanced position. The portfolio's simple return is
-        # the position times the asset's simple return, so in log terms a
-        # long earns the asset's log return, cash earns nothing, and a short
-        # earns log(2 - exp(r)), which is slightly worse than -r. The floor
-        # only guards against an impossible one-day move of more than 69%.
-        growth = max(
-            1.0 + position_multiplier * (np.exp(current_log_return) - 1.0),
-            0.01,
-        )
-        gross_return = float(np.log(growth))
-
-        # Charge transaction costs whenever the
-        # position changes, including entering cash.
+        position = action - 1
         old_position = self.current_action - 1
-        cost = config.TRANSACTION_FEE * abs(position_multiplier - old_position)
+        net_return, parts = self.cost_model.step_log_return(
+            weights=[position],
+            asset_simple_returns=[np.expm1(log_return)],
+            previous_weights=[old_position],
+            rf_annual=self._risk_free[self.current_step],
+        )
 
-        net_return = gross_return - cost
-
-        # Compound using log returns.
         self.portfolio_value *= np.exp(net_return)
+        self.portfolio_history.append(self.portfolio_value)
+        self.peak_portfolio_value = max(self.peak_portfolio_value, self.portfolio_value)
+        drawdown = 1.0 - self.portfolio_value / self.peak_portfolio_value
+        daily_loss = max(0.0, -np.expm1(net_return))
+        if drawdown >= self.max_drawdown or daily_loss >= self.max_daily_loss:
+            self.risk_halted = True  # applies from the next step
 
-        self.portfolio_history.append(
-            self.portfolio_value
-        )
+        reward = self.dsr.step(net_return) if self.use_dsr else net_return
 
-        # Update running portfolio peak.
-        self.peak_portfolio_value = max(
-            self.peak_portfolio_value,
-            self.portfolio_value,
-        )
-
-        # Calculate drawdown from the running peak.
-        drawdown = (
-            1.0
-            - self.portfolio_value
-            / self.peak_portfolio_value
-        )
-
-        # Calculate realised daily loss.
-        daily_loss = max(
-            0.0,
-            1.0 - np.exp(net_return),
-        )
-
-        # Trigger risk protection after the realised
-        # return. It applies to subsequent steps.
-        triggered = (
-            drawdown >= self.max_drawdown
-            or daily_loss >= self.max_daily_loss
-        )
-
-        if triggered:
-            self.risk_halted = True
-
-        # Calculate reward.
-        reward = (
-            self.dsr.step(net_return)
-            if self.use_dsr
-            else net_return
-        )
-
-        # Update state.
         self.current_action = action
         self.current_step += 1
-
-        # End the episode after the requested number
-        # of trading transitions.
-        terminated = (
-            self.current_step >= self._window_end
-        )
-
-        truncated = False
+        truncated = self.current_step >= self._window_end
 
         info = {
             "portfolio_value": self.portfolio_value,
             "net_return": net_return,
-            "gross_return": gross_return,
-            "transaction_cost": cost,
+            "gross_return": float(np.log(max(1.0 + parts["gross"], 0.01))),
+            "transaction_cost": parts["trade_cost"],
+            "cash_interest": parts["cash"],
+            "borrow_cost": parts["borrow"],
             "drawdown": drawdown,
             "daily_loss": daily_loss,
             "risk_halted": self.risk_halted,
-            "position": position_multiplier,
+            "position": position,
         }
+        return self._get_observation(), reward, False, truncated, info
 
-        return (
-            self._get_observation(),
-            reward,
-            terminated,
-            truncated,
-            info,
-        )
+    def observation_at(self, step: int, position: int) -> np.ndarray:
+        """Observation for a decision that will earn row `step`'s return.
+
+        Rows [step - lookback, step) of the features, plus `position`
+        (-1, 0 or +1) as an extra column. Used by the environment itself
+        and by the paper trader, so both see identical inputs.
+        """
+        if not self.lookback <= step <= len(self.df):
+            raise IndexError(f"step {step} outside [{self.lookback}, {len(self.df)}]")
+        window = self._features[step - self.lookback:step]
+        column = np.full((self.lookback, 1), position, dtype=np.float32)
+        return np.concatenate([window, column], axis=1)
 
     def _get_observation(self):
-        """
-        Return the historical observation window.
-
-        Only data up to, but not including, current_step
-        is included. The current portfolio position is
-        appended as an additional feature.
-        """
-        window = self.df.iloc[
-            self.current_step - self.lookback:
-            self.current_step
-        ][self.feature_cols]
-
-        features = window.to_numpy(dtype=np.float32)
-
-        position = np.full(
-            (self.lookback, 1),
-            self.current_action - 1,
-            dtype=np.float32,
-        )
-
-        observation = np.concatenate(
-            [features, position],
-            axis=1,
-        )
-
-        return observation.astype(np.float32)
+        return self.observation_at(self.current_step, self.current_action - 1)
 
     def render(self):
-        """Display the current environment state."""
-        position_names = {
-            -1: "Short",
-            0: "Neutral",
-            1: "Long",
-        }
-
-        position = self.current_action - 1
-        position_name = position_names[position]
-
+        names = {-1: "Short", 0: "Neutral", 1: "Long"}
         print(
-            f"Step: {self.current_step} | "
-            f"Position: {position_name} | "
+            f"Step: {self.current_step} | Position: {names[self.current_action - 1]} | "
             f"Portfolio: {self.portfolio_value:.2f} | "
-            f"Drawdown: "
-            f"{1 - self.portfolio_value / self.peak_portfolio_value:.2%} | "
+            f"Drawdown: {1 - self.portfolio_value / self.peak_portfolio_value:.2%} | "
             f"Risk Halted: {self.risk_halted}"
         )

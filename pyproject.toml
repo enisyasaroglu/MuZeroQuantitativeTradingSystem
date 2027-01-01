@@ -28,6 +28,18 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "pytest",
+    "ruff",
+    "httpx",
+]
+# The daily trading service: REST API, dashboard and database drivers.
+service = [
+    "fastapi",
+    "uvicorn[standard]",
+    "sqlalchemy>=2",
+    "alembic",
+    "psycopg[binary]",
+    "defusedxml",
+    "pyarrow",  # Parquet data snapshots for evaluations
 ]
 
 [project.urls]
@@ -39,3 +51,11 @@ include = ["src*", "configs*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+[tool.ruff]
+line-length = 120
+extend-exclude = ["notebooks", "knowledge", "runs", "data", "logs"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W"]
+# Lambdas assigned to names are used for short, local policy functions.
+ignore = ["E731"]

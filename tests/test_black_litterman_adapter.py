@@ -1,5 +1,3 @@
-import sys, os
-sys.path.append(os.path.join(os.path.dirname(__file__), '../'))
 import numpy as np
 from src.portfolio.methods.black_litterman import BlackLittermanOptimizerAdapter
 from src.portfolio.methods.momentum_views import MomentumViewGenerator

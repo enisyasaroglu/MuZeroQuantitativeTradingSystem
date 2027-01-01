@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Trading System Guide</title>
+<meta name="claude:search" content="A study guide to how a professional trading system is structured, drawn as a metro line with six stations: data, strategies, portfolio management, risk management, execution and monitoring. Each station explains what top firms do, what a solo trader can do, and must-know rules, with a table of strategies by tier and the data they need. Reads like an illustrated reference handbook.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap">
+<style>
+/* VOICE everyday learning reference, calm and exact
+   IDEA a metro map: the trading system is one line, each stage a station
+   PICTURE the six-station line with a dashed feedback loop back to strategy
+   COLOUR white ground, one line colour per station, black ink; night #0e1116
+   TYPE Figtree 800 for titles, Figtree 400/600 for text
+   LAYOUT title across the top, metro line full width beneath; sections below stack text and side panel */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#0e1116,#eef0f3);--mute:light-dark(#4a5260,#a9b1bc);--rule:light-dark(#e2e5ea,#272c34);--panel:light-dark(#f3f5f8,#161a21);--data:#0a5cff;--strat:#e6261f;--port:#ffb400;--risk:#00a05a;--exec:light-dark(#1d2229,#dfe3e8);--mon:#00a3e0}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1180px;margin:0 auto}
+h1,h2,h3{font-weight:800;letter-spacing:-.02em;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px)}
+h2{font-size:clamp(26px,3.2vw,36px);margin-bottom:10px}
+h3{font-size:19px;margin:22px 0 8px}
+p{margin:0 0 12px;max-width:68ch}
+.lead{font-size:18px;color:var(--mute);margin-top:12px;max-width:62ch}
+.fig{position:relative;height:270px;margin-top:22px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;font-family:Figtree,system-ui,sans-serif}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-block:1px solid var(--rule);background:var(--bg)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:5}}
+nav a{flex:none;display:flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border-radius:22px;color:var(--ink);text-decoration:none;font-weight:600}
+nav a:hover,nav a:focus-visible{background:var(--panel);outline:none}
+nav i{width:12px;height:12px;border-radius:50%;border:3px solid currentColor}
+section{border-bottom:1px solid var(--rule)}
+.head{display:flex;align-items:center;gap:14px;margin-bottom:6px}
+.dot{flex:none;width:30px;height:30px;border-radius:50%;background:var(--bg);border:7px solid}
+.cols{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:clamp(20px,3vw,44px);margin-top:14px}
+@media(max-width:820px){.cols{grid-template-columns:minmax(0,1fr)}}
+ul{margin:0 0 12px;padding-left:20px}
+li{margin-bottom:6px}
+.side{display:grid;gap:14px;align-content:start}
+.box{background:var(--panel);border-radius:12px;padding:16px 18px}
+.box h3{margin-top:0;font-size:17px}
+.box ul{margin-bottom:0}
+.box p:last-child{margin-bottom:0}
+.formula{font-size:18px;font-weight:600;background:var(--panel);border-radius:12px;padding:14px 18px;margin:10px 0 14px}
+.scrollx{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px;margin:8px 0 14px}
+th,td{text-align:left;padding:9px 10px;border-bottom:1px solid var(--rule);vertical-align:top}
+th{font-weight:600;color:var(--mute);font-size:14px}
+code{font-size:14px;background:var(--panel);padding:1px 5px;border-radius:5px;overflow-wrap:anywhere}
+.tag{display:inline-block;white-space:nowrap;font-size:13px;font-weight:600;padding:2px 9px;border-radius:10px;background:var(--panel)}
+.y{color:var(--risk)}.n{color:var(--strat)}.m{color:light-dark(#8a6200,#ffcf57)}
+.check li{list-style:none;margin-left:-20px;padding-left:28px;position:relative}
+.check li::before{content:"";position:absolute;left:2px;top:5px;width:14px;height:14px;border-radius:4px;border:2px solid var(--risk)}
+.note{font-size:14px;color:var(--mute)}
+footer{padding:28px max(5vw,16px) 48px;color:var(--mute);font-size:14px}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rule)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);text-align:left}}
+</style>
+</head>
+<body>
+<header class="band">
+<div class="wrap">
+<h1>How a trading system is built: six stations on one line</h1>
+<p class="lead">Every serious trading firm, from a bank to a hedge fund, runs the same line: data comes in, a strategy turns it into ideas, the portfolio decides how much, risk checks it, execution trades it, and monitoring watches all of it. The strategy is one station. Most of the edge lives in the other five.</p>
+<div class="fig" id="metro"><svg id="metroSvg" role="img" aria-label="Metro line with six stations: data, strategies, portfolio, risk, execution, monitoring, and a dashed feedback loop from monitoring back to strategies"></svg></div>
+</div>
+</header>
+<nav class="scroll" aria-label="Stations">
+<a href="#data" style="color:var(--data)"><i></i><span style="color:var(--ink)">Data</span></a>
+<a href="#strategies" style="color:var(--strat)"><i></i><span style="color:var(--ink)">Strategies</span></a>
+<a href="#portfolio" style="color:var(--port)"><i></i><span style="color:var(--ink)">Portfolio</span></a>
+<a href="#risk" style="color:var(--risk)"><i></i><span style="color:var(--ink)">Risk</span></a>
+<a href="#execution" style="color:var(--exec)"><i></i><span style="color:var(--ink)">Execution</span></a>
+<a href="#monitoring" style="color:var(--mon)"><i></i><span style="color:var(--ink)">Monitoring</span></a>
+<a href="#careers" style="color:var(--mute)"><i></i><span style="color:var(--ink)">Jobs on the line</span></a>
+</nav>
+
+<main>
+<section class="band" id="data"><div class="wrap">
+<div class="head"><span class="dot" style="border-color:var(--data)"></span><h2>Data: clean, point-in-time data beats exotic data</h2></div>
+<div class="cols"><div>
+<p>Every later station trusts this one. A strategy built on wrong data produces confident, wrong results.</p>
+<h3>Market data</h3>
+<ul>
+<li><b>Historical:</b> daily open, high, low, close and volume (OHLCV), adjusted for splits and dividends. Professionals also keep intraday bars and tick data (every trade and quote).</li>
+<li><b>Live:</b> the latest price, the best bid and ask (level 1) and the full order book (level 2). Daily strategies only need the end-of-day price.</li>
+<li><b>Reference data:</b> trading calendars, splits, dividends, delistings and ticker changes. Dull, and the source of many bugs.</li>
+</ul>
+<h3>Alternative data: what could be useful</h3>
+<div class="scrollx"><table class="stack">
+<thead><tr><th>Type</th><th>Example</th><th>Used for</th><th>For you?</th></tr></thead>
+<tbody>
+<tr><td data-l="Type">Macro</td><td data-l="Example">Interest rates, yield curve, inflation (FRED, free)</td><td data-l="Used for">Regime filters: risk on or off</td><td data-l="For you?"><span class="tag y">Yes</span></td></tr>
+<tr><td data-l="Type">Fundamentals</td><td data-l="Example">Earnings, balance sheets (SEC EDGAR, free)</td><td data-l="Used for">Value and quality ranking</td><td data-l="For you?"><span class="tag y">Yes</span></td></tr>
+<tr><td data-l="Type">Insider filings</td><td data-l="Example">Directors buying their own stock (SEC Form 4)</td><td data-l="Used for">A weak extra signal</td><td data-l="For you?"><span class="tag m">Maybe</span></td></tr>
+<tr><td data-l="Type">Positioning</td><td data-l="Example">Commitments of Traders report (CFTC, weekly)</td><td data-l="Used for">Crowding in futures</td><td data-l="For you?"><span class="tag m">Maybe</span></td></tr>
+<tr><td data-l="Type">Options</td><td data-l="Example">Implied volatility, put/call ratio</td><td data-l="Used for">Fear gauges, risk sizing</td><td data-l="For you?"><span class="tag m">Maybe</span></td></tr>
+<tr><td data-l="Type">News and sentiment</td><td data-l="Example">Headlines, earnings call text read by an LLM</td><td data-l="Used for">Event signals</td><td data-l="For you?"><span class="tag m">Hard, noisy</span></td></tr>
+<tr><td data-l="Type">Consumer and satellite</td><td data-l="Example">Card spending, app downloads, parking-lot images</td><td data-l="Used for">Early sales estimates</td><td data-l="For you?"><span class="tag n">Too costly</span></td></tr>
+</tbody></table></div>
+<h3>Do you need a strategy for each data source?</h3>
+<p><b>No.</b> Data becomes a <b>signal</b> (a number per asset per day, such as "12-month return" or "yield curve inverted"). Strategies combine signals. One signal can feed many strategies, and one strategy can use many signals. The usual flow is: <b>raw data → cleaned data → signal → strategy</b>. New data usually arrives as one more signal inside an existing strategy, as a filter or a ranking input, not as a whole new strategy.</p>
+<h3>Data rules that matter most</h3>
+<ul>
+<li><b>Point in time:</b> only use what was known on that date. Earnings released on 5 May can't be used on 1 May. Breaking this is "lookahead bias", the most common backtest bug.</li>
+<li><b>Survivorship bias:</b> today's S&amp;P 500 list leaves out the companies that failed. Testing on it makes every strategy look better.</li>
+<li><b>Adjust for splits and dividends,</b> and keep the raw prices too.</li>
+<li><b>Snapshot the data</b> behind every result so it can be reproduced later.</li>
+</ul>
+</div><div class="side">
+<div class="box"><h3>Top firms</h3><ul><li>Whole data-engineering teams and paid feeds: Bloomberg, LSEG, exchange feeds</li><li>Point-in-time databases and tick history going back decades</li><li>Hundreds of alternative datasets, tested before purchase</li></ul></div>
+<div class="box"><h3>A solo trader</h3><ul><li>Free daily data: Yahoo, Stooq, Alpaca's free IEX feed, FRED, EDGAR</li><li>Daily or weekly strategies only, where free data is good enough</li><li>Spend the effort on cleaning, not on collecting more</li></ul></div>
+<div class="box"><h3>In your platform</h3><ul><li>Yahoo prices with dividends, FRED macro data, OHLCV bars</li><li>Parquet snapshots for reproducible reports</li><li><b>Gap:</b> the stock universe has survivorship bias; no automatic data quality checks</li></ul></div>
+</div></div>
+</div></section>
+
+<section class="band" id="strategies"><div class="wrap">
+<div class="head"><span class="dot" style="border-color:var(--strat)"></span><h2>Strategies: a handful of ideas, sorted by what they exploit</h2></div>
+<p>Almost every strategy belongs to one of six families, each explained by a market behaviour:</p>
+<ul>
+<li><b>Trend and momentum:</b> what has been rising tends to keep rising for a while, because people react slowly.</li>
+<li><b>Mean reversion:</b> short-term overreactions tend to snap back.</li>
+<li><b>Risk premia:</b> you get paid for holding something uncomfortable, such as cheap "value" stocks, high-yielding currencies (carry) or selling insurance through options.</li>
+<li><b>Diversification and risk balancing:</b> not a prediction, but spreading risk so no single bet dominates.</li>
+<li><b>Relative value and arbitrage:</b> two related prices drift apart, so you bet they come back together.</li>
+<li><b>Liquidity provision:</b> market makers earn the spread for being always ready to trade.</li>
+</ul>
+<p>"Solid" here means decades of published evidence across many markets. Even solid strategies have years of losses, and that's when most people quit.</p>
+<div class="scrollx"><table class="stack">
+<thead><tr><th>Strategy</th><th>Family</th><th>Tier</th><th>Data needed</th><th>Holding</th><th>Solo trader?</th><th>In your platform</th></tr></thead>
+<tbody id="stratRows"></tbody></table></div>
+<p class="note">Tiers: foundational means simple and decades old; modern means the systematic factor era, roughly 1990 onwards; advanced needs more data, skill or access; institutional is out of reach for one person.</p>
+<div class="cols"><div>
+<h3>Sorting by data</h3>
+<ul>
+<li><b>Prices only:</b> trend, momentum, mean reversion, risk parity, low volatility. Start here.</li>
+<li><b>Add fundamentals:</b> value and quality.</li>
+<li><b>Add macro:</b> regime filters, for example cutting risk when the yield curve inverts.</li>
+<li><b>Add options data:</b> volatility strategies.</li>
+<li><b>Add the order book and speed:</b> market making and high-frequency trading. Not for a solo trader.</li>
+</ul>
+</div><div class="side">
+<div class="box"><h3>Best fit for a solo trader</h3><p>Low frequency (weekly or monthly), liquid ETFs, prices plus macro, a written rule, and strict sizing. Trend following, momentum rotation and risk parity fit. Your own out-of-sample test (2023–2026) found none of them beat simply holding SPY, which is normal and worth knowing.</p></div>
+</div></div>
+</div></section>
+
+<section class="band" id="portfolio"><div class="wrap">
+<div class="head"><span class="dot" style="border-color:var(--port)"></span><h2>Portfolio management: decide how much, not just what</h2></div>
+<div class="cols"><div>
+<p>A strategy says what it likes. Portfolio management decides how much of each, so that no single idea can sink you.</p>
+<h3>Allocation methods, from simple to complex</h3>
+<ul>
+<li><b>Equal weight:</b> the same amount in each asset. Hard to beat.</li>
+<li><b>Inverse volatility:</b> less money in assets that swing more.</li>
+<li><b>Risk parity:</b> each asset contributes the same amount of risk, taking correlations into account.</li>
+<li><b>Minimum variance:</b> the mix with the lowest expected swings.</li>
+<li><b>Mean-variance (Markowitz):</b> the best return for the risk, if you knew expected returns. You don't, so it tends to put too much in one asset.</li>
+<li><b>Black-Litterman:</b> starts from a neutral mix and tilts it by your views, scaled by how confident you are.</li>
+<li><b>Hierarchical risk parity (HRP):</b> groups similar assets first, then balances risk between and within the groups.</li>
+</ul>
+<p><b>The key lesson:</b> a well-known study by DeMiguel, Garlappi and Uppal (2009) found that simple equal weighting beat most optimised portfolios out of sample. Estimating expected returns is so noisy that the errors outweigh the cleverness. Complex methods earn their place only when their inputs are reliable.</p>
+<h3>Other core techniques</h3>
+<ul>
+<li><b>Diversification that's real:</b> five AI stocks are one bet. Check correlations.</li>
+<li><b>Position caps:</b> for example at most 10% in one asset and 30% in one sector.</li>
+<li><b>Rebalancing:</b> by calendar (monthly) or when weights drift past a band. Rebalancing too often wastes money on costs.</li>
+<li><b>Volatility targeting:</b> scale total exposure so the portfolio swings by a steady amount, for example 10% a year.</li>
+<li><b>Core and satellite:</b> a large, boring diversified core, and a small satellite for your own strategies.</li>
+</ul>
+</div><div class="side">
+<div class="box"><h3>"Best allocation"?</h3><p>There isn't one. For most people the evidence points to a low-cost diversified core. Inside a strategy, equal weight, inverse volatility and risk parity are robust defaults. This is general education, not advice for your money.</p></div>
+<div class="box"><h3>Top firms</h3><ul><li>Risk models that split returns into factors (market, size, value, sector)</li><li>Optimisers that include trading costs</li><li>Often market-neutral: long and short, so the market's direction barely matters</li></ul></div>
+<div class="box"><h3>In your platform</h3><ul><li>Equal weight, inverse volatility, risk parity, minimum variance, HRP, Black-Litterman</li><li>Rebalance frequency, drift band, volatility target, max weight</li></ul></div>
+</div></div>
+</div></section>
+
+<section class="band" id="risk"><div class="wrap">
+<div class="head"><span class="dot" style="border-color:var(--risk)"></span><h2>Risk management: the station that keeps you in the game</h2></div>
+<p>Every great trader you asked about agrees: survive first. One formula sits at the centre:</p>
+<div class="formula">Position size = (Account × risk per trade %) ÷ distance to stop</div>
+<p>With a £10,000 account, 1% risk and a stop 5% below entry: £100 ÷ 5% = a <b>£2,000</b> position. If the stop is hit you lose £100, as planned, whatever the leverage.</p>
+<div class="cols"><div>
+<h3>Must-have rules</h3>
+<ul class="check">
+<li><b>Per trade:</b> risk at most 0.5–1% of the account. Set the stop when you enter. Never move it further away, and never add to a losing trade.</li>
+<li><b>Per position:</b> at most 10% of the account in one asset.</li>
+<li><b>Leverage:</b> a hard cap, or none.</li>
+<li><b>Per day:</b> stop trading after losing 2–3% in a day.</li>
+<li><b>Per week:</b> a maximum number of trades.</li>
+<li><b>Drawdown:</b> halve all sizes after a 10% fall from the peak; stop and review after 20%.</li>
+<li><b>Behaviour:</b> no size increase for a set number of days after a big win. Journal every trade.</li>
+<li><b>Operations:</b> checks in code before every order (size, price sanity, stale data), a kill switch, and a daily check that your positions match the broker's.</li>
+</ul>
+<h3>Numbers to watch</h3>
+<ul>
+<li><b>Max drawdown:</b> the worst fall from a peak.</li>
+<li><b>Volatility:</b> how much the account swings.</li>
+<li><b>Value at Risk (VaR):</b> "on 95% of days we won't lose more than £X".</li>
+<li><b>Exposure:</b> how much is invested, in total and per asset.</li>
+<li><b>Sharpe ratio:</b> return per unit of risk, above the cash rate.</li>
+</ul>
+</div><div class="side">
+<div class="box"><h3>Your eToro data, mapped to these rules</h3><ul><li>Risk per trade would have capped 29 December's £12,100 morning</li><li>The leverage cap blocks x10 platinum</li><li>A stop on every position covers Quantum Computing and Nebius</li><li>The trade cap stops October's 131 trades</li><li>The cooling-off rule covers 23 → 29 December</li></ul></div>
+<div class="box"><h3>Top firms</h3><ul><li>Limits enforced by software before an order leaves</li><li>An independent risk team the traders can't overrule</li><li>Stress tests: "what if 2008 happened tomorrow?"</li><li>Multi-manager funds cut a team's capital after small losses</li></ul></div>
+<div class="box"><h3>In your platform</h3><ul><li>Per-portfolio risk limits, a kill switch and a Risk page</li><li><b>Gap:</b> risk-per-trade sizing and a rule checker for your manual trades</li></ul></div>
+</div></div>
+</div></section>
+
+<section class="band" id="execution"><div class="wrap">
+<div class="head"><span class="dot" style="border-color:var(--exec)"></span><h2>Execution: turning decisions into trades without leaking money</h2></div>
+<div class="cols"><div>
+<p>Execution turns "I want 40% in SPY" into filled orders at good prices. Small leaks here add up: you paid about $4,600 in commission on eToro, plus spreads.</p>
+<h3>Order types</h3>
+<ul>
+<li><b>Market:</b> fill now at whatever price is available.</li>
+<li><b>Limit:</b> fill only at this price or better. It may not fill at all.</li>
+<li><b>Stop:</b> becomes a market order once a price is touched. This is how stop losses work.</li>
+<li><b>Auction orders</b> (market-on-open, market-on-close): trade in the opening or closing auction, where most volume is.</li>
+</ul>
+<h3>The costs of trading</h3>
+<ul>
+<li><b>Commission:</b> the broker's fee.</li>
+<li><b>Spread:</b> the gap between buy and sell prices.</li>
+<li><b>Slippage:</b> the difference between the price you expected and the price you got.</li>
+<li><b>Market impact:</b> your own order moving the price. It only matters for large orders.</li>
+<li><b>Financing:</b> overnight fees on leveraged positions.</li>
+<li><b>Currency conversion:</b> trading US stocks from a GBP account.</li>
+</ul>
+<h3>Engineering details that matter</h3>
+<ul>
+<li><b>Partial fills, rejections and timeouts:</b> handle each one.</li>
+<li><b>Idempotency:</b> a unique client order ID, so a retried order is never placed twice.</li>
+<li><b>Reconciliation:</b> the broker's record is the truth; fix yours to match it.</li>
+<li><b>Transaction cost analysis (TCA):</b> compare fill prices with the price when you decided, and track it over time.</li>
+</ul>
+</div><div class="side">
+<div class="box"><h3>Top firms</h3><ul><li>Smart order routers that pick the best venue</li><li>Execution algorithms: VWAP, TWAP, implementation shortfall</li><li>Servers next to the exchange's (co-location) for speed</li></ul></div>
+<div class="box"><h3>A solo trader</h3><ul><li>Liquid instruments only</li><li>Limit or auction orders</li><li>Fewer trades</li><li>No leveraged CFDs for positions held long</li></ul></div>
+<div class="box"><h3>In your platform</h3><ul><li>Alpaca paper adapter, opening-auction orders sent 7pm–9:28am ET</li><li>Client order IDs, retries, reconciliation</li><li>Next-day fills in backtests, with a cost model</li></ul></div>
+</div></div>
+</div></section>
+
+<section class="band" id="monitoring"><div class="wrap">
+<div class="head"><span class="dot" style="border-color:var(--mon)"></span><h2>Monitoring: know it ran, know it's right, know it still works</h2></div>
+<div class="cols"><div>
+<p>Monitoring answers three questions every day, from the bottom up:</p>
+<ul>
+<li><b>System:</b> did the job run? Did data arrive? Any errors? Is there a backup?</li>
+<li><b>Trading:</b> were orders filled? Do positions match the broker's?</li>
+<li><b>Risk:</b> are all limits respected? What are the drawdown and exposure?</li>
+<li><b>Performance:</b> how is it doing against the benchmark (SPY)?</li>
+<li><b>Backtest vs live:</b> are live results close to what the backtest predicted? A widening gap usually means a bug or a cost you forgot.</li>
+<li><b>Strategy decay:</b> is the rolling 12-month Sharpe ratio sliding? Edges fade as others find them.</li>
+<li><b>You:</b> rule breaches in your trade journal, reviewed weekly.</li>
+</ul>
+<h3>Tools</h3>
+<ul>
+<li><b>Urgent alerts</b> on your phone for failures and broken limits.</li>
+<li><b>A daily summary</b> email.</li>
+<li><b>A dashboard</b> for trends.</li>
+<li><b>Logs and backups.</b></li>
+<li><b>A runbook:</b> a written "if X breaks, do Y".</li>
+</ul>
+</div><div class="side">
+<div class="box"><h3>Top firms</h3><ul><li>24/7 operations teams</li><li>Real-time profit and risk dashboards</li><li>Automatic kill switches</li><li>Post-trade reviews of every loss</li></ul></div>
+<div class="box"><h3>In your platform</h3><ul><li>Telegram and email alerts, the Risk page, daily backups, evaluation reports</li><li><b>Gap:</b> hosting so it runs while your laptop sleeps, a daily report against SPY, and a live-vs-backtest check</li></ul></div>
+</div></div>
+</div></section>
+
+<section class="band" id="careers"><div class="wrap">
+<h2>Each station is a team you could join</h2>
+<p>At a bank or trading firm, most people work on the stations around the strategy. Knowing the whole line, and having built a small version, is your story in interviews.</p>
+<div class="scrollx"><table class="stack">
+<thead><tr><th>Station</th><th>Team name you'll see in job ads</th><th>What you'd build</th></tr></thead>
+<tbody>
+<tr><td data-l="Station">Data</td><td data-l="Team">Market data engineering</td><td data-l="Build">Feeds, cleaning, point-in-time stores</td></tr>
+<tr><td data-l="Station">Strategies</td><td data-l="Team">Quant research, quant developer</td><td data-l="Build">Signals, backtesting frameworks</td></tr>
+<tr><td data-l="Station">Portfolio</td><td data-l="Team">Portfolio construction, quant analytics</td><td data-l="Build">Optimisers, risk models</td></tr>
+<tr><td data-l="Station">Risk</td><td data-l="Team">Risk technology, market risk IT</td><td data-l="Build">Limit checks, VaR, stress tests</td></tr>
+<tr><td data-l="Station">Execution</td><td data-l="Team">Trading systems, OMS and EMS, electronic trading</td><td data-l="Build">Order routing, broker and exchange connections</td></tr>
+<tr><td data-l="Station">Monitoring</td><td data-l="Team">Production support, SRE, platform</td><td data-l="Build">Alerts, dashboards, reliability</td></tr>
+</tbody></table></div>
+</div></section>
+</main>
+<footer>General education about how trading systems work, not personal investment advice. Figures from your own eToro export are from your earlier analysis.</footer>
+
+<script>
+{
+const strats=[
+["Buy and hold index","Diversification","Foundational","Prices","Years","y","Yes","SPY benchmark"],
+["Equal weight","Diversification","Foundational","Prices","Monthly","y","Yes","equal_weight"],
+["60/40 stocks and bonds","Diversification","Foundational","Prices","Years","y","Yes","—"],
+["Moving-average crossover","Trend","Foundational","Prices","Weeks–months","y","Yes","ma_crossover"],
+["200-day trend filter","Trend","Foundational","Prices","Weeks–months","y","Yes","trend_filter"],
+["Time-series momentum, volatility-scaled","Trend","Modern","Prices","Weeks–months","y","Yes","vol_trend"],
+["Cross-sectional momentum","Momentum","Modern","Prices","Monthly","y","Yes","momentum, stock_ranker"],
+["Dual momentum","Momentum","Modern","Prices","Monthly","y","Yes","dual_momentum"],
+["Inverse volatility, risk parity","Risk balancing","Modern","Prices","Monthly","y","Yes","inverse_volatility, risk_parity"],
+["Minimum variance, low volatility","Risk balancing","Modern","Prices","Monthly","y","Yes","min_variance"],
+["Volatility-managed exposure","Risk balancing","Modern","Prices","Monthly","y","Yes","vol_managed"],
+["Trend filter with hedge","Trend","Modern","Prices","Weeks–months","y","Yes","trend_hedge, market_hedge"],
+["Short-term reversal","Mean reversion","Modern","Prices","Days","m","Costs bite","reversal"],
+["Value and quality factors","Risk premia","Modern","Fundamentals","Months–years","m","Needs data","—"],
+["Black-Litterman, HRP","Portfolio construction","Advanced","Prices + views","Monthly","m","Optional","black_litterman, hrp"],
+["Pairs trading, statistical arbitrage","Relative value","Advanced","Prices, intraday","Days","n","Hard","—"],
+["Carry in FX and futures","Risk premia","Advanced","Futures, rates","Months","n","Access","—"],
+["Selling options volatility","Risk premia","Advanced","Options","Weeks","n","Crash risk","—"],
+["Machine learning and RL models","Prediction","Advanced","Any","Any","m","Research","ml_ranker, muzero"],
+["Market making, high-frequency","Liquidity provision","Institutional","Order book, speed","Seconds","n","No","—"]];
+const esc=t=>String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+document.getElementById("stratRows").innerHTML=strats.map(r=>`<tr><td data-l="Strategy"><b>${esc(r[0])}</b></td><td data-l="Family">${esc(r[1])}</td><td data-l="Tier">${esc(r[2])}</td><td data-l="Data needed">${esc(r[3])}</td><td data-l="Holding" style="white-space:nowrap">${esc(r[4])}</td><td data-l="Solo trader?"><span class="tag ${r[5]}">${esc(r[6])}</span></td><td data-l="In your platform">${r[7]==="—"||r[7]==="SPY benchmark"?esc(r[7]):r[7].split(", ").map(x=>`<code>${esc(x)}</code>`).join(" ")}</td></tr>`).join("");
+
+const st=[["Data","prices, macro","--data"],["Strategies","signals → ideas","--strat"],["Portfolio","how much","--port"],["Risk","is it allowed?","--risk"],["Execution","orders, fills","--exec"],["Monitoring","did it work?","--mon"]];
+const s=document.getElementById("metroSvg"),box=document.getElementById("metro");
+const draw=()=>{
+const W=box.clientWidth,vert=W<560;
+box.style.height=(vert?440:270)+"px";
+const H=box.clientHeight;
+let o='<defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker></defs><g style="color:var(--mute)">';
+const pts=st.map((x,i)=>vert?[46,40+i*(H-80)/5]:[60+i*(W-120)/5,150]);
+for(let i=0;i<5;i++){const[a,b]=pts[i],[c,d]=pts[i+1];o+=`<line x1="${a}" y1="${b}" x2="${c}" y2="${d}" stroke="var(${st[i][2]})" stroke-width="14" stroke-linecap="round"/>`}
+if(vert){const[x1,y1]=pts[5],[x2,y2]=pts[1];o+=`<path d="M${x1-14} ${y1} C ${x1-40} ${y1}, ${x2-40} ${y2}, ${x2-16} ${y2}" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 6" marker-end="url(#ah)"/>`}
+else{const[x1,y1]=pts[5],[x2,y2]=pts[1];const top=60;o+=`<path id="fb" d="M${x1} ${y1-16} C ${x1} ${top}, ${x2} ${top}, ${x2} ${y2-18}" fill="none" stroke="currentColor" stroke-width="2" stroke-dasharray="6 6" marker-end="url(#ah)"/><text x="${(x1+x2)/2}" y="${top+12}" text-anchor="middle" font-size="14" fill="var(--mute)">feedback: review, improve, retire</text>`}
+o+='</g>';
+pts.forEach(([x,y],i)=>{o+=`<circle cx="${x}" cy="${y}" r="15" fill="var(--bg)" stroke="var(${st[i][2]})" stroke-width="7"/>`;
+if(vert)o+=`<text x="${x+30}" y="${y-2}" font-size="17" font-weight="800" fill="var(--ink)">${st[i][0]}</text><text x="${x+30}" y="${y+17}" font-size="14" fill="var(--mute)">${st[i][1]}</text>`;
+else o+=`<text x="${x}" y="${y+44}" text-anchor="middle" font-size="${W<820?15:18}" font-weight="800" fill="var(--ink)">${st[i][0]}</text>`+(W>=720?`<text x="${x}" y="${y+66}" text-anchor="middle" font-size="14" fill="var(--mute)">${st[i][1]}</text>`:"")});
+s.innerHTML=o;
+};
+const ro=new ResizeObserver(draw);ro.observe(box);
+}
+</script>
+</body>
+</html>

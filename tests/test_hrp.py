@@ -1,5 +1,3 @@
-import sys, os
-sys.path.append(os.path.join(os.path.dirname(__file__), '../'))
 import numpy as np
 from src.portfolio.methods.hierarchical_risk_parity import (
     HierarchicalRiskParityOptimizer, _cov_to_corr, _correlation_distance, _cluster_variance,
@@ -61,7 +59,9 @@ def test_single_asset_gets_full_weight():
 
 def test_missing_cov_matrix_raises():
     try:
-        HierarchicalRiskParityOptimizer().optimize(OptimizationInputs(expected_returns=np.zeros(3)), PortfolioConstraints())
+        HierarchicalRiskParityOptimizer().optimize(
+            OptimizationInputs(expected_returns=np.zeros(3)), PortfolioConstraints()
+        )
         assert False, "expected ValueError"
     except ValueError:
         pass

@@ -1,5 +1,3 @@
-import sys, os
-sys.path.append(os.path.join(os.path.dirname(__file__), '../'))
 import numpy as np
 from src.portfolio.comparison import MethodSpec, compare_methods, print_comparison_table, _run_single_backtest
 from src.portfolio.constraints import PortfolioConstraints
@@ -47,7 +45,7 @@ def test_compare_methods_produces_one_row_per_method():
 
     assert len(df) == 1
     assert df.iloc[0]["method"] == "EqualWeight"
-    assert df.iloc[0]["stochastic"] == False
+    assert not df.iloc[0]["stochastic"]
     assert df.iloc[0]["total_return_std"] is None
 
 
@@ -71,7 +69,7 @@ def test_stochastic_method_reports_std_across_seeds():
     specs = [MethodSpec("FakeStochastic", lambda seed: _SeededFakeOptimizer(seed), n_seeds=8)]
     df = compare_methods(returns, specs, rebalance_every=5, lookback=10)
 
-    assert df.iloc[0]["stochastic"] == True
+    assert df.iloc[0]["stochastic"]
     assert df.iloc[0]["total_return_std"] is not None
     assert df.iloc[0]["total_return_std"] >= 0.0
 

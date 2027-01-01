@@ -1,5 +1,3 @@
-import sys, os
-sys.path.append(os.path.join(os.path.dirname(__file__), '../'))
 import numpy as np
 from src.risk.metrics.volatility import realized_volatility
 from src.risk.metrics.drawdown import drawdown_series, current_drawdown

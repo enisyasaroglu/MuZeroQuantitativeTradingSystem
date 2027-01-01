@@ -1,5 +1,3 @@
-import sys, os
-sys.path.append(os.path.join(os.path.dirname(__file__), '../'))
 import numpy as np
 from src.portfolio.methods.risk_parity import RiskParityOptimizer
 from src.portfolio.constraints import PortfolioConstraints
@@ -61,3 +59,16 @@ def test_ignores_expected_returns_if_provided():
         OptimizationInputs(cov_matrix=cov, expected_returns=np.array([1, -5, 3])), PortfolioConstraints()
     )
     assert np.allclose(r1.weights, r2.weights, atol=1e-6)
+
+def test_risk_parity_works_at_daily_return_scale():
+    """Daily covariances (~1e-4) must not leave the solver at equal weight."""
+    from src.portfolio.methods.risk_parity import RiskParityOptimizer
+    from src.portfolio.portfolio import OptimizationInputs
+    from src.portfolio.constraints import PortfolioConstraints
+
+    vols = np.array([0.02, 0.01, 0.005])  # daily volatilities
+    cov = np.diag(vols ** 2)
+    result = RiskParityOptimizer().optimize(OptimizationInputs(cov_matrix=cov), PortfolioConstraints())
+    # With uncorrelated assets, equal risk means weights proportional to 1/vol.
+    expected = (1 / vols) / (1 / vols).sum()
+    np.testing.assert_allclose(result.weights, expected, atol=1e-4)

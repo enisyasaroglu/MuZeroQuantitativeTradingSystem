@@ -128,7 +128,7 @@ def test_muzero_learns_the_sine_rule():
             done = terminated or truncated
             game["obs"].append(obs)
             game["actions"].append(action)
-            game["rewards"].append(reward* REWARD_SCALE)  # Scale rewards to avoid numerical issues 
+            game["rewards"].append(reward* REWARD_SCALE)  # Scale rewards to avoid numerical issues
             game["policies"].append(policy)
             game["values"].append(value)
             obs = next_obs
@@ -147,7 +147,7 @@ def test_muzero_learns_the_sine_rule():
 
     os.makedirs("runs", exist_ok=True)
     torch.save(agent.network.state_dict(), os.path.join("runs", "sine_muzero_diag.pth"))
-                
+
     chosen = []
 
     def trained_action(obs):

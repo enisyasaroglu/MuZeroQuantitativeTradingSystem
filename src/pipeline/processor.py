@@ -1,22 +1,17 @@
+import json
 import os
-import sys
 import time
-import warnings
 import contextlib
 import io
 import numpy as np
 import pandas as pd
 from stockstats import StockDataFrame as Sdf
 from rich.console import Console
-from rich.panel import Panel
 from rich.table import Table
 from rich import box
 
-warnings.filterwarnings("ignore")
 
-sys.path.append(os.path.abspath(os.path.join(os.path.dirname(__file__), '../../')))
 from configs.base_config import config
-from src.regime.regime_detector import RegimeDetector
 
 console = Console()
 
@@ -37,8 +32,18 @@ class DataProcessor:
     # closing price makes them scale-free.
     PRICE_SCALED = ("macd", "atr_30", "boll_ub", "boll_lb")
 
+    # Columns that are identifiers, raw prices or the raw return used for
+    # P&L. Every other column is a feature and is z-scored with training
+    # statistics.
+    NOT_NORMALISED = ("date", "tic", "log_return", "log_return_norm",
+                      "open", "high", "low", "close", "day")
+
     def __init__(self):
         self.tech_indicators = config.TECH_INDICATORS
+        # Filled by normalize(): the training-split mean and standard
+        # deviation of every normalised column, so a saved model can be
+        # paired with the exact scaling its inputs were built with.
+        self.normalisation_stats = {}
 
     def clean_data(self, df):
         df = df.copy().dropna()
@@ -52,12 +57,9 @@ class DataProcessor:
         return df.dropna(subset=['log_return']).reset_index(drop=True)
 
     def split_data(self, df):
-        """Chronological three-way split with an embargo GAP inserted
-        between each pair of adjacent splits. embargo is added on top of
-        each split's configured size, not subtracted from inside it --
-        val_end previously omitted the embargo term here, which silently
-        shrank the validation window by `embargo` rows below its
-        configured 15% share."""
+        """Chronological three-way split with an embargo gap of
+        config.EMBARGO_DAYS rows between adjacent splits. The gap is added
+        on top of each split's configured share, not taken out of it."""
         n = len(df)
         embargo = config.EMBARGO_DAYS
         train_end = int(n * config.TRAIN_SPLIT)
@@ -107,10 +109,21 @@ class DataProcessor:
         column for the observation instead, mirroring the pattern
         already documented in trading_env.py's own docstring.
         """
-        cols_to_norm = [c for c in list(self.tech_indicators) + ['volume'] if c in train_df.columns]
+        cols_to_norm = [c for c in train_df.columns if c not in self.NOT_NORMALISED]
 
         train_mean = train_df[cols_to_norm].mean()
         train_std = train_df[cols_to_norm].std()
+        return_mean = float(train_df['log_return'].mean()) if 'log_return' in train_df.columns else 0.0
+        return_std = float(train_df['log_return'].std()) if 'log_return' in train_df.columns else 1.0
+
+        self.normalisation_stats = {
+            "fitted_on": "train",
+            "train_start": str(train_df['date'].iloc[0]) if 'date' in train_df.columns and len(train_df) else None,
+            "train_end": str(train_df['date'].iloc[-1]) if 'date' in train_df.columns and len(train_df) else None,
+            "epsilon": 1e-8,
+            "mean": {**{c: float(train_mean[c]) for c in cols_to_norm}, "log_return": return_mean},
+            "std": {**{c: float(train_std[c]) for c in cols_to_norm}, "log_return": return_std},
+        }
 
         train_df = train_df.copy()
         val_df = val_df.copy()
@@ -118,10 +131,7 @@ class DataProcessor:
 
         for df in (train_df, val_df, test_df):
             if not df.empty and 'log_return' in df.columns:
-                df['log_return_norm'] = (
-                    (df['log_return'] - train_df['log_return'].mean())
-                    / (train_df['log_return'].std() + 1e-8)
-                )
+                df['log_return_norm'] = (df['log_return'] - return_mean) / (return_std + 1e-8)
 
         train_df[cols_to_norm] = (train_df[cols_to_norm] - train_mean) / (train_std + 1e-8)
         if not val_df.empty:
@@ -142,7 +152,8 @@ class DataProcessor:
         return df.drop(columns=cols_to_drop)
 
     def process(self, raw_df):
-        with console.status("[bold green]Calculating technical indicators & applying embargo...[/bold green]", spinner="dots"):
+        with console.status("[bold green]Calculating indicators and applying the embargo...[/bold green]",
+                            spinner="dots"):
             df_clean = self.clean_data(raw_df)
             df_returns = self.add_log_returns(df_clean)
 
@@ -153,6 +164,44 @@ class DataProcessor:
             test_feat = self.add_technical_indicators(test_raw)
 
             return self.normalize(train_feat, val_feat, test_feat)
+
+    def process_extended(self, raw_df, macro_source=None):
+        """Base features plus macro data and market-regime probabilities.
+
+        Adds, for every day:
+          * the five MACRO_FEATURES from FRED (src/pipeline/macro.py), as
+            known the previous trading day;
+          * p_bear, p_sideways, p_bull: forward-filtered probabilities from
+            a 3-state HMM fitted on the training split's returns only
+            (src/regime/regime_detector.py).
+
+        Both use past data only (see the leakage tests), so they are
+        computed on the full series and then cut at the same split
+        boundaries as the base features. Rows where any of them is not
+        yet defined (the first weeks of 2010) are dropped.
+        """
+        from src.pipeline.macro import build_macro_inputs
+        from src.regime.regime_detector import RegimeDetector
+
+        df = self.add_log_returns(self.clean_data(raw_df))
+        dates = pd.to_datetime(df["date"])
+        macro, _ = build_macro_inputs(dates, config.START_DATE, config.END_DATE, macro_source)
+
+        train_raw, val_raw, test_raw = self.split_data(df)
+        detector = RegimeDetector().fit(train_raw["log_return"])
+        regimes = detector.filtered_probabilities(df["log_return"])
+        regimes.index = dates.loc[regimes.index]
+
+        extras = macro.join(regimes, how="left")
+        extras.index.name = "date"
+
+        parts = []
+        for split in (train_raw, val_raw, test_raw):
+            feat = self.add_technical_indicators(split)
+            feat = feat.merge(extras, left_on=pd.to_datetime(feat["date"]), right_index=True, how="left")
+            feat = feat.drop(columns=["key_0"], errors="ignore")
+            parts.append(feat.dropna().reset_index(drop=True))
+        return self.normalize(*parts)
 
     def process_multi_asset(self, raw_df):
         """
@@ -215,6 +264,7 @@ class DataProcessor:
         # split_data()'s split is purely positional, every ticker's
         # train/val/test boundaries land on the same actual dates.
         train_parts, val_parts, test_parts = [], [], []
+        stats_by_ticker = {}
         for tic in tickers:
             train_raw, val_raw, test_raw = self.split_data(per_ticker[tic])
 
@@ -223,10 +273,13 @@ class DataProcessor:
             test_feat = self.add_technical_indicators(test_raw)
 
             train_norm, val_norm, test_norm = self.normalize(train_feat, val_feat, test_feat)
+            stats_by_ticker[tic] = self.normalisation_stats
 
             train_parts.append(train_norm)
             val_parts.append(val_norm)
             test_parts.append(test_norm)
+
+        self.normalisation_stats = {"per_ticker": stats_by_ticker}
 
         train_df = pd.concat(train_parts, ignore_index=True).sort_values(['date', 'tic']).reset_index(drop=True)
         val_df = pd.concat(val_parts, ignore_index=True).sort_values(['date', 'tic']).reset_index(drop=True)
@@ -251,66 +304,58 @@ class DataProcessor:
         return train_df, val_df, test_df
 
 
-if __name__ == "__main__":
-    import argparse
-    from src.pipeline.asset_registry import AssetClass
+def build_dataset(name: str) -> dict:
+    """Download (or reuse cached) data, build one dataset and save it.
 
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--multi-asset", action="store_true",
-                         help="Run the multi-asset pipeline instead of the single config.TICKER.")
-    parser.add_argument("--asset-class", type=str, default=None)
-    args = parser.parse_args()
-
-    start_time = time.time()
-    console.print(Panel("[bold white]STAGE 2 · FEATURE ENGINEERING[/bold white]",
-                         box=box.ROUNDED, expand=False, border_style="cyan"))
-
+    Returns a summary with the row count and date range of each split.
+    """
     from src.pipeline.data_fetcher import DataFetcher
+    from src.pipeline.datasets import SPLITS, dataset_dir
+
     fetcher = DataFetcher()
     processor = DataProcessor()
+    quiet = (contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()))
 
-    if args.multi_asset:
-        asset_class = AssetClass(args.asset_class) if args.asset_class else None
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
-            raw_df, _ = fetcher.fetch_universe(asset_class=asset_class, verbose=False)
-        train_df, val_df, test_df = processor.process_multi_asset(raw_df)
-        file_prefix = "multi_asset_"
+    if name == "multi_asset":
+        with quiet[0], quiet[1]:
+            raw_df, _ = fetcher.fetch_universe(verbose=False)
+        splits = processor.process_multi_asset(raw_df)
     else:
-        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        with quiet[0], quiet[1]:
             raw_df = fetcher.fetch_data([config.TICKER], config.START_DATE, config.END_DATE, verbose=False)
-        train_df, val_df, test_df = (processor.process(raw_df) if raw_df is not None else (None, None, None))
-        file_prefix = ""
+        if raw_df is None:
+            raise RuntimeError(f"No price data for {config.TICKER}; check the network or the cache.")
+        splits = processor.process_extended(raw_df) if name == "extended" else processor.process(raw_df)
 
-    if train_df is not None:
-        save_path = os.path.abspath(os.path.join(os.path.dirname(__file__), '../../data/processed'))
-        os.makedirs(save_path, exist_ok=True)
-        train_df.to_csv(os.path.join(save_path, f"{file_prefix}train_data.csv"), index=False)
-        val_df.to_csv(os.path.join(save_path, f"{file_prefix}val_data.csv"), index=False)
-        test_df.to_csv(os.path.join(save_path, f"{file_prefix}test_data.csv"), index=False)
-        elapsed_time = time.time() - start_time
+    out_dir = dataset_dir(name)
+    os.makedirs(out_dir, exist_ok=True)
+    summary = {}
+    for split_name, frame in zip(SPLITS, splits):
+        frame.to_csv(os.path.join(out_dir, f"{split_name}_data.csv"), index=False)
+        dates = pd.to_datetime(frame["date"])
+        summary[split_name] = {"rows": len(frame), "start": f"{dates.min():%Y-%m-%d}",
+                               "end": f"{dates.max():%Y-%m-%d}"}
+    with open(os.path.join(out_dir, "normalisation_stats.json"), "w", encoding="utf-8") as handle:
+        json.dump(processor.normalisation_stats, handle, indent=4)
+    return summary
 
-        split_table = Table(title="Dataset Splits", box=box.ROUNDED, header_style="bold green")
-        split_table.add_column("Split", style="cyan")
-        split_table.add_column("Rows", justify="right")
-        split_table.add_column("Share", justify="right")
-        split_table.add_column("Start Date", justify="center")
-        split_table.add_column("End Date", justify="center")
 
-        n_total = len(train_df) + len(val_df) + len(test_df)
-        for name, split_df in [("Train", train_df), ("Validation", val_df), ("Test", test_df)]:
-            start_d = pd.to_datetime(split_df['date'].min()).strftime('%Y-%m-%d')
-            end_d = pd.to_datetime(split_df['date'].max()).strftime('%Y-%m-%d')
-            share = f"{len(split_df) / n_total * 100:.1f}%"
-            split_table.add_row(name, f"{len(split_df):,}", share, start_d, end_d)
-        console.print(split_table)
+if __name__ == "__main__":
+    import argparse
 
-        meta = Table.grid(padding=(0, 2))
-        meta.add_column(style="bold cyan")
-        meta.add_column(style="white")
-        meta.add_row("Mode", "Multi-asset" if args.multi_asset else "Single-asset")
-        meta.add_row("Embargo", f"{config.EMBARGO_DAYS} trading days (pure gap, not counted in split size)")
-        meta.add_row("Features", f"{len(config.TECH_INDICATORS)} technical indicators + log_return_norm")
-        meta.add_row("Normalization", "Z-score, fitted on Training set only" + (" (per ticker)" if args.multi_asset else ""))
-        meta.add_row("Raw OHLC / day", "Dropped before saving")
-        meta.add_row("Processing Time", f"{elapsed_time:.2f}s")
-        console.print(Panel(meta, box=box.ROUNDED, border_style="green", expand=False))
+    parser = argparse.ArgumentParser(description="Build processed train/val/test datasets.")
+    parser.add_argument("--dataset", default="base", choices=["base", "extended", "multi_asset", "all"])
+    args = parser.parse_args()
+
+    names = ["base", "extended", "multi_asset"] if args.dataset == "all" else [args.dataset]
+    for name in names:
+        start_time = time.time()
+        summary = build_dataset(name)
+        table = Table(title=f"Dataset: {name}", box=box.ROUNDED, header_style="bold green")
+        for column in ("Split", "Rows", "Start", "End"):
+            table.add_column(column)
+        for split_name, info in summary.items():
+            table.add_row(split_name, f"{info['rows']:,}", info["start"], info["end"])
+        console.print(table)
+        console.print(f"Embargo {config.EMBARGO_DAYS} trading days between splits; "
+                      f"normalisation fitted on train only; {time.time() - start_time:.1f}s\n")
